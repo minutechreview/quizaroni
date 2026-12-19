@@ -118,6 +118,7 @@ const HomeStudySetCard = ({ studyset }: Props) => {
                             >
                                 <IconButton
                                     aria-label={favoriteLabel}
+                                    aria-pressed={favorited}
                                     onClick={handleFavoriteClick}
                                     size="small"
                                     sx={{
