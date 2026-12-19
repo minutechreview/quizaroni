@@ -299,9 +299,7 @@ const AISettingsTab = ({ userData }: Props) => {
                                                 <InputAdornment position="end">
                                                     <IconButton
                                                         aria-label={t(
-                                                            showApiKey
-                                                                ? 'aiSettings.hideApiKey'
-                                                                : 'aiSettings.showApiKey'
+                                                            'aiSettings.showApiKey'
                                                         )}
                                                         aria-pressed={
                                                             showApiKey

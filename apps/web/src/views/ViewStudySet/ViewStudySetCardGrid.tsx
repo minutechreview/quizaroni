@@ -169,11 +169,11 @@ const ViewStudySetCardGrid = ({ card, index, selectedStudyset }: Props) => {
                         placement="top"
                     >
                         <IconButton
-                        aria-label={t('viewStudySet.markImportant')}
-                        aria-pressed={!!card.important}
-                        onClick={markCardAsImportant}
-                        size="small"
-                    >
+                            aria-label={t('viewStudySet.markImportant')}
+                            aria-pressed={!!card.important}
+                            onClick={markCardAsImportant}
+                            size="small"
+                        >
                             {card.important ? (
                                 <Star
                                     fontSize="small"

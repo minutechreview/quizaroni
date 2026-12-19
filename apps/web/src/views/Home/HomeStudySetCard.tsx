@@ -117,7 +117,7 @@ const HomeStudySetCard = ({ studyset }: Props) => {
                                 whileTap={{ scale: 0.9 }}
                             >
                                 <IconButton
-                                    aria-label={favoriteLabel}
+                                    aria-label={t('home.favorite')}
                                     aria-pressed={favorited}
                                     onClick={handleFavoriteClick}
                                     size="small"
