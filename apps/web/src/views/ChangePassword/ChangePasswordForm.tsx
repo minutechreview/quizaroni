@@ -1,9 +1,15 @@
 import { FormEvent, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { Alert, Box, Button, Paper, Typography } from '@mui/material';
+import {
+    Alert,
+    Box,
+    Button,
+    Paper,
+    TextField,
+    Typography,
+} from '@mui/material';
 import { useSession } from 'shared/auth/session/SessionProvider';
-import PasswordField from 'shared/components/PasswordField/PasswordField';
 import { toReturnPath } from 'shared/utilities/returnPath';
 import useBrowserTitle from 'hooks/useBrowserTitle';
 import { authErrorMessage } from 'views/Login/authErrorMessage';
@@ -85,18 +91,20 @@ const ChangePasswordForm = () => {
                                 {error}
                             </Alert>
                         )}
-                        <PasswordField
+                        <TextField
                             id="change-current"
                             label={t('changePassword.current')}
+                            type="password"
                             autoComplete="current-password"
                             required
                             autoFocus
                             value={current}
                             onChange={(e) => setCurrent(e.target.value)}
                         />
-                        <PasswordField
+                        <TextField
                             id="change-new"
                             label={t('changePassword.new')}
+                            type="password"
                             autoComplete="new-password"
                             required
                             value={password}
@@ -106,9 +114,10 @@ const ChangePasswordForm = () => {
                                 fieldErrors.password ?? t('hints.password')
                             }
                         />
-                        <PasswordField
+                        <TextField
                             id="change-confirm"
                             label={t('fields.confirmPassword')}
+                            type="password"
                             autoComplete="new-password"
                             required
                             value={confirm}

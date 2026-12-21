@@ -4,7 +4,6 @@ import useBrowserTitle from 'hooks/useBrowserTitle';
 import { LazyMotion, domAnimation } from 'framer-motion';
 import Hero from './sections/Hero';
 import Features from './sections/Features';
-import SwitchCTA from './sections/SwitchCTA';
 import HowItWorks from './sections/HowItWorks';
 import FooterCTA from './sections/FooterCTA';
 
@@ -33,7 +32,6 @@ const Landing = () => {
             >
                 <Hero />
                 <Features />
-                <SwitchCTA />
                 <HowItWorks />
                 <FooterCTA />
             </Box>

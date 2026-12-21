@@ -1,7 +1,9 @@
 import { FormEvent, useState } from 'react';
 import {
     Link as RouterLink,
+    Navigate,
     useLocation,
+    useNavigate,
     useSearchParams,
 } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
@@ -15,10 +17,9 @@ import {
     Typography,
 } from '@mui/material';
 import { useSession } from 'shared/auth/session/SessionProvider';
-import PasswordField from 'shared/components/PasswordField/PasswordField';
+import { toReturnPath } from 'shared/utilities/returnPath';
 import useBrowserTitle from 'hooks/useBrowserTitle';
 import { authErrorMessage } from './authErrorMessage';
-import SignedInRedirect from './SignedInRedirect';
 import SocialSignIn from './SocialSignIn';
 import { useOAuthError } from './useOAuthError';
 import { LoginContainer, LoginPageContainer, LoginTitle } from './LoginStyles';
@@ -28,6 +29,7 @@ const LoginForm = () => {
     useBrowserTitle(t('common:pageTitles.login'));
     const { isAuthenticated, signIn } = useSession();
     const location = useLocation();
+    const navigate = useNavigate();
     const [searchParams] = useSearchParams();
     const [email, setEmail] = useState('');
     const [password, setPassword] = useState('');
@@ -35,7 +37,7 @@ const LoginForm = () => {
     const oauthError = useOAuthError(t);
     const [error, setError] = useState<string | null>(oauthError);
 
-    if (isAuthenticated && !pending) return <SignedInRedirect />;
+    if (isAuthenticated && !pending) return <Navigate to="/" replace />;
 
     const onSubmit = async (event: FormEvent) => {
         event.preventDefault();
@@ -43,6 +45,14 @@ const LoginForm = () => {
         setError(null);
         try {
             await signIn({ email: email.trim(), password });
+            // Only our own join page sets joinClass; an outside link can't.
+            navigate(toReturnPath(location.state?.from) ?? '/', {
+                replace: true,
+                state:
+                    location.state?.joinClass === true
+                        ? { joinClass: true }
+                        : undefined,
+            });
         } catch (err) {
             setError(authErrorMessage(err, t));
             setPending(false);
@@ -51,7 +61,6 @@ const LoginForm = () => {
 
     return (
         <LoginPageContainer>
-            {isAuthenticated && <SignedInRedirect />}
             <Paper elevation={6}>
                 <LoginContainer>
                     <LoginTitle variant="h5" as="h1">
@@ -95,9 +104,10 @@ const LoginForm = () => {
                             value={email}
                             onChange={(e) => setEmail(e.target.value)}
                         />
-                        <PasswordField
+                        <TextField
                             id="login-password"
                             label={t('fields.password')}
+                            type="password"
                             autoComplete="current-password"
                             required
                             value={password}
