@@ -16,7 +16,6 @@ import {
     TextField,
     Typography,
 } from '@mui/material';
-import { PAGE_TITLES } from 'shared/constants';
 import { useSession } from 'shared/auth/session/SessionProvider';
 import { toReturnPath } from 'shared/utilities/returnPath';
 import useBrowserTitle from 'hooks/useBrowserTitle';
@@ -37,7 +36,7 @@ type FieldErrors = Partial<Record<'name' | 'password' | 'confirm', string>>;
 
 const SignupForm = () => {
     const { t } = useTranslation('auth');
-    useBrowserTitle(PAGE_TITLES.SIGN_UP);
+    useBrowserTitle(t('common:pageTitles.signUp'));
     const { isAuthenticated, signUp } = useSession();
     const location = useLocation();
     const navigate = useNavigate();

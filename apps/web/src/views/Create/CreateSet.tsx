@@ -124,7 +124,9 @@ const CreateSet = (props: Props) => {
 
     const [showImportModal, setShowImportModal] = useState<boolean>(false);
 
-    useBrowserTitle('Edit');
+    useBrowserTitle(
+        t(studysetUUID ? 'pageTitles.edit' : 'pageTitles.create')
+    );
 
     /* #region Drag and Drop */
     const sensors = useSensors(

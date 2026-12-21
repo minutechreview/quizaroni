@@ -9,7 +9,6 @@ import {
     TextField,
     Typography,
 } from '@mui/material';
-import { PAGE_TITLES } from 'shared/constants';
 import { useSession } from 'shared/auth/session/SessionProvider';
 import { toReturnPath } from 'shared/utilities/returnPath';
 import useBrowserTitle from 'hooks/useBrowserTitle';
@@ -27,7 +26,7 @@ type FieldErrors = Partial<Record<'password' | 'confirm', string>>;
 // changed (#275); any signed-in credential account can use it.
 const ChangePasswordForm = () => {
     const { t } = useTranslation('auth');
-    useBrowserTitle(PAGE_TITLES.CHANGE_PASSWORD);
+    useBrowserTitle(t('common:pageTitles.changePassword'));
     const { user, changePassword, signOut } = useSession();
     const location = useLocation();
     const navigate = useNavigate();

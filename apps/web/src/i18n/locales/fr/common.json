@@ -46,7 +46,16 @@
         "login": "Connexion",
         "signUp": "S'inscrire",
         "explore": "Explorer",
-        "profile": "Profil"
+        "profile": "Profil",
+        "classes": "Classes",
+        "joinClass": "Rejoindre une classe",
+        "class": "Classe",
+        "forgotPassword": "Mot de passe oublié",
+        "resetPassword": "Réinitialiser le mot de passe",
+        "changePassword": "Changer le mot de passe",
+        "admin": "Administration",
+        "study": "Étudier",
+        "landing": "Flashcards et quiz"
     },
     "labels": {
         "title": "Titre",

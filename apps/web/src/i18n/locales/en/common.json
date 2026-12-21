@@ -50,7 +50,13 @@
         "profile": "Profile",
         "classes": "Classes",
         "joinClass": "Join a class",
-        "class": "Class"
+        "class": "Class",
+        "forgotPassword": "Forgot Password",
+        "resetPassword": "Reset Password",
+        "changePassword": "Change Password",
+        "admin": "Admin",
+        "study": "Study",
+        "landing": "Flashcards and quizzes"
     },
     "labels": {
         "title": "Title",

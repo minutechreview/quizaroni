@@ -19,7 +19,6 @@ import {
     TextField,
     Typography,
 } from '@mui/material';
-import { PAGE_TITLES } from 'shared/constants';
 import {
     docsLinkProps,
     docsUrl,
@@ -432,7 +431,7 @@ const Outbox = () => {
 // Self-host only. The server also checks the admin role on every call.
 const Admin = () => {
     const { t } = useTranslation('admin');
-    useBrowserTitle(PAGE_TITLES.ADMIN);
+    useBrowserTitle(t('common:pageTitles.admin'));
     const { user } = useSession();
 
     if (user?.role !== 'admin') {

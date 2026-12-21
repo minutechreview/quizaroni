@@ -16,7 +16,6 @@ import {
     TextField,
     Typography,
 } from '@mui/material';
-import { PAGE_TITLES } from 'shared/constants';
 import { useSession } from 'shared/auth/session/SessionProvider';
 import { toReturnPath } from 'shared/utilities/returnPath';
 import useBrowserTitle from 'hooks/useBrowserTitle';
@@ -27,7 +26,7 @@ import { LoginContainer, LoginPageContainer, LoginTitle } from './LoginStyles';
 
 const LoginForm = () => {
     const { t } = useTranslation('auth');
-    useBrowserTitle(PAGE_TITLES.LOGIN);
+    useBrowserTitle(t('common:pageTitles.login'));
     const { isAuthenticated, signIn } = useSession();
     const location = useLocation();
     const navigate = useNavigate();

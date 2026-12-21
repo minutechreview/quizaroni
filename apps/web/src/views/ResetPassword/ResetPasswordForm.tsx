@@ -14,7 +14,6 @@ import {
     TextField,
     Typography,
 } from '@mui/material';
-import { PAGE_TITLES } from 'shared/constants';
 import { resetPassword } from 'shared/auth/session/sessionClient';
 import useBrowserTitle from 'hooks/useBrowserTitle';
 import { authErrorMessage } from 'views/Login/authErrorMessage';
@@ -30,7 +29,7 @@ type FieldErrors = Partial<Record<'password' | 'confirm', string>>;
 // Self-host only: the page a reset link opens.
 const ResetPasswordForm = () => {
     const { t } = useTranslation('auth');
-    useBrowserTitle(PAGE_TITLES.RESET_PASSWORD);
+    useBrowserTitle(t('common:pageTitles.resetPassword'));
     const navigate = useNavigate();
     const [params] = useSearchParams();
     const token = params.get('token') ?? '';
