@@ -22,7 +22,7 @@ import {
 // Self-host only. The confirmation is the same whether or not the email has
 // an account, and covers servers that don't send email.
 const ForgotPasswordForm = () => {
-    const { t } = useTranslation('auth');
+    const { t } = useTranslation(['auth', 'common']);
     useBrowserTitle(t('common:pageTitles.forgotPassword'));
     const [email, setEmail] = useState('');
     const [pending, setPending] = useState(false);

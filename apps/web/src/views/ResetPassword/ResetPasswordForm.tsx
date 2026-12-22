@@ -21,7 +21,7 @@ type FieldErrors = Partial<Record<'password' | 'confirm', string>>;
 
 // Self-host only: the page a reset link opens.
 const ResetPasswordForm = () => {
-    const { t } = useTranslation('auth');
+    const { t } = useTranslation(['auth', 'common']);
     useBrowserTitle(t('common:pageTitles.resetPassword'));
     const navigate = useNavigate();
     const [params] = useSearchParams();

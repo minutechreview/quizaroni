@@ -24,7 +24,7 @@ import { useOAuthError } from './useOAuthError';
 import { LoginContainer, LoginPageContainer, LoginTitle } from './LoginStyles';
 
 const LoginForm = () => {
-    const { t } = useTranslation('auth');
+    const { t } = useTranslation(['auth', 'common']);
     useBrowserTitle(t('common:pageTitles.login'));
     const { isAuthenticated, signIn } = useSession();
     const location = useLocation();

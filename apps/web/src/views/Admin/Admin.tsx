@@ -430,7 +430,7 @@ const Outbox = () => {
 
 // Self-host only. The server also checks the admin role on every call.
 const Admin = () => {
-    const { t } = useTranslation('admin');
+    const { t } = useTranslation(['admin', 'common']);
     useBrowserTitle(t('common:pageTitles.admin'));
     const { user } = useSession();
 

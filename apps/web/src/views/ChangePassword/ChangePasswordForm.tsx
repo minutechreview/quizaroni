@@ -19,7 +19,7 @@ type FieldErrors = Partial<Record<'password' | 'confirm', string>>;
 // Where a teacher-created account lands until its temporary password is
 // changed (#275); any signed-in credential account can use it.
 const ChangePasswordForm = () => {
-    const { t } = useTranslation('auth');
+    const { t } = useTranslation(['auth', 'common']);
     useBrowserTitle(t('common:pageTitles.changePassword'));
     const { user, changePassword, signOut } = useSession();
     const location = useLocation();

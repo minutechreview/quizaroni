@@ -24,13 +24,13 @@ const isStudyMode = (mode: string | undefined): mode is StudyModeId =>
     (Object.values(STUDY_MODES) as string[]).includes(mode ?? '');
 
 // Mode IDs use hyphens; the study locale keys are camelCase.
-const MODE_TITLE_KEYS: Record<StudyModeId, string> = {
+const MODE_TITLE_KEYS = {
     flashcards: 'flashcards',
     'multiple-choice': 'multipleChoice',
     matching: 'matching',
     'type-write': 'typeWrite',
     review: 'review',
-};
+} as const satisfies Record<StudyModeId, string>;
 
 type GateProps = {
     studysetId: string;

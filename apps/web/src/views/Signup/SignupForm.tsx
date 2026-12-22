@@ -34,7 +34,7 @@ const NAME_MAX = 100;
 type FieldErrors = Partial<Record<'name' | 'password' | 'confirm', string>>;
 
 const SignupForm = () => {
-    const { t } = useTranslation('auth');
+    const { t } = useTranslation(['auth', 'common']);
     useBrowserTitle(t('common:pageTitles.signUp'));
     const { isAuthenticated, signUp } = useSession();
     const location = useLocation();
