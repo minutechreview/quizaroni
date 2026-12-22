@@ -2,10 +2,11 @@ import {
     Alert,
     Box,
     Button,
-    ButtonBase,
+    Checkbox,
     CircularProgress,
     DialogContent,
     FormControl,
+    FormControlLabel,
     IconButton,
     InputLabel,
     MenuItem,
@@ -24,6 +25,7 @@ import {
 import { StyledDialogActions } from 'styles/AppStyles';
 import { VisuallyHidden } from 'components/VisuallyHidden/VisuallyHidden';
 import {
+    type ReactNode,
     useCallback,
     useEffect,
     useId,
@@ -39,9 +41,24 @@ import {
     ImportRowError,
 } from 'utilities/importUtils';
 import { decodeCsvBytes } from 'utilities/csv';
-import { parseApkg, ApkgErrorKey, MAX_APKG_BYTES } from 'utilities/ankiApkg';
+import {
+    parseApkg,
+    type AnkiDeck,
+    ApkgErrorKey,
+    MAX_APKG_BYTES,
+} from 'utilities/ankiApkg';
+import {
+    cleanTitle,
+    detectImportFile,
+    detectTextFormat,
+    suggestTitle,
+} from 'utilities/detectImport';
+import { type DeckGroup, mergeDeckGroups } from 'shared/utilities/importSets';
+import { guardUnload } from 'utilities/guardUnload';
 import { useTranslation } from 'react-i18next';
 import type { ParseKeys } from 'i18next';
+import ImportDeckPicker from './ImportDeckPicker';
+import ImportDropZone from './ImportDropZone';
 import ImportPreviewTable from './ImportPreviewTable';
 import ImportRowErrorList from './ImportRowErrorList';
 import {
@@ -57,13 +74,46 @@ import {
     StyledTextarea,
 } from './styles';
 
-type Props = {
-    // 'append' renders dialog sections, for use inside a Dialog; 'create'
-    // renders plain page sections.
-    mode: 'append' | 'create';
-    onImport: (cards: Card[], format: ImportFormat) => void;
-    existingCards?: Card[];
+/** What a create-mode preview holds, for the parent's confirm step. */
+export type ImportPreview = {
+    // Only the ticked cards (of the included decks).
+    cards: Card[];
+    // One set per deck. Undefined when the cards make one set.
+    decks?: DeckGroup[];
+    format: ImportFormat;
+    suggestedTitle: string | null;
+    onBack: () => void;
 };
+
+type Props =
+    // Adds cards to a set being edited. Renders dialog sections, for use
+    // inside a Dialog.
+    | {
+          mode: 'append';
+          onImport: (cards: Card[], format: ImportFormat) => void;
+          existingCards?: Card[];
+      }
+    // Makes new sets. Renders plain page sections, works out the format of a
+    // file by itself, and leaves the last step to the parent.
+    | {
+          mode: 'create';
+          renderConfirm: (preview: ImportPreview) => ReactNode;
+          inputFooter?: ReactNode;
+      };
+
+type ImportSource = {
+    format: ImportFormat;
+    text: string;
+    apkgBytes: Uint8Array | null;
+    fieldSeparator: string;
+    rowSeparator: string;
+    fileName: string | null;
+    reversedCards?: boolean;
+};
+
+const NO_CARDS: Card[] = [];
+
+const CREATE_ACCEPT = '.apkg,.colpkg,.csv,.tsv,.txt,.text,.md,.markdown,.json';
 
 // The order the format buttons appear in.
 const FORMAT_ORDER: ImportFormat[] = [
@@ -73,6 +123,7 @@ const FORMAT_ORDER: ImportFormat[] = [
     'markdown',
     'apkg',
 ];
+const TEXT_FORMATS = FORMAT_ORDER.filter((format) => format !== 'apkg');
 
 // dropKey and placeholderKey belong to the text box, which .apkg doesn't have.
 const FORMATS: Record<
@@ -169,7 +220,12 @@ const validateLive = (value: string): string | null => {
 
 // The import steps: choose a format, paste or upload, then preview. The parent
 // decides what to do with the confirmed cards.
-const ImportFlow = ({ mode, onImport, existingCards = [] }: Props) => {
+const ImportFlow = (props: Props) => {
+    const { mode } = props;
+    const isCreate = mode === 'create';
+    const onImport = props.mode === 'append' ? props.onImport : undefined;
+    const existingCards =
+        (props.mode === 'append' && props.existingCards) || NO_CARDS;
     const { t } = useTranslation();
     const [jsonInputText, setJsonInputText] = useState<string>('');
     const [selectedFileName, setSelectedFileName] = useState<string | null>(
@@ -178,21 +234,45 @@ const ImportFlow = ({ mode, onImport, existingCards = [] }: Props) => {
     const [liveError, setLiveError] = useState<string | null>(null);
     const [submitError, setSubmitError] = useState<string | null>(null);
     const [isProcessing, setIsProcessing] = useState<boolean>(false);
+    const [isParsingApkg, setIsParsingApkg] = useState<boolean>(false);
+    const [isReading, setIsReading] = useState<boolean>(false);
+    // Identifies the current read, so one that was replaced or cancelled can
+    // tell when it finishes and drop its result.
+    const readIdRef = useRef<number>(0);
     const [isDragging, setIsDragging] = useState<boolean>(false);
     const fileInputRef = useRef<HTMLInputElement>(null);
     const dragCounterRef = useRef<number>(0);
 
-    const [format, setFormat] = useState<ImportFormat>('json');
+    const [format, setFormat] = useState<ImportFormat>(
+        isCreate ? 'quizlet' : 'json'
+    );
     const [fieldSep, setFieldSep] = useState<string>('tab');
     const [fieldSepCustom, setFieldSepCustom] = useState<string>('');
     const [rowSep, setRowSep] = useState<string>('newline');
     const [rowSepCustom, setRowSepCustom] = useState<string>('');
+    // Append mode only. In create mode a package goes straight to the preview,
+    // so Preview always parses what the text box shows.
     const [apkgBytes, setApkgBytes] = useState<Uint8Array | null>(null);
+
+    // Create mode: whether the last attempt came from a file, so its error can
+    // show beside the drop zone.
+    const [isFileAttempt, setIsFileAttempt] = useState<boolean>(false);
+    // Create mode: the user picked a format or separator for the current text,
+    // which detection must not override.
+    const choseFormatRef = useRef<boolean>(false);
+    // Create mode: the change about to arrive is a paste over everything.
+    const replacedAllRef = useRef<boolean>(false);
 
     // Preview step: null while the user is still editing/uploading source
     // content; set once parsing succeeds, so the parsed cards can be
     // reviewed and individually deselected before onImport commits them.
     const [previewCards, setPreviewCards] = useState<Card[] | null>(null);
+    // Where the previewed cards came from, which in create mode can differ
+    // from what the input step holds.
+    const [previewSource, setPreviewSource] = useState<{
+        format: ImportFormat;
+        suggestedTitle: string | null;
+    } | null>(null);
     const [selectedRows, setSelectedRows] = useState<boolean[]>([]);
     const [mediaSkippedCount, setMediaSkippedCount] = useState<number>(0);
     // Computed once per parse, beside previewCards, so selection seeding and
@@ -201,39 +281,114 @@ const ImportFlow = ({ mode, onImport, existingCards = [] }: Props) => {
         (DuplicateMatch | null)[]
     >([]);
     const [rowErrors, setRowErrors] = useState<ImportRowError[]>([]);
+    // Create mode, an Anki package with several decks: where each deck's
+    // cards sit in previewCards, which decks to import, whether to merge
+    // them, and which one the table shows.
+    const [previewDecks, setPreviewDecks] = useState<
+        { name: string; start: number; count: number }[] | null
+    >(null);
+    const [includedDecks, setIncludedDecks] = useState<boolean[]>([]);
+    const [mergeDecks, setMergeDecks] = useState<boolean>(false);
+    const [shownDeck, setShownDeck] = useState<number>(0);
+    // An Anki package: whether its extra cards (such as reversed ones) are
+    // in, how many it has, and how many Image Occlusion notes were left out.
+    const [reversedCards, setReversedCards] = useState<boolean>(false);
+    const [reverseCardCount, setReverseCardCount] = useState<number>(0);
+    const [imageOcclusionSkipped, setImageOcclusionSkipped] =
+        useState<number>(0);
+    // Toggling reversed cards parses the same package again, keeping the
+    // deck choices by name.
+    const lastApkgSourceRef = useRef<ImportSource | null>(null);
+    const keptDeckStateRef = useRef<{
+        included: Map<string, boolean>;
+        shown: string | undefined;
+        merge: boolean;
+    } | null>(null);
+    // Bumped when the preview is reset, so a parse that finishes afterwards
+    // (Back pressed during a re-parse) is dropped.
+    const parseGenerationRef = useRef<number>(0);
 
     const resolvedFieldSep = fieldSep === 'custom' ? fieldSepCustom : fieldSep;
     const resolvedRowSep = rowSep === 'custom' ? rowSepCustom : rowSep;
 
+    const isBusy = isProcessing || isReading;
+
     const duplicateCounts = useMemo(() => {
         let skipped = 0;
         let possible = 0;
-        for (const match of duplicateMatches) {
-            if (!match) continue;
-            if (match.autoDeselect) skipped++;
-            else possible++;
+        const count = (start: number, end: number) => {
+            for (let index = start; index < end; index++) {
+                const match = duplicateMatches[index];
+                if (!match) continue;
+                if (match.autoDeselect) skipped++;
+                else possible++;
+            }
+        };
+        if (previewDecks) {
+            // An unticked deck's duplicates won't be imported either way.
+            previewDecks.forEach((deck, index) => {
+                if (includedDecks[index]) {
+                    count(deck.start, deck.start + deck.count);
+                }
+            });
+        } else {
+            count(0, duplicateMatches.length);
         }
         return { skipped, possible };
-    }, [duplicateMatches]);
+    }, [duplicateMatches, previewDecks, includedDecks]);
 
     const resetPreview = useCallback(() => {
         setPreviewCards(null);
+        setPreviewSource(null);
         setSelectedRows([]);
         setMediaSkippedCount(0);
         setDuplicateMatches([]);
         setRowErrors([]);
+        setPreviewDecks(null);
+        setIncludedDecks([]);
+        setMergeDecks(false);
+        setShownDeck(0);
+        setReversedCards(false);
+        setReverseCardCount(0);
+        setImageOcclusionSkipped(0);
+        lastApkgSourceRef.current = null;
+        keptDeckStateRef.current = null;
+        parseGenerationRef.current += 1;
     }, []);
 
     const handleChange = useCallback(
         (e: React.ChangeEvent<HTMLTextAreaElement>) => {
             const value = e.target.value;
             setJsonInputText(value);
+            setSubmitError(null);
+
+            let nextFormat = format;
+            if (isCreate) {
+                const isNew = !jsonInputText.trim() || replacedAllRef.current;
+                replacedAllRef.current = false;
+                // The file no longer names what is in the box.
+                if (isNew || !value.trim()) setSelectedFileName(null);
+                if (isNew && value.trim() && !choseFormatRef.current) {
+                    const detected = detectTextFormat(value);
+                    nextFormat = detected.format;
+                    setFormat(detected.format);
+                    setFieldSep(detected.fieldSep);
+                }
+            }
             // Live syntax validation only applies to JSON; delimited formats
             // are validated on import.
-            setLiveError(format === 'json' ? validateLive(value) : null);
-            setSubmitError(null);
+            setLiveError(nextFormat === 'json' ? validateLive(value) : null);
         },
-        [format]
+        [format, isCreate, jsonInputText]
+    );
+
+    const handlePaste = useCallback(
+        (e: React.ClipboardEvent<HTMLTextAreaElement>) => {
+            const { selectionStart, selectionEnd, value } = e.currentTarget;
+            replacedAllRef.current =
+                selectionStart === 0 && selectionEnd === value.length;
+        },
+        []
     );
 
     const handleDragEnter = useCallback((e: React.DragEvent) => {
@@ -260,13 +415,30 @@ const ImportFlow = ({ mode, onImport, existingCards = [] }: Props) => {
         e.dataTransfer.dropEffect = 'copy';
     }, []);
 
+    const cancelRead = useCallback(() => {
+        readIdRef.current += 1;
+        setIsReading(false);
+    }, []);
+
+    // Returns a function that applies the read's result, unless the read was
+    // replaced or cancelled in the meantime.
+    const startRead = useCallback(() => {
+        const readId = ++readIdRef.current;
+        setIsReading(true);
+        return (apply: () => void) => {
+            if (readId !== readIdRef.current) return;
+            setIsReading(false);
+            apply();
+        };
+    }, []);
+
     const handleFileUpload = useCallback(
         (file: File) => {
-            if (format === 'json' && !file.name.endsWith('.json')) {
+            if (format === 'json' && !/\.json$/i.test(file.name)) {
                 setSubmitError(t('create.pleaseUploadJson'));
                 return;
             }
-            if (format === 'apkg' && !file.name.endsWith('.apkg')) {
+            if (format === 'apkg' && !/\.apkg$/i.test(file.name)) {
                 setSubmitError(t('create.pleaseUploadApkg'));
                 return;
             }
@@ -280,18 +452,25 @@ const ImportFlow = ({ mode, onImport, existingCards = [] }: Props) => {
             setSubmitError(null);
             setSelectedFileName(file.name);
             resetPreview();
+            // Text stays in its box until the file replaces it, so a failed
+            // read doesn't lose what was pasted there.
+            setApkgBytes(null);
+
+            const finishRead = startRead();
+            const handleReadError = () =>
+                finishRead(() => {
+                    setSubmitError(t('create.failedToReadFile'));
+                    setSelectedFileName(null);
+                });
 
             if (format === 'apkg') {
                 const reader = new FileReader();
-                reader.onload = (e) => {
-                    const buffer = e.target?.result as ArrayBuffer;
-                    setApkgBytes(new Uint8Array(buffer));
-                };
-                reader.onerror = () => {
-                    setSubmitError(t('create.failedToReadFile'));
-                    setSelectedFileName(null);
-                    setApkgBytes(null);
-                };
+                reader.onload = (e) =>
+                    finishRead(() => {
+                        const buffer = e.target?.result as ArrayBuffer;
+                        setApkgBytes(new Uint8Array(buffer));
+                    });
+                reader.onerror = handleReadError;
                 reader.readAsArrayBuffer(file);
                 return;
             }
@@ -301,64 +480,368 @@ const ImportFlow = ({ mode, onImport, existingCards = [] }: Props) => {
             // UTF-16 BOM.
             if (format === 'quizlet' && /\.csv$/i.test(file.name)) {
                 file.arrayBuffer()
-                    .then((buffer) => {
-                        setFieldSep(CSV_FIELD_SEPARATOR);
-                        setJsonInputText(decodeCsvBytes(buffer));
-                        setLiveError(null);
-                    })
-                    .catch(() => {
-                        setSubmitError(t('create.failedToReadFile'));
-                        setSelectedFileName(null);
-                    });
+                    .then((buffer) =>
+                        finishRead(() => {
+                            setFieldSep(CSV_FIELD_SEPARATOR);
+                            setJsonInputText(decodeCsvBytes(buffer));
+                            setLiveError(null);
+                        })
+                    )
+                    .catch(handleReadError);
                 return;
             }
 
             const reader = new FileReader();
-            reader.onload = (e) => {
-                const text = (e.target?.result as string) ?? '';
-                // Pretty-print JSON uploads; leave delimited text untouched.
-                if (format === 'json') {
-                    try {
-                        const parsed = JSON.parse(text);
-                        setJsonInputText(JSON.stringify(parsed, null, 4));
-                        setLiveError(null);
-                    } catch {
+            reader.onload = (e) =>
+                finishRead(() => {
+                    const text = (e.target?.result as string) ?? '';
+                    // Pretty-print JSON uploads; leave delimited text untouched.
+                    if (format === 'json') {
+                        try {
+                            const parsed = JSON.parse(text);
+                            setJsonInputText(JSON.stringify(parsed, null, 4));
+                            setLiveError(null);
+                        } catch {
+                            setJsonInputText(text);
+                            setLiveError(validateLive(text));
+                        }
+                    } else {
+                        // A CSV choice left over from an earlier .csv upload
+                        // would misparse a Quizlet .txt/.tsv export.
+                        if (format === 'quizlet') {
+                            setFieldSep((prev) =>
+                                prev === CSV_FIELD_SEPARATOR ? 'tab' : prev
+                            );
+                        }
                         setJsonInputText(text);
-                        setLiveError(validateLive(text));
+                        setLiveError(null);
                     }
-                } else {
-                    // A CSV choice left over from an earlier .csv upload
-                    // would misparse a Quizlet .txt/.tsv export.
-                    if (format === 'quizlet') {
-                        setFieldSep((prev) =>
-                            prev === CSV_FIELD_SEPARATOR ? 'tab' : prev
-                        );
-                    }
-                    setJsonInputText(text);
-                    setLiveError(null);
-                }
-            };
-            reader.onerror = () => {
-                setSubmitError(t('create.failedToReadFile'));
-                setSelectedFileName(null);
-            };
+                });
+            reader.onerror = handleReadError;
             reader.readAsText(file);
         },
-        [format, t, resetPreview]
+        [format, t, resetPreview, startRead]
     );
 
     const handleFormatChange = useCallback(
         (_e: React.MouseEvent<HTMLElement>, next: ImportFormat | null) => {
             if (!next) return;
+            cancelRead();
             setFormat(next);
             setSubmitError(null);
             setApkgBytes(null);
-            setSelectedFileName(null);
+            choseFormatRef.current = true;
+            // On the import page the file names the set, and it is still the
+            // source of the text.
+            if (!isCreate) setSelectedFileName(null);
             resetPreview();
             // Re-run live validation under the new format's rules.
             setLiveError(next === 'json' ? validateLive(jsonInputText) : null);
         },
-        [jsonInputText, resetPreview]
+        [jsonInputText, resetPreview, cancelRead, isCreate]
+    );
+
+    const handleFieldSepChange = useCallback((value: string) => {
+        choseFormatRef.current = true;
+        setFieldSep(value);
+    }, []);
+
+    const handleRowSepChange = useCallback((value: string) => {
+        choseFormatRef.current = true;
+        setRowSep(value);
+    }, []);
+
+    const handleReset = useCallback(() => {
+        cancelRead();
+        setJsonInputText('');
+        setSelectedFileName(null);
+        setLiveError(null);
+        setSubmitError(null);
+        setApkgBytes(null);
+        choseFormatRef.current = false;
+        resetPreview();
+    }, [resetPreview, cancelRead]);
+
+    // Parses a source (text or .apkg bytes) into cards and moves the flow into
+    // the preview step, rather than importing immediately: nothing is imported
+    // until the user confirms from the preview.
+    const parseSource = useCallback(
+        async (source: ImportSource) => {
+            const { format, text, apkgBytes, fieldSeparator } = source;
+            const generation = parseGenerationRef.current;
+            setIsProcessing(true);
+            setIsParsingApkg(format === 'apkg');
+            setSubmitError(null);
+
+            const finish = () => {
+                setIsProcessing(false);
+                setIsParsingApkg(false);
+            };
+            const fail = (message: string) => {
+                keptDeckStateRef.current = null;
+                setSubmitError(message);
+                finish();
+            };
+            const showPreview = (
+                parsed: Card[],
+                skippedMedia: number,
+                decks?: AnkiDeck[]
+            ) => {
+                const kept = keptDeckStateRef.current;
+                keptDeckStateRef.current = null;
+                let cards = parsed;
+                let skipped = skippedMedia;
+                if (isCreate) {
+                    // Another account's image keys would make the server
+                    // refuse the whole set.
+                    cards = parsed.map((card) => {
+                        if (card.files.length === 0) return card;
+                        skipped++;
+                        return { ...card, files: [] };
+                    });
+                }
+                let ranges: { name: string; start: number; count: number }[] =
+                    [];
+                if (isCreate && decks && decks.length > 1) {
+                    let start = 0;
+                    ranges = decks.map((deck) => {
+                        const range = {
+                            name: deck.name,
+                            start,
+                            count: deck.cards.length,
+                        };
+                        start += deck.cards.length;
+                        return range;
+                    });
+                }
+                // Per deck, since the table shows one deck at a time and its
+                // duplicate chips name rows of that deck.
+                const matches =
+                    ranges.length > 0
+                        ? ranges.flatMap((range) =>
+                              findImportDuplicates(
+                                  cards.slice(
+                                      range.start,
+                                      range.start + range.count
+                                  ),
+                                  existingCards
+                              )
+                          )
+                        : findImportDuplicates(cards, existingCards);
+                setPreviewCards(cards);
+                setPreviewDecks(ranges.length > 0 ? ranges : null);
+                setIncludedDecks(
+                    ranges.map(
+                        (range) => kept?.included.get(range.name) ?? true
+                    )
+                );
+                setMergeDecks(kept?.merge ?? false);
+                setShownDeck(
+                    Math.max(
+                        0,
+                        ranges.findIndex((range) => range.name === kept?.shown)
+                    )
+                );
+                setPreviewSource({
+                    format,
+                    suggestedTitle: isCreate
+                        ? suggestTitle(format, text, source.fileName)
+                        : null,
+                });
+                setDuplicateMatches(matches);
+                setSelectedRows(matches.map((match) => !match?.autoDeselect));
+                setMediaSkippedCount(skipped);
+                finish();
+            };
+
+            if (format === 'apkg') {
+                if (!apkgBytes) {
+                    fail(t('create.pleaseUploadApkg'));
+                    return;
+                }
+
+                const result = await parseApkg(apkgBytes, {
+                    reversedCards: source.reversedCards ?? false,
+                });
+                if (generation !== parseGenerationRef.current) {
+                    finish();
+                    return;
+                }
+                const { errorKey } = result;
+                if (result.error) {
+                    if (
+                        errorKey === 'noCards' &&
+                        result.imageOcclusionSkipped > 0
+                    ) {
+                        fail(
+                            t('create.apkgNoCardsImageOcclusion', {
+                                count: result.imageOcclusionSkipped,
+                            })
+                        );
+                        return;
+                    }
+                    fail(
+                        t(
+                            errorKey
+                                ? APKG_ERROR_KEY_TO_I18N[errorKey]
+                                : 'create.apkgParseFailed'
+                        )
+                    );
+                    return;
+                }
+
+                setReverseCardCount(result.reverseCardCount);
+                setImageOcclusionSkipped(result.imageOcclusionSkipped);
+                setReversedCards(source.reversedCards ?? false);
+                lastApkgSourceRef.current = source;
+                showPreview(
+                    result.cards,
+                    result.mediaSkippedCount,
+                    result.decks
+                );
+                return;
+            }
+
+            if (!text.trim()) {
+                fail(t('create.provideJsonContent'));
+                return;
+            }
+
+            // Untrimmed, so leading blank lines still count toward the row
+            // numbers in rowErrors; the parsers trim each row themselves.
+            const {
+                cards,
+                error: importError,
+                rowErrors: parsedRowErrors,
+            } = processImport(text, format, {
+                fieldSeparator,
+                rowSeparator: source.rowSeparator,
+            });
+            if (importError) {
+                fail(
+                    format === 'quizlet' &&
+                        fieldSeparator === CSV_FIELD_SEPARATOR
+                        ? t('create.csvNoCards')
+                        : importError
+                );
+                return;
+            }
+            if (cards.length === 0) {
+                fail(t('create.noValidCardsFound'));
+                return;
+            }
+
+            setRowErrors(parsedRowErrors ?? []);
+            setReverseCardCount(0);
+            setImageOcclusionSkipped(0);
+            showPreview(cards, 0);
+        },
+        [existingCards, isCreate, t]
+    );
+
+    const handleParse = useCallback(async () => {
+        // Preview stays focusable while busy, so it can still be pressed.
+        if (isBusy) return;
+        setIsFileAttempt(false);
+        await parseSource({
+            format,
+            text: jsonInputText,
+            apkgBytes,
+            fieldSeparator: resolvedFieldSep,
+            rowSeparator: resolvedRowSep,
+            fileName: selectedFileName,
+        });
+    }, [
+        jsonInputText,
+        format,
+        resolvedFieldSep,
+        resolvedRowSep,
+        apkgBytes,
+        selectedFileName,
+        isBusy,
+        parseSource,
+    ]);
+
+    // Create mode: works out what a file is and goes straight to its preview.
+    const handleCreateFile = useCallback(
+        (file: File, count: number) => {
+            setIsFileAttempt(true);
+            if (count > 1) {
+                setSubmitError(t('import.oneFileOnly'));
+                return;
+            }
+            if (file.size > MAX_APKG_BYTES) {
+                setSubmitError(t('import.fileTooLarge'));
+                return;
+            }
+            setSubmitError(null);
+
+            const finishRead = startRead();
+            file.arrayBuffer()
+                .then((buffer) =>
+                    finishRead(() => {
+                        const detected = detectImportFile(
+                            file.name,
+                            new Uint8Array(buffer)
+                        );
+                        if (!detected) {
+                            setSubmitError(t('import.unsupportedFile'));
+                            return;
+                        }
+                        if (detected.format === 'apkg') {
+                            void parseSource({
+                                format: 'apkg',
+                                text: '',
+                                apkgBytes: detected.bytes,
+                                fieldSeparator: '',
+                                rowSeparator: '',
+                                fileName: file.name,
+                            });
+                            return;
+                        }
+
+                        // Kept in the input step too, so a wrong guess can be
+                        // corrected there.
+                        const { format, fieldSep, text } = detected;
+                        choseFormatRef.current = false;
+                        setFormat(format);
+                        setFieldSep(fieldSep);
+                        setRowSep('newline');
+                        setJsonInputText(text);
+                        setSelectedFileName(file.name);
+                        setLiveError(
+                            format === 'json' ? validateLive(text) : null
+                        );
+                        void parseSource({
+                            format,
+                            text,
+                            apkgBytes: null,
+                            fieldSeparator: fieldSep,
+                            rowSeparator: 'newline',
+                            fileName: file.name,
+                        });
+                    })
+                )
+                .catch(() =>
+                    finishRead(() =>
+                        setSubmitError(t('create.failedToReadFile'))
+                    )
+                );
+        },
+        [parseSource, startRead, t]
+    );
+
+    const handleFile = useCallback(
+        (file: File | null | undefined, count: number) => {
+            // Ignore files while an import is already in flight (mirrors the
+            // upload IconButton's disabled={isProcessing}), so a mid-parse
+            // drop can't clobber the bytes/file the current import is using.
+            if (isProcessing || !file) return;
+            if (isCreate) handleCreateFile(file, count);
+            // handleFileUpload enforces the .json requirement for JSON imports.
+            else handleFileUpload(file);
+        },
+        [handleCreateFile, handleFileUpload, isCreate, isProcessing]
     );
 
     const handleDrop = useCallback(
@@ -367,138 +850,60 @@ const ImportFlow = ({ mode, onImport, existingCards = [] }: Props) => {
             e.stopPropagation();
             setIsDragging(false);
             dragCounterRef.current = 0;
-
-            // Ignore drops while an import is already in flight (mirrors the
-            // upload IconButton's disabled={isProcessing}), so a mid-parse
-            // drop can't clobber the bytes/file the current import is using.
-            if (isProcessing) return;
-
-            const files = e.dataTransfer.files;
-            if (files && files.length > 0) {
-                const file = files.item(0);
-                if (!file) return;
-                // handleFileUpload enforces the .json requirement for JSON imports.
-                handleFileUpload(file);
-            }
+            const { files } = e.dataTransfer;
+            handleFile(files.item(0), files.length);
         },
-        [handleFileUpload, isProcessing]
+        [handleFile]
     );
 
-    const handleReset = useCallback(() => {
-        setJsonInputText('');
-        setSelectedFileName(null);
-        setLiveError(null);
-        setSubmitError(null);
-        setApkgBytes(null);
-        resetPreview();
-    }, [resetPreview]);
+    // The page has no dialog around it that would warn about leaving.
+    useEffect(
+        () => (isCreate && isBusy ? guardUnload() : undefined),
+        [isCreate, isBusy]
+    );
 
-    // Parses the current source (text or .apkg bytes) into cards and moves
-    // the flow into the preview step, rather than importing immediately -
-    // onImport is only called once the user confirms from the preview.
-    const handleParse = useCallback(async () => {
-        // Preview stays focusable while parsing, so it can still be pressed.
-        if (isProcessing) return;
-        setIsProcessing(true);
-        setSubmitError(null);
-
-        const seedSelection = (cards: Card[]) => {
-            const matches = findImportDuplicates(cards, existingCards);
-            setPreviewCards(cards);
-            setDuplicateMatches(matches);
-            setSelectedRows(matches.map((match) => !match?.autoDeselect));
-        };
-
-        if (format === 'apkg') {
-            if (!apkgBytes) {
-                setSubmitError(t('create.pleaseUploadApkg'));
-                setIsProcessing(false);
-                return;
-            }
-
-            const {
-                cards,
-                error: importError,
-                errorKey,
-                mediaSkippedCount: skippedCount,
-            } = await parseApkg(apkgBytes);
-            if (importError) {
-                setSubmitError(
-                    t(
-                        errorKey
-                            ? APKG_ERROR_KEY_TO_I18N[errorKey]
-                            : 'create.apkgParseFailed'
-                    )
-                );
-                setIsProcessing(false);
-                return;
-            }
-
-            seedSelection(cards);
-            setMediaSkippedCount(skippedCount);
-            setIsProcessing(false);
-            return;
-        }
-
-        if (!jsonInputText.trim()) {
-            setSubmitError(t('create.provideJsonContent'));
-            setIsProcessing(false);
-            return;
-        }
-
-        // Untrimmed, so leading blank lines still count toward the row
-        // numbers in rowErrors; the parsers trim each row themselves.
-        const {
-            cards,
-            error: importError,
-            rowErrors: parsedRowErrors,
-        } = processImport(jsonInputText, format, {
-            fieldSeparator: resolvedFieldSep,
-            rowSeparator: resolvedRowSep,
-        });
-        if (importError) {
-            setSubmitError(
-                format === 'quizlet' && fieldSep === CSV_FIELD_SEPARATOR
-                    ? t('create.csvNoCards')
-                    : importError
-            );
-            setIsProcessing(false);
-            return;
-        }
-        if (cards.length === 0) {
-            setSubmitError(t('create.noValidCardsFound'));
-            setIsProcessing(false);
-            return;
-        }
-
-        seedSelection(cards);
-        setRowErrors(parsedRowErrors ?? []);
-        setIsProcessing(false);
-    }, [
-        jsonInputText,
-        format,
-        fieldSep,
-        resolvedFieldSep,
-        resolvedRowSep,
-        apkgBytes,
-        existingCards,
-        isProcessing,
-        t,
-    ]);
+    const selectedCards = useMemo(
+        () => (previewCards ?? []).filter((_, index) => selectedRows[index]),
+        [previewCards, selectedRows]
+    );
 
     const handleConfirmImport = useCallback(() => {
-        if (!previewCards) return;
-        const cardsToImport = previewCards.filter(
-            (_, index) => selectedRows[index]
-        );
-        if (cardsToImport.length === 0) return;
+        if (selectedCards.length === 0) return;
 
-        onImport(cardsToImport, format);
-    }, [previewCards, selectedRows, onImport, format]);
+        onImport?.(selectedCards, format);
+    }, [selectedCards, onImport, format]);
 
     const handleBackToEdit = useCallback(() => {
         resetPreview();
     }, [resetPreview]);
+
+    const handleReversedChange = useCallback(
+        (next: boolean) => {
+            const source = lastApkgSourceRef.current;
+            if (isBusy || !source) return;
+            keptDeckStateRef.current = previewDecks
+                ? {
+                      included: new Map(
+                          previewDecks.map((deck, index) => [
+                              deck.name,
+                              includedDecks[index] ?? true,
+                          ])
+                      ),
+                      shown: previewDecks[shownDeck]?.name,
+                      merge: mergeDecks,
+                  }
+                : null;
+            void parseSource({ ...source, reversedCards: next });
+        },
+        [
+            isBusy,
+            previewDecks,
+            includedDecks,
+            shownDeck,
+            mergeDecks,
+            parseSource,
+        ]
+    );
 
     const handleToggleRow = useCallback((index: number) => {
         setSelectedRows((prev) => {
@@ -507,6 +912,45 @@ const ImportFlow = ({ mode, onImport, existingCards = [] }: Props) => {
             return next;
         });
     }, []);
+
+    const handleToggleRange = useCallback(
+        (start: number, count: number, next: boolean) => {
+            setSelectedRows((prev) =>
+                prev.map((value, index) =>
+                    index >= start && index < start + count ? next : value
+                )
+            );
+        },
+        []
+    );
+
+    const handleToggleDeck = useCallback((index: number) => {
+        setIncludedDecks((prev) =>
+            prev.map((value, i) => (i === index ? !value : value))
+        );
+    }, []);
+
+    // The ticked cards of each included deck, under the deck's name.
+    const deckGroups = useMemo<DeckGroup[]>(
+        () =>
+            (previewDecks ?? []).flatMap((deck, index) => {
+                if (!includedDecks[index]) return [];
+                const cards = (previewCards ?? [])
+                    .slice(deck.start, deck.start + deck.count)
+                    .filter((_card, i) => selectedRows[deck.start + i]);
+                return cards.length > 0
+                    ? [{ title: cleanTitle(deck.name) ?? deck.name, cards }]
+                    : [];
+            }),
+        [previewDecks, includedDecks, previewCards, selectedRows]
+    );
+
+    const confirmedCards = useMemo(() => {
+        if (!previewDecks) return selectedCards;
+        return mergeDecks
+            ? mergeDeckGroups(deckGroups)
+            : deckGroups.flatMap((group) => group.cards);
+    }, [previewDecks, mergeDecks, deckGroups, selectedCards]);
 
     const handleToggleAllRows = useCallback(
         (next: boolean) => {
@@ -532,10 +976,17 @@ const ImportFlow = ({ mode, onImport, existingCards = [] }: Props) => {
     const isPreviewStep = previewCards !== null;
 
     const parseDisabled =
-        Boolean(liveError) ||
-        (format === 'apkg' ? !apkgBytes : !jsonInputText.trim());
+        !isReading &&
+        (Boolean(liveError) ||
+            (format === 'apkg' ? !apkgBytes : !jsonInputText.trim()));
 
-    const selectedCount = selectedRows.filter(Boolean).length;
+    const selectedCount = selectedCards.length;
+
+    const shownDeckRange = previewDecks?.[shownDeck];
+    const shownRange = shownDeckRange && {
+        start: shownDeckRange.start,
+        end: shownDeckRange.start + shownDeckRange.count,
+    };
 
     const { hintKey, uploadKey, dropKey, placeholderKey, accept } =
         FORMATS[format];
@@ -565,10 +1016,15 @@ const ImportFlow = ({ mode, onImport, existingCards = [] }: Props) => {
                 t('create.previewRowErrors', { count: rowErrors.length }),
             mediaSkippedCount > 0 &&
                 t('create.apkgMediaSkipped', { count: mediaSkippedCount }),
+            previewSource?.format === 'apkg' &&
+                imageOcclusionSkipped > 0 &&
+                t('create.apkgImageOcclusionSkipped', {
+                    count: imageOcclusionSkipped,
+                }),
         ]
             .filter(Boolean)
             .join('. ');
-    } else if (isProcessing && format === 'apkg') {
+    } else if (isParsingApkg) {
         statusText = t('create.parsingApkg');
     }
 
@@ -585,6 +1041,25 @@ const ImportFlow = ({ mode, onImport, existingCards = [] }: Props) => {
         }
         setStatus(statusText);
     }, [isPreviewStep, statusText]);
+
+    const fileInput = (
+        <input
+            ref={fileInputRef}
+            type="file"
+            accept={isCreate ? CREATE_ACCEPT : accept}
+            hidden
+            onChange={(e) => {
+                const { files } = e.target;
+                handleFile(files?.[0], files?.length ?? 0);
+                e.target.value = '';
+            }}
+        />
+    );
+
+    const submitAlert = submitError && (
+        <Alert severity="error">{submitError}</Alert>
+    );
+    const errorAtDropZone = isCreate && isFileAttempt && !isPreviewStep;
 
     const Content = mode === 'append' ? DialogContent : Box;
     const Actions = mode === 'append' ? StyledDialogActions : PageActions;
@@ -643,17 +1118,128 @@ const ImportFlow = ({ mode, onImport, existingCards = [] }: Props) => {
                                     })}
                                 </Alert>
                             )}
-                            <ImportPreviewTable
-                                cards={previewCards}
-                                selected={selectedRows}
-                                duplicateMatches={duplicateMatches}
-                                existingCards={existingCards}
-                                onToggle={handleToggleRow}
-                                onToggleAll={handleToggleAllRows}
-                            />
+                            {previewSource?.format === 'apkg' &&
+                                imageOcclusionSkipped > 0 && (
+                                    <Alert severity="info" role="none">
+                                        {t('create.apkgImageOcclusionSkipped', {
+                                            count: imageOcclusionSkipped,
+                                        })}
+                                    </Alert>
+                                )}
+                            {previewSource?.format === 'apkg' &&
+                                reverseCardCount > 0 && (
+                                    <FormControlLabel
+                                        control={
+                                            <Checkbox
+                                                size="small"
+                                                checked={reversedCards}
+                                                onChange={(event) =>
+                                                    handleReversedChange(
+                                                        event.target.checked
+                                                    )
+                                                }
+                                                inputProps={{
+                                                    'aria-disabled':
+                                                        isBusy || undefined,
+                                                }}
+                                            />
+                                        }
+                                        label={t('create.apkgReversedCards', {
+                                            count: reverseCardCount,
+                                        })}
+                                    />
+                                )}
+                            {shownRange ? (
+                                <>
+                                    <ImportDeckPicker
+                                        decks={(previewDecks ?? []).map(
+                                            (deck) => ({
+                                                name: deck.name,
+                                                count: deck.count,
+                                            })
+                                        )}
+                                        included={includedDecks}
+                                        onToggle={handleToggleDeck}
+                                        merge={mergeDecks}
+                                        onMergeChange={setMergeDecks}
+                                        shown={shownDeck}
+                                        onShow={setShownDeck}
+                                    />
+                                    <ImportPreviewTable
+                                        key={shownDeck}
+                                        cards={previewCards.slice(
+                                            shownRange.start,
+                                            shownRange.end
+                                        )}
+                                        selected={selectedRows.slice(
+                                            shownRange.start,
+                                            shownRange.end
+                                        )}
+                                        duplicateMatches={duplicateMatches.slice(
+                                            shownRange.start,
+                                            shownRange.end
+                                        )}
+                                        existingCards={existingCards}
+                                        onToggle={(index) =>
+                                            handleToggleRow(
+                                                shownRange.start + index
+                                            )
+                                        }
+                                        onToggleAll={(next) =>
+                                            handleToggleRange(
+                                                shownRange.start,
+                                                shownRange.end -
+                                                    shownRange.start,
+                                                next
+                                            )
+                                        }
+                                        onPage
+                                    />
+                                </>
+                            ) : (
+                                <ImportPreviewTable
+                                    cards={previewCards}
+                                    selected={selectedRows}
+                                    duplicateMatches={duplicateMatches}
+                                    existingCards={existingCards}
+                                    onToggle={handleToggleRow}
+                                    onToggleAll={handleToggleAllRows}
+                                    onPage={isCreate}
+                                />
+                            )}
                         </>
                     ) : (
                         <>
+                            {isCreate && (
+                                <>
+                                    <ImportDropZone
+                                        prompt={t('import.dropPrompt')}
+                                        detail={t('import.dropTypes')}
+                                        busyText={
+                                            isParsingApkg
+                                                ? t('create.parsingApkg')
+                                                : isReading &&
+                                                  t('create.readingFile')
+                                        }
+                                        ariaDisabled={isProcessing}
+                                        minHeight="12rem"
+                                        onClick={() => {
+                                            if (isProcessing) return;
+                                            fileInputRef.current?.click();
+                                        }}
+                                        onDropFile={handleFile}
+                                    />
+                                    {fileInput}
+                                    {errorAtDropZone && submitAlert}
+                                    <Typography
+                                        component="h3"
+                                        variant="subtitle1"
+                                        sx={{ mt: '0.5rem' }}
+                                    >
+                                        {t('import.pasteHeading')}
+                                    </Typography>
+                                </>
+                            )}
                             <ToggleButtonGroup
                                 value={format}
                                 exclusive
@@ -664,11 +1250,13 @@ const ImportFlow = ({ mode, onImport, existingCards = [] }: Props) => {
                                 aria-label={t('create.importFormat')}
                                 disabled={isProcessing}
                             >
-                                {FORMAT_ORDER.map((value) => (
-                                    <ToggleButton key={value} value={value}>
-                                        {t(FORMATS[value].labelKey)}
-                                    </ToggleButton>
-                                ))}
+                                {(isCreate ? TEXT_FORMATS : FORMAT_ORDER).map(
+                                    (value) => (
+                                        <ToggleButton key={value} value={value}>
+                                            {t(FORMATS[value].labelKey)}
+                                        </ToggleButton>
+                                    )
+                                )}
                             </ToggleButtonGroup>
 
                             {format === 'quizlet' && (
@@ -691,7 +1279,7 @@ const ImportFlow = ({ mode, onImport, existingCards = [] }: Props) => {
                                             label={t('create.termDefSeparator')}
                                             value={fieldSep}
                                             onChange={(e) =>
-                                                setFieldSep(
+                                                handleFieldSepChange(
                                                     e.target.value as string
                                                 )
                                             }
@@ -735,7 +1323,7 @@ const ImportFlow = ({ mode, onImport, existingCards = [] }: Props) => {
                                                 )}
                                                 value={rowSep}
                                                 onChange={(e) =>
-                                                    setRowSep(
+                                                    handleRowSepChange(
                                                         e.target.value as string
                                                     )
                                                 }
@@ -783,20 +1371,22 @@ const ImportFlow = ({ mode, onImport, existingCards = [] }: Props) => {
                                         : t(hintKey)}
                                 </Typography>
                                 <ActionsRow>
-                                    <Tooltip title={t(uploadKey)}>
-                                        <span>
-                                            <IconButton
-                                                size="small"
-                                                aria-label={t(uploadKey)}
-                                                onClick={() =>
-                                                    fileInputRef.current?.click()
-                                                }
-                                                disabled={isProcessing}
-                                            >
-                                                <UploadFile />
-                                            </IconButton>
-                                        </span>
-                                    </Tooltip>
+                                    {!isCreate && (
+                                        <Tooltip title={t(uploadKey)}>
+                                            <span>
+                                                <IconButton
+                                                    size="small"
+                                                    aria-label={t(uploadKey)}
+                                                    onClick={() =>
+                                                        fileInputRef.current?.click()
+                                                    }
+                                                    disabled={isProcessing}
+                                                >
+                                                    <UploadFile />
+                                                </IconButton>
+                                            </span>
+                                        </Tooltip>
+                                    )}
                                     <Tooltip title={t('create.clearEditor')}>
                                         <span>
                                             <IconButton
@@ -807,91 +1397,31 @@ const ImportFlow = ({ mode, onImport, existingCards = [] }: Props) => {
                                                 onClick={handleReset}
                                                 disabled={
                                                     isProcessing ||
-                                                    !jsonInputText
+                                                    (!jsonInputText &&
+                                                        !isReading)
                                                 }
                                             >
                                                 <RestoreIcon />
                                             </IconButton>
                                         </span>
                                     </Tooltip>
-                                    <input
-                                        ref={fileInputRef}
-                                        type="file"
-                                        accept={accept}
-                                        hidden
-                                        onChange={(e) => {
-                                            const file = e.target.files?.[0];
-                                            if (file) handleFileUpload(file);
-                                            e.target.value = '';
-                                        }}
-                                    />
+                                    {!isCreate && fileInput}
                                 </ActionsRow>
                             </EditorHeader>
 
                             {format === 'apkg' ? (
-                                // The drag handlers sit outside the button: a
-                                // disabled button gets no pointer events, and
-                                // the browser would open a file dropped then.
-                                <Box
-                                    onDragEnter={handleDragEnter}
-                                    onDragLeave={handleDragLeave}
-                                    onDragOver={handleDragOver}
-                                    onDrop={handleDrop}
-                                    sx={{ position: 'relative' }}
-                                >
-                                    <ButtonBase
-                                        onClick={() =>
-                                            fileInputRef.current?.click()
-                                        }
-                                        disabled={isProcessing}
-                                        sx={{
-                                            width: '100%',
-                                            minHeight: '18rem',
-                                            display: 'flex',
-                                            flexDirection: 'column',
-                                            alignItems: 'center',
-                                            justifyContent: 'center',
-                                            gap: '0.75rem',
-                                            border: '2px dashed',
-                                            borderColor: isDragging
-                                                ? 'primary.main'
-                                                : 'divider',
-                                            borderRadius: '0.5rem',
-                                            transition:
-                                                'border-color 0.2s ease',
-                                        }}
-                                    >
-                                        <CloudUploadIcon
-                                            sx={{
-                                                fontSize: 48,
-                                                color: isDragging
-                                                    ? 'primary.main'
-                                                    : 'text.secondary',
-                                            }}
-                                        />
-                                        <Typography
-                                            component="span"
-                                            variant="body2"
-                                            color={
-                                                isDragging
-                                                    ? 'primary.main'
-                                                    : 'text.secondary'
-                                            }
-                                            align="center"
-                                        >
-                                            {t('create.apkgDropPrompt')}
-                                        </Typography>
-                                        {isProcessing && (
-                                            <Typography
-                                                component="span"
-                                                variant="caption"
-                                                color="text.secondary"
-                                            >
-                                                {t('create.parsingApkg')}
-                                            </Typography>
-                                        )}
-                                    </ButtonBase>
-                                </Box>
+                                <ImportDropZone
+                                    prompt={t('create.apkgDropPrompt')}
+                                    busyText={
+                                        isProcessing && t('create.parsingApkg')
+                                    }
+                                    disabled={isProcessing}
+                                    minHeight="18rem"
+                                    onClick={() =>
+                                        fileInputRef.current?.click()
+                                    }
+                                    onDropFile={handleFile}
+                                />
                             ) : (
                                 <Box>
                                     <Typography
@@ -917,6 +1447,11 @@ const ImportFlow = ({ mode, onImport, existingCards = [] }: Props) => {
                                             value={jsonInputText}
                                             onChange={handleChange}
                                             onKeyDown={handleKeyDown}
+                                            onPaste={
+                                                isCreate
+                                                    ? handlePaste
+                                                    : undefined
+                                            }
                                             hasError={Boolean(liveError)}
                                             isDragging={isDragging}
                                             spellCheck={false}
@@ -925,6 +1460,9 @@ const ImportFlow = ({ mode, onImport, existingCards = [] }: Props) => {
                                             autoCapitalize="off"
                                             placeholder={placeholder}
                                             disabled={isProcessing}
+                                            // Not disabled, which would drop
+                                            // focus.
+                                            readOnly={isReading}
                                             onDragEnter={handleDragEnter}
                                             onDragLeave={handleDragLeave}
                                             onDragOver={handleDragOver}
@@ -944,7 +1482,11 @@ const ImportFlow = ({ mode, onImport, existingCards = [] }: Props) => {
                                                     color="primary.main"
                                                     fontWeight="medium"
                                                 >
-                                                    {t(dropKey)}
+                                                    {isCreate
+                                                        ? t(
+                                                              'import.dropOverlay'
+                                                          )
+                                                        : t(dropKey)}
                                                 </Typography>
                                             </DropOverlay>
                                         )}
@@ -972,51 +1514,59 @@ const ImportFlow = ({ mode, onImport, existingCards = [] }: Props) => {
                         </>
                     )}
 
-                    {submitError && (
-                        <Alert severity="error">{submitError}</Alert>
-                    )}
+                    {!errorAtDropZone && submitAlert}
                 </EditorContainer>
             </Content>
-            <Actions>
-                {isPreviewStep ? (
-                    <>
-                        <Button onClick={handleBackToEdit}>
-                            {t('create.previewBack')}
-                        </Button>
+            {props.mode === 'create' && previewSource ? (
+                props.renderConfirm({
+                    ...previewSource,
+                    cards: confirmedCards,
+                    decks: previewDecks && !mergeDecks ? deckGroups : undefined,
+                    onBack: handleBackToEdit,
+                })
+            ) : (
+                <Actions>
+                    {isPreviewStep ? (
+                        <>
+                            <Button onClick={handleBackToEdit}>
+                                {t('create.previewBack')}
+                            </Button>
+                            <Button
+                                variant="contained"
+                                onClick={handleConfirmImport}
+                                disabled={selectedCount === 0}
+                            >
+                                {selectedCount > 0
+                                    ? t('create.previewImportCount', {
+                                          count: selectedCount,
+                                      })
+                                    : t('create.previewNoneSelected')}
+                            </Button>
+                        </>
+                    ) : (
                         <Button
                             variant="contained"
-                            onClick={handleConfirmImport}
-                            disabled={selectedCount === 0}
+                            onClick={() => void handleParse()}
+                            disabled={parseDisabled}
+                            aria-disabled={isBusy || undefined}
+                            startIcon={
+                                isBusy ? (
+                                    <CircularProgress
+                                        size={20}
+                                        color="inherit"
+                                        aria-hidden
+                                    />
+                                ) : undefined
+                            }
                         >
-                            {selectedCount > 0
-                                ? t('create.previewImportCount', {
-                                      count: selectedCount,
-                                  })
-                                : t('create.previewNoneSelected')}
+                            {isBusy
+                                ? t('create.readingFile')
+                                : t('create.preview')}
                         </Button>
-                    </>
-                ) : (
-                    <Button
-                        variant="contained"
-                        onClick={() => void handleParse()}
-                        disabled={parseDisabled}
-                        aria-disabled={isProcessing || undefined}
-                        startIcon={
-                            isProcessing ? (
-                                <CircularProgress
-                                    size={20}
-                                    color="inherit"
-                                    aria-hidden
-                                />
-                            ) : undefined
-                        }
-                    >
-                        {isProcessing
-                            ? t('create.readingFile')
-                            : t('create.preview')}
-                    </Button>
-                )}
-            </Actions>
+                    )}
+                </Actions>
+            )}
+            {props.mode === 'create' && !isPreviewStep && props.inputFooter}
         </>
     );
 };

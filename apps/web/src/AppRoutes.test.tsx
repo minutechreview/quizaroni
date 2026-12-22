@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, it, vi } from 'vite-plus/test';
-import { render, screen } from '@testing-library/react';
-import { MemoryRouter, useLocation } from 'react-router-dom';
+import { fireEvent, render, screen } from '@testing-library/react';
+import { useState } from 'react';
+import { MemoryRouter, useLocation, useNavigate } from 'react-router-dom';
 import AppRoutes from './AppRoutes';
 
 const auth = { isAuthenticated: false, mustChangePassword: false };
@@ -15,7 +16,17 @@ vi.mock('shared/auth/useAuth', () => ({
 
 // Each view is a text stub; this test is only about which one a path reaches.
 vi.mock('views/Landing/Landing', () => ({ default: () => 'landing page' }));
-vi.mock('views/Login/LoginForm', () => ({ default: () => 'login page' }));
+vi.mock('views/Login/LoginForm', () => ({
+    default: function LoginStub() {
+        const state = useLocation().state as { from?: string } | null;
+        return (
+            <>
+                login page
+                <span>from:{state?.from ?? 'none'}</span>
+            </>
+        );
+    },
+}));
 vi.mock('views/Signup/SignupForm', () => ({ default: () => 'signup page' }));
 vi.mock('views/ForgotPassword/ForgotPasswordForm', () => ({
     default: () => 'forgot page',
@@ -25,7 +36,17 @@ vi.mock('views/ResetPassword/ResetPasswordForm', () => ({
 }));
 vi.mock('views/Admin/Admin', () => ({ default: () => 'admin page' }));
 vi.mock('views/Home/Home', () => ({ default: () => 'home page' }));
-vi.mock('views/Create/CreateSet', () => ({ default: () => 'create page' }));
+// Numbers each editor instance, and can leave for /create like the `c` key.
+const editors = vi.hoisted(() => ({ count: 0 }));
+vi.mock('views/Create/CreateSet', () => ({
+    default: function CreateSetStub() {
+        const [n] = useState(() => ++editors.count);
+        const navigate = useNavigate();
+        return (
+            <button onClick={() => void navigate('/create')}>editor {n}</button>
+        );
+    },
+}));
 vi.mock('views/Profile/Profile', () => ({ default: () => 'profile page' }));
 vi.mock('views/ViewStudySet/ViewStudySet', () => ({
     default: () => 'view page',
@@ -33,6 +54,7 @@ vi.mock('views/ViewStudySet/ViewStudySet', () => ({
 vi.mock('views/CombineSets/CombineSets', () => ({
     default: () => 'combine page',
 }));
+vi.mock('views/Import/Import', () => ({ default: () => 'import page' }));
 vi.mock('views/Explore/Explore', () => ({ default: () => 'explore page' }));
 vi.mock('views/NotFound/NotFound', () => ({ default: () => 'not found' }));
 vi.mock('views/Study/StudyMode', () => ({ default: () => 'study page' }));
@@ -129,6 +151,20 @@ describe('AppRoutes', () => {
         expect(await screen.findByText(page)).toBeTruthy();
     });
 
+    it('serves the import page when signed in', async () => {
+        auth.isAuthenticated = true;
+        renderAt('/import');
+
+        expect(await screen.findByText('import page')).toBeTruthy();
+    });
+
+    it('sends a logged-out visitor to login and remembers the import page', async () => {
+        renderAt('/import');
+
+        expect(await screen.findByText('login page')).toBeTruthy();
+        expect(screen.getByText('from:/import')).toBeTruthy();
+    });
+
     it('serves the admin page when signed in', async () => {
         auth.isAuthenticated = true;
         renderAt('/admin');
@@ -141,5 +177,18 @@ describe('AppRoutes', () => {
 
         expect(await screen.findByText('login page')).toBeTruthy();
         expect(screen.queryByText('admin page')).toBeNull();
+    });
+});
+
+describe('the set editor', () => {
+    beforeEach(() => {
+        auth.isAuthenticated = true;
+        editors.count = 0;
+    });
+
+    it('starts a new editor when it moves to another set', async () => {
+        renderAt('/edit/set-1');
+        fireEvent.click(await screen.findByText('editor 1'));
+        expect(await screen.findByText('editor 2')).toBeTruthy();
     });
 });

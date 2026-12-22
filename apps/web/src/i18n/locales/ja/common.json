@@ -24,6 +24,7 @@
         "explore": "探す",
         "create": "作成",
         "createStudySet": "学習セットを作成",
+        "import": "インポート",
         "profile": "プロフィール",
         "logout": "ログアウト",
         "login": "ログイン",
@@ -55,7 +56,8 @@
         "changePassword": "パスワードを変更",
         "admin": "管理",
         "study": "学習",
-        "landing": "フラッシュカードとクイズ"
+        "landing": "フラッシュカードとクイズ",
+        "import": "インポート"
     },
     "labels": {
         "title": "タイトル",
@@ -280,6 +282,11 @@
                 "description": "学習セットを公開して「探す」でコミュニティと共有することも、非公開にすることも可能。オフラインでも動作し、いつでもデータをエクスポートできます。"
             }
         },
+        "switching": {
+            "heading": "QuizletやAnkiからの乗り換えですか？",
+            "body": "カードをそのまま持ち込めます。無料登録して、Quizletのエクスポート、Ankiのデッキ、CSVファイルをインポートしましょう。",
+            "button": "登録してインポート"
+        },
         "howItWorks": {
             "sectionTitle": "1分以内にスタート",
             "step1": {
@@ -330,7 +337,8 @@
         "noLabels": "なし",
         "rowsPerPage": "ページあたりの行数",
         "noStudySetsTitle": "学習セットはまだありません",
-        "noStudySetsBody": "最初の学習セットを作成して始めましょう！フラッシュカードを追加して整理し、学習をスタートできます。",
+        "noStudySetsBody": "最初の学習セットを作成するか、Quizlet、Anki、ファイルから手持ちのカードをインポートしましょう。",
+        "loadFailed": "学習セットを読み込めませんでした。",
         "createFirstStudySet": "最初の学習セットを作成",
         "noResultsTitle": "結果が見つかりませんでした",
         "noResultsBody": "検索条件やフィルターを変更してみてください",
@@ -641,11 +649,14 @@
         "apkgMediaSkipped_other": "{{count}}枚のカードに含まれるメディア（画像・音声）はインポートされませんでした",
         "apkgParseFailed": "このAnkiパッケージを読み込めませんでした。ファイルを確認してもう一度お試しください。",
         "apkgTooLarge": "ファイルサイズが大きすぎるため、有効なAnkiパッケージとして処理できません。",
-        "apkgArchiveUnreadable": "このファイルをAnkiパッケージ（.apkg）アーカイブとして読み込めませんでした。",
+        "apkgArchiveUnreadable": "このファイルをAnkiパッケージとして読み込めませんでした。",
         "apkgNoCollection": "有効なAnkiパッケージではありません（コレクションデータベースが見つかりません）。",
         "apkgDecompressFailed": "このAnkiパッケージを展開できませんでした。",
         "apkgInvalidCollection": "有効なAnkiコレクションデータベースではありません。",
         "apkgNoCards": "このAnkiパッケージ内に有効なカードが見つかりませんでした。",
+        "apkgReversedCards_other": "逆向きのカードも{{count}}枚作成する",
+        "apkgImageOcclusionSkipped_other": "Image Occlusionのノート{{count}}件をスキップしました",
+        "apkgNoCardsImageOcclusion_other": "このAnkiパッケージ内に有効なカードが見つかりませんでした。Image Occlusionのノート{{count}}件をスキップしました。",
         "preview": "プレビュー",
         "previewFoundCards_other": "カードが{{count}}枚見つかりました",
         "previewDuplicateCount_other": "重複{{count}}件",
@@ -688,7 +699,81 @@
         "deleteCard": "このカードを削除",
         "imageLoadFailed": "読み込めませんでした",
         "deleteImage": "画像を削除",
-        "replaceImage": "画像を差し替え"
+        "replaceImage": "画像を差し替え",
+        "conflict": {
+            "title": "この学習セットは別の場所で変更されました",
+            "body": "次の項目は、ここと別のウィンドウまたは別のデバイスの両方で編集されました。残すバージョンを選択してください。その他の変更は両方とも保持されます。",
+            "yours": "あなたのバージョン",
+            "theirs": "もう一方のバージョン",
+            "deleted": "削除済み",
+            "colorsDiffer": "カードの色が異なります",
+            "order": "カードの並び順",
+            "keepMine": "自分のバージョンを残す",
+            "keepTheirs": "もう一方のバージョンを残す"
+        }
+    },
+    "import": {
+        "title": "カードをインポート",
+        "intro": "ファイルや貼り付けたテキストから新しい学習セットを作成します。",
+        "dropPrompt": "ここにファイルをドロップするか、クリックして選択してください",
+        "dropOverlay": "ここにファイルをドロップ",
+        "dropTypes": "CSV、TXT、Markdown、JSON、Anki（.apkg、.colpkg）、100 MBまで",
+        "pasteHeading": "またはカードを貼り付け",
+        "oneFileOnly": "ファイルは1つずつインポートしてください。",
+        "fileTooLarge": "このファイルは100 MBを超えているため、インポートできません。Ankiのファイルは、「メディアを含める」のチェックを外して書き出し直してください。",
+        "unsupportedFile": "この種類のファイルはインポートできません。.csv、.txt、.md、.json、.apkg、.colpkgのいずれかを使用してください。スプレッドシートは先にCSVとして保存してください。",
+        "setTitle": "セットのタイトル",
+        "titleRequired": "タイトルを入力してください",
+        "defaultTitle": "インポートしたセット",
+        "partTitle": "{{title}}（{{part}}/{{total}}）",
+        "copyTitle": "{{title}} コピー",
+        "copyTitleNumbered": "{{title}} コピー {{number}}",
+        "newSets": "新しいセット",
+        "decksHeading": "デッキ",
+        "mergeDecks": "1つのセットにまとめる",
+        "deckToPreview": "プレビューするデッキ",
+        "splitNotice_other": "1つのセットには大きすぎるため、{{count}}個のセットに分割されます。",
+        "cardTooLarge_other": "{{count}}枚のカードは大きすぎて保存できないため、スキップされます。",
+        "existsNotice": "このタイトルのセットはすでにあります。",
+        "existsChoice": "{{title}}の処理方法",
+        "skip": "スキップ",
+        "importAsCopy": "コピーとしてインポート",
+        "copyNamed": "「{{title}}」という名前になります",
+        "checkingLibrary": "セットを確認しています…",
+        "libraryUnchecked": "同じタイトルのセットがすでにあるか確認できませんでした。",
+        "offline": "オフラインです。セットを作成するにはインターネットに接続してください。",
+        "createSets_other": "{{count}}個のセットを作成",
+        "nothingToCreate": "作成するセットがありません",
+        "creatingHeading": "セットを作成しています",
+        "progress": "{{total}}個中{{current}}個目のセットを作成しています",
+        "createdHeading_other": "{{count}}個のセットを作成しました",
+        "failedHeading": "セットを作成できませんでした",
+        "failedList_other": "{{count}}個のセットを作成できませんでした",
+        "failedTooLarge": "このセットは大きすぎて保存できません。カードを減らしてインポートし直してください。",
+        "failedOther": "このセットの保存中に問題が発生しました。",
+        "leftFailed_other": "{{count}}個のセットを作成できませんでした。理由はインポートページで確認できます。",
+        "retry": "再試行",
+        "goToSets": "自分のセットへ",
+        "importMore": "さらにインポート",
+        "guides": {
+            "heading": "他のアプリからエクスポートする方法",
+            "notIncluded": "引き継がれないもの",
+            "quizlet": {
+                "title": "Quizlet",
+                "steps": "Quizletのウェブサイトで自分が作成したセットを開きます。その他メニュー（3つの点）を開き、「エクスポート」、「テキストをコピー」の順に選び、ここに貼り付けます。",
+                "missing": "画像、音声、学習の進捗。"
+            },
+            "anki": {
+                "title": "Anki",
+                "steps": "Ankiで「ファイル」>「書き出す」を選び、形式に「Anki デッキパッケージ」（すべてを書き出す場合は「Anki コレクションパッケージ」）を選んで書き出します。ファイルをここにドロップします。",
+                "missing": "画像、音声、復習スケジュール、Image Occlusionのノート。"
+            },
+            "obsidian": {
+                "title": "Obsidian",
+                "steps": "保管庫のフォルダーでノートの.mdファイルを見つけ、ここにドロップします。「用語:: 定義」のような各行がカードになります。",
+                "missing": "画像、ノート内の他のテキスト、間隔反復の日付。"
+            }
+        }
     },
     "footer": {
         "socials": "SNS",
@@ -855,6 +940,12 @@
         "body": "一部の進捗がまだアカウントに保存されていません。今ログアウトすると、このデバイスから削除されます。",
         "confirm": "このままログアウト",
         "cancel": "ログインしたままにする"
+    },
+    "unsavedChanges": {
+        "title": "保存されていない変更を破棄しますか？",
+        "body": "保存されていない変更があります。このページを離れると、変更は失われます。",
+        "stay": "編集を続ける",
+        "leave": "変更を破棄"
     },
     "notFound": {
         "title": "ページが見つかりません",

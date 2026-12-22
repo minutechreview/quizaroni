@@ -1,0 +1,288 @@
+import { expect, test, type Page } from '@playwright/test';
+import { zipSync } from 'fflate';
+import * as zlib from 'node:zlib';
+import initSqlJs from 'sql.js';
+import { post, signInOrSignUp } from './account';
+
+// The import page (#573): every kind of file becomes a new set without the
+// editor, a deck over the size limit becomes numbered sets, an Anki
+// collection with several decks becomes one set per deck (#576), and leaving
+// the page doesn't stop the sets still being made.
+
+// Its own address, for its own sign-up and session checks (see
+// signInOrSignUp).
+test.use({ extraHTTPHeaders: { 'x-forwarded-for': '192.0.2.3' } });
+
+test.beforeEach(async ({ page }) => {
+    await signInOrSignUp(page, {
+        email: 'import-page@example.com',
+        name: 'Import Page',
+    });
+});
+
+// @types/node 20 doesn't declare zstdCompressSync; Node 22.15+ has it.
+const zstd = (bytes: Uint8Array): Uint8Array =>
+    new Uint8Array(
+        (
+            zlib as unknown as {
+                zstdCompressSync(b: Uint8Array): Uint8Array;
+            }
+        ).zstdCompressSync(bytes)
+    );
+
+// An Anki collection: schema 11 keeps deck names in col.decks, schema 18 in
+// a decks table with levels separated by \x1f.
+async function buildCollection(
+    schema: 11 | 18,
+    decks: { id: number; name: string }[],
+    notes: { tags: string; flds: string; did: number }[]
+): Promise<Uint8Array> {
+    const SQL = await initSqlJs();
+    const db = new SQL.Database();
+    db.run(
+        'CREATE TABLE notes (id INTEGER PRIMARY KEY, mid INTEGER, tags TEXT, flds TEXT)'
+    );
+    db.run(
+        'CREATE TABLE cards (id INTEGER PRIMARY KEY, nid INTEGER, did INTEGER, ord INTEGER, odid INTEGER)'
+    );
+    db.run('CREATE TABLE col (id INTEGER PRIMARY KEY, decks TEXT)');
+    notes.forEach((note, index) => {
+        db.run('INSERT INTO notes (id, tags, flds) VALUES (?, ?, ?)', [
+            index + 1,
+            note.tags,
+            note.flds,
+        ]);
+        db.run('INSERT INTO cards (nid, did, ord, odid) VALUES (?, ?, 0, 0)', [
+            index + 1,
+            note.did,
+        ]);
+    });
+    if (schema === 11) {
+        db.run('INSERT INTO col (id, decks) VALUES (1, ?)', [
+            JSON.stringify(
+                Object.fromEntries(decks.map((deck) => [deck.id, deck]))
+            ),
+        ]);
+    } else {
+        db.run("INSERT INTO col (id, decks) VALUES (1, '')");
+        db.run('CREATE TABLE decks (id INTEGER PRIMARY KEY, name TEXT)');
+        decks.forEach((deck) =>
+            db.run('INSERT INTO decks (id, name) VALUES (?, ?)', [
+                deck.id,
+                deck.name,
+            ])
+        );
+    }
+    const bytes = db.export();
+    db.close();
+    return bytes;
+}
+
+async function buildApkg(): Promise<Buffer> {
+    const collection = await buildCollection(
+        11,
+        [{ id: 1, name: 'Default' }],
+        [{ tags: ' Animals ', flds: 'Hund\x1fdog', did: 1 }]
+    );
+    return Buffer.from(zipSync({ 'collection.anki2': collection }));
+}
+
+// What current Anki writes: a zstd collection.anki21b, plus a stub
+// collection.anki2 telling older versions to update.
+async function buildColpkg(): Promise<Buffer> {
+    const collection = await buildCollection(
+        18,
+        [
+            { id: 1, name: 'Default' },
+            { id: 10, name: 'Languages\x1fGerman' },
+            { id: 20, name: 'Languages\x1fFrench' },
+        ],
+        [
+            { tags: '', flds: 'Katze\x1fcat', did: 10 },
+            { tags: '', flds: 'chien\x1fdog', did: 20 },
+        ]
+    );
+    const stub = await buildCollection(
+        11,
+        [{ id: 1, name: 'Default' }],
+        [
+            {
+                tags: '',
+                flds: 'Please update to the latest Anki version\x1fx',
+                did: 1,
+            },
+        ]
+    );
+    return Buffer.from(
+        zipSync({
+            'collection.anki21b': [zstd(collection), { level: 0 }],
+            'collection.anki2': stub,
+            media: [zstd(new Uint8Array()), { level: 0 }],
+        })
+    );
+}
+
+const chooseFile = (page: Page, name: string, buffer: Buffer) =>
+    page
+        .locator('input[type="file"]')
+        .setInputFiles({ name, mimeType: 'application/octet-stream', buffer });
+
+const FILES: {
+    name: string;
+    title: string;
+    term: string;
+    content: () => Buffer | Promise<Buffer>;
+}[] = [
+    {
+        name: 'Quizlet export.txt',
+        title: 'Quizlet export',
+        term: 'mitosis',
+        content: () => Buffer.from('mitosis\tcell division\nDNA\tacid\n'),
+    },
+    {
+        name: 'Sheet.csv',
+        title: 'Sheet',
+        term: 'Paris, France',
+        content: () =>
+            Buffer.from('Term,Definition\r\n"Paris, France",capital\r\n'),
+    },
+    { name: 'German.apkg', title: 'German', term: 'Hund', content: buildApkg },
+    {
+        name: 'note.md',
+        title: 'Chemistry note',
+        term: 'proton',
+        content: () =>
+            Buffer.from('# Chemistry note\n\n- proton:: positive charge\n'),
+    },
+    {
+        name: 'download.json',
+        title: 'Downloaded set',
+        term: 'osmosis',
+        content: () =>
+            Buffer.from(
+                JSON.stringify({
+                    cards: {
+                        'Card 1': {
+                            term: 'osmosis',
+                            definition: 'water moving',
+                            categories: [],
+                            important: true,
+                        },
+                    },
+                    metadata: { title: 'Downloaded set', description: '' },
+                })
+            ),
+    },
+];
+
+for (const { name, title, term, content } of FILES) {
+    test(`${name} becomes a set`, async ({ page }) => {
+        const visited: string[] = [];
+        page.on('framenavigated', (frame) => visited.push(frame.url()));
+        await page.goto('/import');
+        await chooseFile(page, name, await content());
+
+        await expect(page.getByLabel('Set title')).toHaveValue(title);
+        await page.getByRole('button', { name: 'Create set' }).click();
+
+        await expect(page).toHaveURL(/\/view\/[0-9a-f-]{36}$/);
+        await expect(page.getByText(title).first()).toBeVisible();
+        await expect(page.getByText(term).first()).toBeVisible();
+        expect(visited.filter((url) => /\/(create|edit)/.test(url))).toEqual(
+            []
+        );
+        if (name.endsWith('.apkg')) {
+            await expect(
+                page.getByRole('tab', { name: 'Animals' })
+            ).toBeVisible();
+        }
+    });
+}
+
+// About 400 bytes a card in the database, so this needs three sets or more.
+const CARD_COUNT = 3000;
+const bigDeck = () =>
+    Buffer.from(
+        Array.from(
+            { length: CARD_COUNT },
+            (_, i) => `term ${i}\t${`definition ${i} `.repeat(12)}`
+        ).join('\n')
+    );
+
+const setsTitled = async (page: Page, title: string) => {
+    const { studysets } = await post(page, 'studysets/get-all-studysets', {});
+    return (studysets as { title: string; cards: unknown[] }[]).filter((s) =>
+        s.title.startsWith(title)
+    );
+};
+
+test('a deck over the size limit becomes numbered sets', async ({ page }) => {
+    await page.goto('/import');
+    await chooseFile(page, 'Big deck.txt', bigDeck());
+
+    const create = page.getByRole('button', { name: /^Create \d+ sets$/ });
+    await expect(create).toBeVisible();
+    const count = Number(/\d+/.exec((await create.textContent())!)![0]);
+    expect(count).toBeGreaterThan(1);
+    await expect(
+        page.getByText(`Big deck (${count} of ${count})`, { exact: true })
+    ).toBeVisible();
+    await create.click();
+
+    await expect(
+        page.getByRole('heading', { name: `Created ${count} sets` })
+    ).toBeFocused();
+    await expect(page.getByRole('link', { name: /^Big deck \(/ })).toHaveCount(
+        count
+    );
+    const sets = await setsTitled(page, 'Big deck (');
+    expect(sets).toHaveLength(count);
+    expect(sets.reduce((sum, set) => sum + set.cards.length, 0)).toBe(
+        CARD_COUNT
+    );
+});
+
+test('leaving the page does not stop the sets being made', async ({ page }) => {
+    await page.route('**/api/studysets/create-studyset', async (route) => {
+        await new Promise((resolve) => setTimeout(resolve, 700));
+        await route.continue();
+    });
+    await page.goto('/import');
+    await chooseFile(page, 'Left deck.txt', bigDeck());
+    const create = page.getByRole('button', { name: /^Create \d+ sets$/ });
+    const count = Number(/\d+/.exec((await create.textContent())!)![0]);
+    await create.click();
+    await expect(
+        page.getByRole('heading', { name: 'Creating your sets' })
+    ).toBeFocused();
+
+    await page.getByRole('banner').getByRole('link', { name: 'Home' }).click();
+    await expect(page).toHaveURL(/\/$/);
+    await expect(page.getByText(`Created ${count} sets`)).toBeVisible();
+    expect(await setsTitled(page, 'Left deck (')).toHaveLength(count);
+});
+
+test('an Anki collection with two decks becomes two sets', async ({ page }) => {
+    const before = (await setsTitled(page, 'Languages › ')).length;
+    await page.goto('/import');
+    await chooseFile(page, 'collection.colpkg', await buildColpkg());
+
+    await expect(page.getByRole('heading', { name: 'Decks' })).toBeVisible();
+    await expect(
+        page.getByRole('checkbox', { name: 'Languages › French (1 Card)' })
+    ).toBeChecked();
+    await expect(
+        page.getByRole('checkbox', { name: 'Languages › German (1 Card)' })
+    ).toBeChecked();
+    await expect(page.getByLabel('Set title')).toHaveCount(0);
+    await page.getByRole('button', { name: 'Create 2 sets' }).click();
+
+    await expect(
+        page.getByRole('heading', { name: 'Created 2 sets' })
+    ).toBeFocused();
+    const sets = await setsTitled(page, 'Languages › ');
+    expect(sets.length - before).toBe(2);
+    expect(sets.map((set) => set.title).sort()).toEqual(
+        expect.arrayContaining(['Languages › French', 'Languages › German'])
+    );
+});

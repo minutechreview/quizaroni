@@ -5,16 +5,9 @@ import {
     useSearchParams,
 } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import {
-    Alert,
-    Box,
-    Button,
-    Link,
-    Paper,
-    TextField,
-    Typography,
-} from '@mui/material';
+import { Alert, Box, Button, Link, Paper, Typography } from '@mui/material';
 import { resetPassword } from 'shared/auth/session/sessionClient';
+import PasswordField from 'shared/components/PasswordField/PasswordField';
 import useBrowserTitle from 'hooks/useBrowserTitle';
 import { authErrorMessage } from 'views/Login/authErrorMessage';
 import {
@@ -109,10 +102,9 @@ const ResetPasswordForm = () => {
                                     {error}
                                 </Alert>
                             )}
-                            <TextField
+                            <PasswordField
                                 id="reset-password"
                                 label={t('reset.newPassword')}
-                                type="password"
                                 autoComplete="new-password"
                                 required
                                 autoFocus
@@ -123,10 +115,9 @@ const ResetPasswordForm = () => {
                                     fieldErrors.password ?? t('hints.password')
                                 }
                             />
-                            <TextField
+                            <PasswordField
                                 id="reset-confirm"
                                 label={t('fields.confirmPassword')}
-                                type="password"
                                 autoComplete="new-password"
                                 required
                                 value={confirm}
