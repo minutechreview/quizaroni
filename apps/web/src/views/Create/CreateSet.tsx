@@ -581,6 +581,11 @@ const CreateSet = (props: Props) => {
                     onClick={saveChanges}
                     size="large"
                     disabled={mainButtonDisabled}
+                    aria-describedby={
+                        mainButtonDisabled
+                            ? 'create-save-disabled-reason'
+                            : undefined
+                    }
                     startIcon={<Create />}
                     sx={{
                         display: 'flex',

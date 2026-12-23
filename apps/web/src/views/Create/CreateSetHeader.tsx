@@ -77,7 +77,10 @@ const CreateSetHeader = ({
                     </BoldTypography>
                     <CreateSetInputsContainer>
                         <div>
-                            <BoldTypography variant="subtitle1">
+                            <BoldTypography
+                                variant="subtitle1"
+                                id="create-set-title-label"
+                            >
                                 {t('create.title')}
                                 <Box
                                     component="span"
@@ -90,6 +93,13 @@ const CreateSetHeader = ({
                                 </Box>
                             </BoldTypography>
                             <TitleInput
+                                id="create-set-title"
+                                required
+                                inputProps={{
+                                    'aria-labelledby':
+                                        'create-set-title-label',
+                                    'aria-required': true,
+                                }}
                                 variant="standard"
                                 placeholder={t('create.enterTitle')}
                                 value={title}
@@ -98,10 +108,18 @@ const CreateSetHeader = ({
                             />
                         </div>
                         <div>
-                            <BoldTypography variant="subtitle1">
+                            <BoldTypography
+                                variant="subtitle1"
+                                id="create-set-description-label"
+                            >
                                 {t('create.description')}
                             </BoldTypography>
                             <DescriptionInput
+                                id="create-set-description"
+                                inputProps={{
+                                    'aria-labelledby':
+                                        'create-set-description-label',
+                                }}
                                 variant="outlined"
                                 placeholder={t('create.enterDescription')}
                                 value={description}
@@ -111,7 +129,10 @@ const CreateSetHeader = ({
                             />
                         </div>
                         <div>
-                            <BoldTypography variant="subtitle1">
+                            <BoldTypography
+                                variant="subtitle1"
+                                id="create-set-labels-label"
+                            >
                                 {t('create.labels')}
                             </BoldTypography>
                             <Autocomplete
@@ -144,6 +165,11 @@ const CreateSetHeader = ({
                                 renderInput={(params) => (
                                     <TextField
                                         {...params}
+                                        inputProps={{
+                                            ...params.inputProps,
+                                            'aria-labelledby':
+                                                'create-set-labels-label',
+                                        }}
                                         variant="outlined"
                                         placeholder={
                                             selectedLabels.length === 0
@@ -172,10 +198,20 @@ const CreateSetHeader = ({
                         onClick={() => saveChanges()}
                         size="large"
                         disabled={mainButtonDisabled}
+                        aria-describedby={
+                            mainButtonDisabled
+                                ? 'create-save-disabled-reason'
+                                : undefined
+                        }
                         startIcon={<Create />}
                     >
                         {t('create.saveChanges')}
                     </Button>
+                    {mainButtonDisabled && (
+                        <FormHelperText id="create-save-disabled-reason">
+                            {t('create.saveDisabledReason')}
+                        </FormHelperText>
+                    )}
                     <HeaderAdvancedSection {...advancedSectionProps} />
                 </HeaderRight>
             </HeaderContainer>
