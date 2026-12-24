@@ -635,7 +635,7 @@
         "addImageToDefinition": "Ajouter une image à la définition, carte {{number}}",
         "termLabel": "Terme, carte {{number}}",
         "definitionLabel": "Définition, carte {{number}}",
-        "saveDisabledReason": "Ajoutez un titre pour enregistrer cet ensemble d'étude.",
+        "saveDisabledReason": "Ajoutez un titre pour enregistrer cette liste d'étude.",
         "saveSetForImages": "Enregistrez d'abord l'ensemble pour ajouter des images.",
         "addCardBelow": "Ajouter une carte en dessous",
         "keyboardShortcuts": "Raccourcis clavier",

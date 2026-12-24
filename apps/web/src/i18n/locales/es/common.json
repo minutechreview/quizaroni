@@ -668,7 +668,7 @@
         "addImageToDefinition": "Añadir imagen a la definición, tarjeta {{number}}",
         "termLabel": "Término, tarjeta {{number}}",
         "definitionLabel": "Definición, tarjeta {{number}}",
-        "saveDisabledReason": "Añade un título para guardar este conjunto de estudio.",
+        "saveDisabledReason": "Añade un título para guardar este set de estudio.",
         "saveSetForImages": "Guarda primero el conjunto para añadir imágenes.",
         "addCardBelow": "Agregar tarjeta abajo",
         "keyboardShortcuts": "Atajos de Teclado",

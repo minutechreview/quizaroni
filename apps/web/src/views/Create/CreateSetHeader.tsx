@@ -29,6 +29,7 @@ type Props = {
     advancedSectionProps: any;
     saveChanges: () => void;
     mainButtonDisabled: boolean;
+    showSaveDisabledReason: boolean;
     description: string;
     labels: string[];
     onDescriptionChange: any;
@@ -46,6 +47,7 @@ const CreateSetHeader = ({
     onLabelsChange,
     onTitleChange,
     saveChanges,
+    showSaveDisabledReason,
     title,
 }: Props) => {
     const navigate = useNavigate();
@@ -57,6 +59,10 @@ const CreateSetHeader = ({
             user: { labels: userLabels = [] } = {},
         } = DEFAULT_USER_RESPONSE,
     } = useGetUser();
+
+    const saveDisabledReasonId = showSaveDisabledReason
+        ? 'create-save-disabled-reason'
+        : undefined;
 
     const handleBackToViewing = () => {
         navigate(`/view/${studySetUUID}`);
@@ -84,6 +90,7 @@ const CreateSetHeader = ({
                                 {t('create.title')}
                                 <Box
                                     component="span"
+                                    aria-hidden="true"
                                     sx={{
                                         color: 'primary.main',
                                         marginLeft: '4px',
@@ -96,8 +103,8 @@ const CreateSetHeader = ({
                                 id="create-set-title"
                                 required
                                 inputProps={{
-                                    'aria-labelledby':
-                                        'create-set-title-label',
+                                    'aria-labelledby': 'create-set-title-label',
+                                    'aria-describedby': saveDisabledReasonId,
                                     'aria-required': true,
                                 }}
                                 variant="standard"
@@ -198,17 +205,13 @@ const CreateSetHeader = ({
                         onClick={() => saveChanges()}
                         size="large"
                         disabled={mainButtonDisabled}
-                        aria-describedby={
-                            mainButtonDisabled
-                                ? 'create-save-disabled-reason'
-                                : undefined
-                        }
+                        aria-describedby={saveDisabledReasonId}
                         startIcon={<Create />}
                     >
                         {t('create.saveChanges')}
                     </Button>
-                    {mainButtonDisabled && (
-                        <FormHelperText id="create-save-disabled-reason">
+                    {showSaveDisabledReason && (
+                        <FormHelperText id={saveDisabledReasonId}>
                             {t('create.saveDisabledReason')}
                         </FormHelperText>
                     )}
