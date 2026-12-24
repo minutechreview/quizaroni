@@ -105,6 +105,53 @@ describe('stored record shapes', () => {
         ]);
     });
 
+    it('keeps the stored display settings, and drops bad ones without failing the list (#197)', () => {
+        const printConfig = {
+            layout: 'flashcard',
+            includeNotes: false,
+            includeFiles: true,
+            includeCategories: false,
+            showColors: true,
+            importantOnly: true,
+        };
+        const settings = {
+            cardIndexVisible: false,
+            printConfig,
+            viewSetLayout: 'grid',
+        };
+        const withSettings = (stored: Record<string, unknown>) => ({
+            ...set,
+            metadata: { ...set.metadata, ...stored },
+        });
+        const result = GetAllStudysetsResponseSchema.safeParse({
+            studysets: [
+                withSettings(settings),
+                withSettings({
+                    cardIndexVisible: null,
+                    printConfig: { ...printConfig, layout: null },
+                    viewSetLayout: 'table',
+                    // A second click on a selected option used to store null.
+                    cardCountVisible: null,
+                    contentOnly: null,
+                    notesDrawerInitial: null,
+                    notesDrawerPosition: null,
+                }),
+            ],
+        });
+
+        expect(result.error?.issues).toBeUndefined();
+        expect(result.data?.studysets[0]?.metadata).toMatchObject(settings);
+        const bad = result.data?.studysets[1]?.metadata;
+        expect(bad?.cardIndexVisible).toBeUndefined();
+        // Only the bad option goes back to its default.
+        expect(bad?.printConfig).toEqual({ ...printConfig, layout: 'list' });
+        expect(bad?.viewSetLayout).toBeUndefined();
+        expect(bad?.cardCountVisible).toBe(true);
+        expect(bad?.contentOnly).toBeUndefined();
+        expect(bad?.notesDrawerInitial).toBe('open');
+        expect(bad?.notesDrawerPosition).toBe('right');
+    });
+
     it('accepts a Logto user who signed up without a username', () => {
         const result = GetUserResponseSchema.safeParse({
             message: 'ok',
