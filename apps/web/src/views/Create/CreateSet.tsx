@@ -27,6 +27,7 @@ import ImportCardsModal from './ImportCardsModal/ImportCardsModal';
 import NewCardInput from './NewCardInput/NewCardInput';
 import SetModificationButtons from './SetModificationButtons';
 import SaveConflictDialog from './SaveConflictDialog';
+import { StudyLoading } from 'views/Study/shared/StudyLoadState';
 import UnsavedChangesDialog from 'components/UnsavedChangesDialog/UnsavedChangesDialog';
 import { useUnsavedChangesGuard } from 'shared/hooks/useUnsavedChangesGuard';
 import { Virtuoso } from 'react-virtuoso';
@@ -50,7 +51,13 @@ import type {
     UUID,
 } from 'shared/types';
 import { SimpleFlexContainer, SpacedFlexContainer } from 'styles/AppStyles';
-import { Button, SelectChangeEvent, Tooltip, Typography } from '@mui/material';
+import {
+    Alert,
+    Button,
+    SelectChangeEvent,
+    Tooltip,
+    Typography,
+} from '@mui/material';
 import { useGlobalStore } from 'state/stores/global';
 import { useCreateSetStore } from 'state/stores/createSet';
 import {
@@ -105,9 +112,9 @@ const CreateSet = (props: Props) => {
 
     const {
         data: studysetResponse,
+        error: studysetError,
         isLoading: isStudySetLoading,
-        isSuccess: isStudySetSuccess,
-        isError: isStudySetError,
+        refetch: refetchStudyset,
     } = useGetStudyset(
         { studysetUUID: studysetUUID ?? '' },
         // /create has no :id — don't fire the fetch at all rather than send
@@ -118,6 +125,8 @@ const CreateSet = (props: Props) => {
         // fetches when the set is stale.
         {
             enabled: !!studysetUUID,
+            // Offline, fail instead of pausing, so Retry sends a request.
+            networkMode: 'always',
             refetchOnWindowFocus: false,
             refetchOnReconnect: false,
         }
@@ -164,6 +173,23 @@ const CreateSet = (props: Props) => {
         [title, description, selectedLabels, createdSetCards, savedForm]
     );
     const { blocker, allowLeaving } = useUnsavedChangesGuard(hasUnsavedChanges);
+
+    // Not in the caller's library (#175). The set page has a read-only public
+    // view for it. A set deleted elsewhere mid-edit stays open, so what was
+    // typed isn't thrown away, even if the typing is then undone.
+    const isMissing = !!studysetUUID && isHttpStatus(studysetError, 404);
+    const keepMissingOpen = useRef(false);
+    if (!isMissing) keepMissingOpen.current = false;
+    else if (hasUnsavedChanges) keepMissingOpen.current = true;
+    const isOutsideLibrary = isMissing && !keepMissingOpen.current;
+    useEffect(() => {
+        if (!isOutsideLibrary) return;
+        toast.info(t('create.notInLibrary'), {
+            position: toast.POSITION.BOTTOM_LEFT,
+            toastId: 'edit-not-in-library',
+        });
+        void navigate(`/view/${studysetUUID}`, { replace: true });
+    }, [isOutsideLibrary, studysetUUID]);
 
     /* User Input Error Checking */
     const [showErrorText, setShowErrorText] = useState({
@@ -237,7 +263,8 @@ const CreateSet = (props: Props) => {
     // what was typed (#612), so it only happens while nothing was edited.
     const filledFor = useRef<string>();
     useEffect(() => {
-        if (!isStudySetSuccess || !studysetResponse?.studyset) return;
+        // Not isSuccess: a cached set whose last refetch failed still has data.
+        if (!studysetResponse?.studyset) return;
         if (filledFor.current === studysetUUID && hasUnsavedChanges) return;
         filledFor.current = studysetUUID;
         const { cards, description, title } = selectedStudyset;
@@ -548,6 +575,35 @@ const CreateSet = (props: Props) => {
         mainButtonDisabled,
         showSaveDisabledReason,
     };
+
+    // Until it is filled from the loaded set the form is blank, and saving it
+    // would write that over the real one.
+    if (
+        studysetUUID &&
+        (isOutsideLibrary || filledFor.current !== studysetUUID)
+    ) {
+        if (isOutsideLibrary || isStudySetLoading) return <StudyLoading />;
+        // Loaded: the effect above fills the form right after this render.
+        if (studysetResponse?.studyset) return null;
+        return (
+            <CreateSetPage className="create-set-page">
+                <Alert
+                    severity="error"
+                    action={
+                        <Button
+                            color="inherit"
+                            size="small"
+                            onClick={() => void refetchStudyset()}
+                        >
+                            {t('buttons.retry')}
+                        </Button>
+                    }
+                >
+                    {t('classSet.loadFailed')}
+                </Alert>
+            </CreateSetPage>
+        );
+    }
 
     return (
         <>

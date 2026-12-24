@@ -87,6 +87,7 @@ const captured = vi.hoisted(() => ({
     setShowImportModal: undefined as ((open: boolean) => void) | undefined,
     setCards: undefined as ((cards: unknown[]) => void) | undefined,
     onImportCards: undefined as ((cards: unknown[]) => void) | undefined,
+    queryOptions: undefined as unknown,
 }));
 vi.mock('./CreateSetHeader', () => ({
     default: (props: NonNullable<typeof captured.header>) => {
@@ -129,7 +130,8 @@ const studysetResult = vi.hoisted(() => ({
     data: undefined as unknown,
     isLoading: false,
     isSuccess: true,
-    isError: false,
+    error: null as unknown,
+    refetch: vi.fn(),
 }));
 studysetResult.data = {
     studyset: { cards, description: '', labels: [], title: 'Set' },
@@ -139,7 +141,10 @@ const mutations = vi.hoisted(() => ({
     update: { mutate: vi.fn() },
 }));
 vi.mock('state/api/studysetsAPI', () => ({
-    useGetStudyset: () => studysetResult,
+    useGetStudyset: (_request: unknown, options: unknown) => {
+        captured.queryOptions = options;
+        return studysetResult;
+    },
     useCreateStudyset: () => mutations.create,
     useUpdateStudyset: () => mutations.update,
     StudysetConflictError: class extends Error {
@@ -448,8 +453,9 @@ describe('CreateSet save disabled reason (#406)', () => {
     it('waits for the set to load, then follows the title', () => {
         studysetResult.data = undefined;
         studysetResult.isSuccess = false;
+        captured.header = undefined;
         const { rerender } = renderCreateSet();
-        expect(reasonShown()).toBe(false);
+        expect(captured.header).toBeUndefined();
 
         studysetResult.data = loaded;
         studysetResult.isSuccess = true;
@@ -663,6 +669,120 @@ describe('CreateSet refetch of the open set (#612)', () => {
         };
         rerenderCreateSet(view);
         expect(terms()).toEqual(['x']);
+    });
+});
+
+describe('CreateSet for a set that has not loaded (#175)', () => {
+    const loaded = studysetResult.data;
+    const restore = () => {
+        router.params = { id: 'set-1' };
+        Object.assign(studysetResult, {
+            data: loaded,
+            error: null,
+            isLoading: false,
+            isSuccess: true,
+        });
+    };
+    const notLoaded = (state: Partial<typeof studysetResult>) =>
+        Object.assign(studysetResult, {
+            data: undefined,
+            isSuccess: false,
+            ...state,
+        });
+
+    beforeEach(() => {
+        vi.clearAllMocks();
+        restore();
+    });
+    afterEach(restore);
+
+    const expectNoForm = () => {
+        expect(screen.queryByPlaceholderText('create.enterTerm')).toBeNull();
+        expect(
+            screen.queryByRole('button', { name: 'create.saveChanges' })
+        ).toBeNull();
+        expect(mutations.update.mutate).not.toHaveBeenCalled();
+    };
+
+    it('sends a set outside the library to its set page', () => {
+        notLoaded({ error: new HttpError(404, 'not found') });
+        renderCreateSet();
+        expectNoForm();
+        expect(router.navigate).toHaveBeenCalledWith('/view/set-1', {
+            replace: true,
+        });
+        expect(toast.info).toHaveBeenCalledWith(
+            'create.notInLibrary',
+            expect.anything()
+        );
+    });
+
+    it('does the same when a stale copy was cached', () => {
+        studysetResult.error = new HttpError(404, 'not found');
+        renderCreateSet();
+        expectNoForm();
+        expect(router.navigate).toHaveBeenCalledTimes(1);
+    });
+
+    it('keeps typed changes when the set turns out to be deleted', () => {
+        const view = renderCreateSet();
+        fireEvent.change(
+            screen.getAllByPlaceholderText('create.enterTerm')[0] as Element,
+            { target: { value: 'mine' } }
+        );
+        studysetResult.error = new HttpError(404, 'not found');
+        view.rerender(withTheme());
+        expect(terms()[0]).toBe('mine');
+
+        // Undoing the change must not close the editor either.
+        fireEvent.change(
+            screen.getAllByPlaceholderText('create.enterTerm')[0] as Element,
+            { target: { value: 'term a' } }
+        );
+        expect(guard.dirty).toBe(false);
+        expect(terms()[0]).toBe('term a');
+        expect(router.navigate).not.toHaveBeenCalled();
+    });
+
+    it('leaves when an unedited set turns out to be deleted', () => {
+        const view = renderCreateSet();
+        studysetResult.error = new HttpError(404, 'not found');
+        view.rerender(withTheme());
+        expectNoForm();
+        expect(router.navigate).toHaveBeenCalledTimes(1);
+    });
+
+    it('fills the form from a cached set whose last refetch failed', () => {
+        Object.assign(studysetResult, {
+            error: new HttpError(500, 'broken'),
+            isSuccess: false,
+        });
+        renderCreateSet();
+        expect(terms()).toEqual(['term a', 'term b', 'term c']);
+        save();
+        const [{ updates }] = lastCall(mutations.update.mutate);
+        expect(updates).toMatchObject({ title: 'Set', cards });
+    });
+
+    it('sends the request even when the browser is offline', () => {
+        renderCreateSet();
+        expect(captured.queryOptions).toMatchObject({ networkMode: 'always' });
+    });
+
+    it('shows progress, not a blank form, while loading', () => {
+        notLoaded({ isLoading: true });
+        renderCreateSet();
+        expectNoForm();
+        expect(screen.getByRole('progressbar')).toBeTruthy();
+    });
+
+    it('offers a retry when the set fails to load', () => {
+        notLoaded({ error: new HttpError(500, 'broken') });
+        renderCreateSet();
+        expectNoForm();
+        expect(router.navigate).not.toHaveBeenCalled();
+        fireEvent.click(screen.getByRole('button', { name: /retry/ }));
+        expect(studysetResult.refetch).toHaveBeenCalledTimes(1);
     });
 });
 
