@@ -366,6 +366,8 @@ const PublishErrorSchema = z.discriminatedUnion('code', [
         actual: z.number(),
     }),
     z.object({ code: z.literal('hidden') }),
+    z.object({ code: z.literal('tooManyPublished'), max: z.number() }),
+    z.object({ code: z.literal('publishRateLimited') }),
 ]) satisfies z.ZodType<PublishError>;
 
 // The reverse of the `satisfies`: a PublishError the schema can't parse
@@ -998,6 +1000,11 @@ export const ReportSetResponseSchema = z.object({
 
 const ReportReasonSchema = z.enum(REPORT_REASONS);
 
+export const HideOwnerSetsResponseSchema = z.object({
+    status: z.literal('hidden'),
+    count: z.number().int(),
+});
+
 export const ReportedSetsResponseSchema = z.object({
     reports: z.array(
         z.object({
@@ -1005,9 +1012,11 @@ export const ReportedSetsResponseSchema = z.object({
             title: z.string(),
             listed: z.boolean(),
             owner: z.object({
+                id: z.string(),
                 name: z.string(),
                 username: z.string().nullable(),
                 email: z.string().nullable(),
+                listedSets: z.number().int(),
             }),
             reportCount: z.number().int(),
             reasons: z.array(
