@@ -38,6 +38,11 @@ type Props = {
     title: string;
 };
 
+// Trimmed, so "Bio " cannot be saved beside "Bio"; no blanks or repeats.
+const cleanLabels = (labels: string[]) => [
+    ...new Set(labels.map((label) => label.trim()).filter(Boolean)),
+];
+
 const CreateSetHeader = ({
     advancedSectionProps,
     description,
@@ -148,19 +153,10 @@ const CreateSetHeader = ({
                             <Autocomplete
                                 multiple
                                 freeSolo
-                                options={userLabels}
+                                options={cleanLabels(userLabels)}
                                 value={selectedLabels}
                                 onChange={(_event, newValue) => {
-                                    // Trim free text so "Bio " cannot be
-                                    // saved beside "Bio"; drop blanks and
-                                    // repeats.
-                                    const cleanedLabels = [
-                                        ...new Set(
-                                            newValue
-                                                .map((label) => label.trim())
-                                                .filter(Boolean)
-                                        ),
-                                    ];
+                                    const cleanedLabels = cleanLabels(newValue);
                                     if (cleanedLabels.length > 10) {
                                         toast.warning(
                                             t('create.labelsSoftLimitWarning'),

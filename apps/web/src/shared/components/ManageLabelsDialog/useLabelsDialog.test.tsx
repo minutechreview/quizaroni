@@ -181,6 +181,20 @@ describe('useLabelsDialog padded labels', () => {
         expect(mutations.edit).not.toHaveBeenCalled();
     });
 
+    it('leaves sets with the clean label out of a padded rename', () => {
+        data.profileLabels = ['Old', 'Old '];
+        const { result } = renderHook(() => useLabelsDialog());
+
+        act(() => result.current.handleEdit(1, 'New'));
+
+        expect(result.current.showCascadePreview).toBe(false);
+        expect(mutations.edit).toHaveBeenCalledExactlyOnceWith({
+            index: 1,
+            oldLabel: 'Old ',
+            newLabel: 'New',
+        });
+    });
+
     it('previews a delete for a set carrying a padded copy', () => {
         data.setLabels = ['Old '];
         const { result } = renderHook(() => useLabelsDialog());

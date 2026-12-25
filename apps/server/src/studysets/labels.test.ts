@@ -167,6 +167,19 @@ describe('renameLabel', () => {
         expect(rowOf(db, A2)?.labels).toEqual(['biology']);
     });
 
+    test('renaming a padded duplicate leaves the clean label alone', () => {
+        const { db, a } = setup();
+        setProfileLabels(db, a, ['bio', 'bio ']);
+        setLabelsDirectly(db, A1, ['bio']);
+        setLabelsDirectly(db, A2, ['bio ']);
+        expect(renameLabel(db, a, 'bio ', 'biology', T1)).toEqual({
+            status: 'ok',
+        });
+        expect(profileOf(db, a)).toEqual(['bio', 'biology']);
+        expect(rowOf(db, A1)).toMatchObject({ labels: ['bio'], updatedAt: T0 });
+        expect(rowOf(db, A2)?.labels).toEqual(['biology']);
+    });
+
     test('renaming a padded label to its trimmed name cleans every copy', () => {
         const { db, a } = setup();
         setProfileLabels(db, a, ['bio ', 'bio']);

@@ -115,22 +115,28 @@ export function renameLabel(
         // like "Bio ", are renamed too. The old name can be padded itself:
         // renaming "Bio " to "Bio" cleans up the stored copies.
         const oldName = oldLabel.trim();
-        if (!labels.some((l) => l.trim() === oldName)) {
+        // With both "Bio" and "Bio " in the list, renaming "Bio " to a new
+        // name must not take the clean label along.
+        const exact =
+            oldLabel !== oldName &&
+            newLabel !== oldName &&
+            labels.includes(oldName);
+        const matches = (l: string) =>
+            exact ? l === oldLabel : l.trim() === oldName;
+        if (!labels.some(matches)) {
             return { status: 'not_found' } as const;
         }
         if (newLabel !== oldName && labels.some((l) => l.trim() === newLabel)) {
             return { status: 'exists' } as const;
         }
         const rename = (list: string[]) =>
-            normalizeLabels(
-                list.map((l) => (l.trim() === oldName ? newLabel : l))
-            );
+            normalizeLabels(list.map((l) => (matches(l) ? newLabel : l)));
         const renamed = rename(labels);
         if (!sameList(labels, renamed)) {
             writeProfileLabels(tx, ownerId, renamed, now);
         }
         for (const row of ownedRows(tx, ownerId)) {
-            if (row.labels.some((l) => l.trim() === oldName)) {
+            if (row.labels.some(matches)) {
                 relabel(tx, row, rename(row.labels), now);
             }
         }
