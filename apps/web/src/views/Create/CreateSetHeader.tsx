@@ -151,7 +151,17 @@ const CreateSetHeader = ({
                                 options={userLabels}
                                 value={selectedLabels}
                                 onChange={(_event, newValue) => {
-                                    if (newValue.length > 10) {
+                                    // Trim free text so "Bio " cannot be
+                                    // saved beside "Bio"; drop blanks and
+                                    // repeats.
+                                    const cleanedLabels = [
+                                        ...new Set(
+                                            newValue
+                                                .map((label) => label.trim())
+                                                .filter(Boolean)
+                                        ),
+                                    ];
+                                    if (cleanedLabels.length > 10) {
                                         toast.warning(
                                             t('create.labelsSoftLimitWarning'),
                                             {
@@ -160,7 +170,7 @@ const CreateSetHeader = ({
                                             }
                                         );
                                     }
-                                    onLabelsChange(newValue);
+                                    onLabelsChange(cleanedLabels);
                                 }}
                                 renderTags={(value, getTagProps) =>
                                     value.map((option, index) => (

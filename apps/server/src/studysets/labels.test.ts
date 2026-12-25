@@ -133,6 +133,19 @@ describe('renameLabel', () => {
         expect(rowOf(db, B1)?.labels).toEqual(['x']);
     });
 
+    test('renames padded copies saved before labels were trimmed', () => {
+        const { db, a } = setup();
+        setProfileLabels(db, a, ['bio']);
+        setLabelsDirectly(db, A1, ['bio ']);
+        setLabelsDirectly(db, A2, [' bio', 'bio', 'chem ']);
+        expect(renameLabel(db, a, 'bio', 'biology', T1)).toEqual({
+            status: 'ok',
+        });
+        expect(profileOf(db, a)).toEqual(['biology']);
+        expect(rowOf(db, A1)?.labels).toEqual(['biology']);
+        expect(rowOf(db, A2)?.labels).toEqual(['biology', 'chem']);
+    });
+
     test('refuses an unknown name or one that exists', () => {
         const { db, a } = setup();
         setProfileLabels(db, a, ['bio', 'chem']);
@@ -157,6 +170,15 @@ describe('deleteLabels', () => {
         expect(rowOf(db, A1)?.labels).toEqual(['chem']);
         expect(rowOf(db, B1)?.labels).toEqual(['bio']);
         expect(profileOf(db, b) ?? []).toEqual([]);
+    });
+
+    test('deletes padded copies saved before labels were trimmed', () => {
+        const { db, a } = setup();
+        setProfileLabels(db, a, ['bio', 'chem ']);
+        setLabelsDirectly(db, A1, ['bio ', 'chem']);
+        deleteLabels(db, a, ['bio']);
+        expect(profileOf(db, a)).toEqual(['chem']);
+        expect(rowOf(db, A1)?.labels).toEqual(['chem']);
     });
 
     test('works for a user with no sets', () => {
@@ -217,6 +239,12 @@ describe('setStudysetLabels duplicates', () => {
         setStudysetLabels(db, a, [[A1, ['b', 'a', 'b', 'a']]]);
         expect(rowOf(db, A1)?.labels).toEqual(['b', 'a']);
     });
+
+    test('trims labels and drops blank ones', () => {
+        const { db, a } = setup();
+        setStudysetLabels(db, a, [[A1, [' bio ', 'bio', ' ', '']]]);
+        expect(rowOf(db, A1)?.labels).toEqual(['bio']);
+    });
 });
 
 describe('parseLabelAssignments', () => {
@@ -245,6 +273,13 @@ describe('parseLabelAssignments', () => {
 
     test('accepts an empty list', () => {
         expect(parseLabelAssignments([])).toEqual({ ok: true, value: [] });
+    });
+
+    test('trims labels and drops blank and repeated ones', () => {
+        expect(parseLabelAssignments([[A1, [' bio ', 'bio', ' ']]])).toEqual({
+            ok: true,
+            value: [[A1, ['bio']]],
+        });
     });
 });
 

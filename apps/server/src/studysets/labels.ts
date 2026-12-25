@@ -5,7 +5,11 @@ import { userProfile } from '../db/schema';
 import type { ParseResult } from '../users/metadata';
 import { ensureProfile } from '../users/profile';
 import { type Conn, ownedRow, ownedRows, type Row, writeOwned } from './store';
-import { isStudysetUUID, MAX_BATCH_STUDYSETS } from './updates';
+import {
+    isStudysetUUID,
+    MAX_BATCH_STUDYSETS,
+    normalizeLabels,
+} from './updates';
 
 export const labelListSchema = z.array(z.string());
 
@@ -46,8 +50,6 @@ function writeProfileLabels(
         .run();
 }
 
-const dedupe = (labels: string[]) => [...new Set(labels)];
-
 const sameList = (a: string[], b: string[]) =>
     a.length === b.length && a.every((label, i) => label === b[i]);
 
@@ -80,15 +82,15 @@ export function createLabel(
     return db.transaction((tx) => {
         const row = target ? ownedRow(tx, ownerId, target) : undefined;
         if (target && !row) return { status: 'not_found' } as const;
-        const labels = profileLabels(tx, ownerId, now);
+        const labels = normalizeLabels(profileLabels(tx, ownerId, now));
         if (!labels.includes(label)) {
             if (labels.length >= MAX_PROFILE_LABELS) {
                 return { status: 'too_many' } as const;
             }
             writeProfileLabels(tx, ownerId, [...labels, label], now);
         }
-        if (row && !row.labels.includes(label)) {
-            relabel(tx, row, [...row.labels, label], now);
+        if (row) {
+            relabel(tx, row, normalizeLabels([...row.labels, label]), now);
         }
         return { status: 'ok' } as const;
     }, immediate);
@@ -105,14 +107,22 @@ export function renameLabel(
 ): { status: 'ok' } | { status: 'not_found' } | { status: 'exists' } {
     return db.transaction((tx) => {
         const labels = profileLabels(tx, ownerId, now);
-        if (!labels.includes(oldLabel)) return { status: 'not_found' } as const;
+        // Match trimmed names so sets saved before labels were trimmed,
+        // carrying a padded copy like "Bio ", are renamed too.
+        if (!labels.some((l) => l.trim() === oldLabel)) {
+            return { status: 'not_found' } as const;
+        }
         if (newLabel === oldLabel) return { status: 'ok' } as const;
-        if (labels.includes(newLabel)) return { status: 'exists' } as const;
+        if (labels.some((l) => l.trim() === newLabel)) {
+            return { status: 'exists' } as const;
+        }
         const rename = (list: string[]) =>
-            dedupe(list.map((l) => (l === oldLabel ? newLabel : l)));
+            normalizeLabels(
+                list.map((l) => (l.trim() === oldLabel ? newLabel : l))
+            );
         writeProfileLabels(tx, ownerId, rename(labels), now);
         for (const row of ownedRows(tx, ownerId)) {
-            if (row.labels.includes(oldLabel)) {
+            if (row.labels.some((l) => l.trim() === oldLabel)) {
                 relabel(tx, row, rename(row.labels), now);
             }
         }
@@ -126,8 +136,9 @@ export function deleteLabels(
     toDelete: string[],
     now = new Date()
 ): void {
-    const gone = new Set(toDelete);
-    const keep = (list: string[]) => list.filter((l) => !gone.has(l));
+    const gone = new Set(toDelete.map((label) => label.trim()));
+    const keep = (list: string[]) =>
+        normalizeLabels(list.filter((l) => !gone.has(l.trim())));
     db.transaction((tx) => {
         const labels = profileLabels(tx, ownerId, now);
         const kept = keep(labels);
@@ -160,7 +171,7 @@ export function setStudysetLabels(
                 continue;
             }
             const next = mode === 'add' ? [...row.labels, ...labels] : labels;
-            setLabels(tx, row, dedupe(next), now);
+            setLabels(tx, row, normalizeLabels(next), now);
             updated.push(id);
         }
         return { updated, notFound };
@@ -192,6 +203,11 @@ export function parseLabelAssignments(
         }
         seen.add(item[0]);
     }
-    return { ok: true, value: value as [string, string[]][] };
+    return {
+        ok: true,
+        value: (value as [string, string[]][]).map(
+            ([id, labels]): [string, string[]] => [id, normalizeLabels(labels)]
+        ),
+    };
 }
 
