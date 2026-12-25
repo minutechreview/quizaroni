@@ -429,6 +429,7 @@ const MatchingStudy = ({
 
     return (
         <BasePage
+            data-study-page
             sx={{
                 mt: 0,
                 display: 'flex',
@@ -509,6 +510,7 @@ const MatchingStudy = ({
                 >
                     <Typography
                         variant="h6"
+                        component="h2"
                         sx={{
                             fontWeight: 600,
                             textAlign: 'center',
@@ -617,6 +619,7 @@ const MatchingStudy = ({
                 >
                     <Typography
                         variant="h6"
+                        component="h2"
                         sx={{
                             fontWeight: 600,
                             textAlign: 'center',

@@ -175,6 +175,47 @@ async function openSet(page: Page, id: string) {
     await page.waitForLoadState('networkidle');
 }
 
+async function expectLandmarks(page: Page, paths: string[]) {
+    for (const path of paths) {
+        await page.goto(path);
+        await page.waitForLoadState('networkidle');
+        await expect(page.locator('main'), `<main> on ${path}`).toHaveCount(1);
+        await expect(
+            page.getByRole('main'),
+            `main landmarks on ${path}`
+        ).toHaveCount(1);
+    }
+}
+
+async function expectHeaderNav(page: Page) {
+    const nav = page.getByRole('navigation', { name: 'Primary navigation' });
+    await expect(nav).toHaveCount(1);
+    await expect(
+        page
+            .getByRole('banner')
+            .getByRole('navigation', { name: 'Primary navigation' })
+            .getByRole('link', { name: 'Home', exact: true })
+    ).toBeVisible();
+}
+
+async function expectSkipLink(page: Page, path: string) {
+    await page.goto(path);
+    await page.waitForLoadState('networkidle');
+    await page.keyboard.press('Tab');
+    const skipLink = page.getByRole('link', { name: 'Skip to content' });
+    await expect(skipLink, `first Tab on ${path}`).toBeFocused();
+    await expect(skipLink).toBeInViewport({ ratio: 1 });
+    await page.keyboard.press('Enter');
+    await expect(page.getByRole('main'), `Enter on ${path}`).toBeFocused();
+    await page.keyboard.press('Tab');
+    const inMain = await page.evaluate(
+        () =>
+            document.activeElement !== document.body &&
+            !!document.activeElement?.closest('main')
+    );
+    expect(inMain, `Tab after skipping on ${path}`).toBe(true);
+}
+
 const ariaOf = (stops: Stop[]) => stops.map((s) => s.aria);
 
 // Its own address, so this file's many page loads don't use up the auth rate
@@ -199,6 +240,81 @@ test.describe('signed in', () => {
     });
 
     test.beforeEach(({ context }) => context.addCookies(cookies));
+
+    test('every page has one main landmark', async ({ page }) => {
+        await expectLandmarks(page, [
+            '/',
+            '/explore',
+            `/view/${setId}`,
+            `/edit/${setId}`,
+            `/combine/${setId}`,
+            '/import',
+            '/profile',
+            '/classes',
+            '/admin',
+            `/study/${setId}/flashcards`,
+        ]);
+    });
+
+    test('Home, the set page and Profile each have one h1', async ({
+        page,
+    }) => {
+        for (const [path, name] of [
+            ['/', 'Home'],
+            [`/view/${setId}`, SET_TITLE],
+            ['/profile', 'Profile'],
+        ] as const) {
+            await page.goto(path);
+            const h1 = page.getByRole('heading', { level: 1 });
+            await expect(h1, path).toHaveText(name);
+        }
+    });
+
+    test('the header has a labelled navigation landmark', async ({ page }) => {
+        await openHome(page);
+        await expectHeaderNav(page);
+    });
+
+    test('the first Tab reaches a link that skips to the content', async ({
+        page,
+    }) => {
+        for (const path of [
+            '/',
+            '/explore',
+            `/view/${setId}`,
+            `/study/${setId}/flashcards`,
+        ]) {
+            await expectSkipLink(page, path);
+        }
+    });
+
+    test('opening a page moves focus to its h1', async ({ page }) => {
+        const h1 = page.getByRole('heading', { level: 1 });
+        await openHome(page);
+        await expect(page.locator('body')).toBeFocused();
+
+        await page.getByRole('link', { name: 'Explore', exact: true }).focus();
+        await page.keyboard.press('Enter');
+        await expect(page).toHaveURL('/explore');
+        await expect(h1).toBeFocused();
+
+        await openHome(page);
+        await page
+            .getByRole('main')
+            .getByRole('link', { name: SET_TITLE })
+            .focus();
+        await page.keyboard.press('Enter');
+        await expect(h1).toHaveText(SET_TITLE);
+        await expect(h1).toBeFocused();
+
+        await page
+            .getByRole('button', { name: 'Flashcards', exact: true })
+            .focus();
+        await page.keyboard.press('Enter');
+        await expect(page).toHaveURL(new RegExp(`/study/${setId}/flashcards`));
+        await expect(h1).toHaveText(SET_TITLE);
+        await expect(h1).toBeFocused();
+    });
 
     test('every Tab stop on Home has a name', async ({ page }) => {
         await openHome(page);
@@ -244,7 +360,7 @@ test.describe('signed in', () => {
     test('focus scrolling on a study page stops below the sticky header', async ({
         page,
     }) => {
-        // The study page scrolls inside its own <main>, under a sticky header
+        // The study page scrolls inside its own [data-study-page], under a sticky header
         // whose text wraps on narrow screens (WCAG 2.4.11). German at the
         // largest font size makes it tallest.
         const cases = [
@@ -269,21 +385,22 @@ test.describe('signed in', () => {
             await page.waitForLoadState('networkidle');
 
             const scrolls = await page.evaluate(() => {
-                const main = document.querySelector('main')!;
-                return main.scrollHeight > main.clientHeight;
+                const scroller = document.querySelector('[data-study-page]')!;
+                return scroller.scrollHeight > scroller.clientHeight;
             });
-            expect(scrolls, `${where}: <main> scrolls`).toBe(true);
+            expect(scrolls, `${where}: the study page scrolls`).toBe(true);
             await expect
                 .poll(
                     () =>
                         page.evaluate(() => {
-                            const main = document.querySelector('main')!;
+                            const scroller =
+                                document.querySelector('[data-study-page]')!;
                             const bar = document.querySelector(
                                 '.MuiAppBar-positionSticky'
                             )!;
                             return (
                                 parseFloat(
-                                    getComputedStyle(main).scrollPaddingTop
+                                    getComputedStyle(scroller).scrollPaddingTop
                                 ) - bar.getBoundingClientRect().height
                             );
                         }),
@@ -292,12 +409,12 @@ test.describe('signed in', () => {
                 .toBeGreaterThanOrEqual(0);
 
             // Shift+Tab from nowhere starts at the page's last stop and walks
-            // up to the header. Each stop in <main> must end up below it.
+            // up to the header. Each stop on the page must end up below it.
             await page.evaluate(() =>
                 (document.activeElement as HTMLElement | null)?.blur()
             );
             const covered: string[] = [];
-            let inMain = 0;
+            let onPage = 0;
             let reachedHeader = false;
             for (let i = 0; i < 60 && !reachedHeader; i++) {
                 await page.keyboard.press('Shift+Tab');
@@ -306,7 +423,7 @@ test.describe('signed in', () => {
                     const bar = document.querySelector(
                         '.MuiAppBar-positionSticky'
                     )!;
-                    if (!el || !el.closest('main')) return null;
+                    if (!el || !el.closest('[data-study-page]')) return null;
                     if (bar.contains(el))
                         return { inHeader: true, label: '', overlap: 0 };
                     return {
@@ -324,14 +441,14 @@ test.describe('signed in', () => {
                     reachedHeader = true;
                     continue;
                 }
-                inMain++;
+                onPage++;
                 if (stop.overlap > 0.5)
                     covered.push(`${stop.label} ${Math.round(stop.overlap)}px`);
             }
             expect(reachedHeader, `${where}: walk reaches the header`).toBe(
                 true
             );
-            expect(inMain, `${where}: stops in <main>`).toBeGreaterThan(0);
+            expect(onPage, `${where}: stops on the page`).toBeGreaterThan(0);
             expect(covered, `${where}: stops under the header`).toEqual([]);
         }
     });
@@ -466,6 +583,32 @@ test.describe('signed in', () => {
             );
         });
     }
+});
+
+test.describe('signed out', () => {
+    test('every page has one main landmark', async ({ page }) => {
+        await expectLandmarks(page, [
+            '/',
+            '/login',
+            '/signUp',
+            '/forgot-password',
+            '/reset-password',
+            '/explore',
+            '/no-such-page',
+            '/join/ABCDEF',
+        ]);
+    });
+
+    test('the header has a labelled navigation landmark', async ({ page }) => {
+        await page.goto('/');
+        await expectHeaderNav(page);
+    });
+
+    test('the first Tab reaches a link that skips to the content', async ({
+        page,
+    }) => {
+        await expectSkipLink(page, '/');
+    });
 });
 
 // WCAG 3.3.8: a password manager can fill the fields, and pasting works.

@@ -508,7 +508,11 @@ const FlashcardsStudy = ({
                     gap: '1rem',
                 }}
             >
-                <Typography variant="h4" sx={{ fontWeight: 600 }}>
+                <Typography
+                    variant="h4"
+                    component="h1"
+                    sx={{ fontWeight: 600 }}
+                >
                     {t('review.caughtUp')}
                 </Typography>
                 <Typography variant="body1" color="text.secondary">
@@ -741,6 +745,7 @@ const FlashcardsStudy = ({
     return (
         <BasePage
             ref={pageRef}
+            data-study-page
             sx={{
                 mt: 0,
                 display: 'flex',
@@ -933,6 +938,7 @@ const FlashcardsStudy = ({
                                     >
                                         <Typography
                                             variant="h4"
+                                            component="p"
                                             sx={{
                                                 textAlign: 'center',
                                                 fontWeight: 600,
@@ -1001,6 +1007,7 @@ const FlashcardsStudy = ({
                                     >
                                         <Typography
                                             variant="h4"
+                                            component="p"
                                             sx={{
                                                 textAlign: 'center',
                                                 fontWeight: 600,

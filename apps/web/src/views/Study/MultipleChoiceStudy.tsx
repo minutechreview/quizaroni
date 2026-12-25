@@ -415,6 +415,7 @@ const MultipleChoiceStudy = ({
     return (
         <BasePage
             ref={pageRef}
+            data-study-page
             sx={{
                 mt: 0,
                 display: 'flex',
@@ -485,6 +486,7 @@ const MultipleChoiceStudy = ({
                         {/* Question */}
                         <Typography
                             variant="h5"
+                            component="p"
                             sx={{
                                 fontWeight: 600,
                                 mb: '2rem',

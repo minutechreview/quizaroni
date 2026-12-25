@@ -38,18 +38,18 @@ const StudyHeader = ({
     onSettings,
 }: Props) => {
     const navigate = useNavigate();
-    const { t } = useTranslation('study');
+    const { t } = useTranslation(['study', 'common']);
     // An assignment can hide the score from students (#280).
     const hideResults = useAssignmentSession()?.settings.hideResults ?? false;
     const progress = totalCards > 0 ? (currentCard / totalCards) * 100 : 0;
     const barRef = useRef<HTMLElement>(null);
 
-    // The header sticks inside the study page's <main>, which scrolls on its
-    // own. Focus scrolling there stops below the header's live height, which
-    // grows when its text wraps (WCAG 2.4.11).
+    // The header sticks inside the study page ([data-study-page]), which scrolls
+    // on its own. Focus scrolling there stops below the header's live height,
+    // which grows when its text wraps (WCAG 2.4.11).
     useEffect(() => {
         const bar = barRef.current;
-        const scroller = bar?.closest('main');
+        const scroller = bar?.closest<HTMLElement>('[data-study-page]');
         if (!bar || !scroller || typeof ResizeObserver === 'undefined') return;
         const update = () => {
             scroller.style.scrollPaddingTop = `${Math.ceil(bar.getBoundingClientRect().height) + 8}px`;
@@ -99,6 +99,7 @@ const StudyHeader = ({
                     </Tooltip>
                     <Typography
                         variant="h6"
+                        component="h1"
                         sx={{
                             fontWeight: 600,
                             maxWidth: '20rem',
@@ -107,7 +108,7 @@ const StudyHeader = ({
                             whiteSpace: 'nowrap',
                         }}
                     >
-                        {studysetTitle}
+                        {studysetTitle.trim() || t('common:home.untitledSet')}
                     </Typography>
                 </Box>
 

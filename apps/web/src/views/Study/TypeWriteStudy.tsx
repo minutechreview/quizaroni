@@ -330,6 +330,7 @@ const TypeWriteStudy = ({
     return (
         <BasePage
             ref={pageRef}
+            data-study-page
             sx={{
                 mt: 0,
                 display: 'flex',
@@ -389,6 +390,7 @@ const TypeWriteStudy = ({
                             {/* Term Display */}
                             <Typography
                                 variant="h5"
+                                component="p"
                                 sx={{
                                     fontWeight: 600,
                                     mb: '2rem',
