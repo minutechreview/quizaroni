@@ -40,13 +40,13 @@ On the Quizlet website, open a set you made. Open the **More** menu (three dots)
 
 Quizlet separates term and definition with a tab and cards with a new line, which are the defaults. If you chose other separators in Quizlet, pick the same ones under **Between term and definition** and **Between cards**, or choose **Custom…** and type your own. Each line is split at the first separator, so a definition can contain it.
 
-Images, audio and study progress don't carry over.
+Images, audio and study progress don't carry over. For how the two apps differ, see [Quizaroni vs Quizlet](/compare/quizlet/).
 
 ### From a CSV file
 
 Drop the `.csv` file on the import page. To import a spreadsheet, save it as CSV first.
 
-- If the first row has columns named **Term** and **Definition**, those columns are used. A CSV that Quizaroni exported works this way.
+- If the first row has columns named **Term** and **Definition**, those columns are used. A CSV that Quizaroni exported has these columns, but [some cards may not survive the trip](#download-a-set).
 - Otherwise the first column is the term and the second is the definition, and the first row counts as a card.
 - Put quotes around a field that contains a comma.
 
@@ -69,6 +69,8 @@ A note that Anki studies both ways, such as **Basic (and reversed card)**, becom
 When a package holds more than one deck, **Decks** lists each deck with its card count. Untick a deck to leave it out, and choose one under **Deck to preview** to see its cards. Each deck becomes its own set, named with its full path, such as "Spanish › Verbs". Tick **Merge into one set** to make a single set instead; it leaves out an exact copy of a card from an earlier deck. Cards in a filtered deck go to their home deck.
 
 Images, audio and your review schedule don't carry over, and **Image Occlusion** notes are skipped. For a package, Quizaroni tells you how many cards had images or audio and how many Image Occlusion notes it skipped. If the file is over 100 MB, export it again with **Include media** unticked. Anki's own backups have no images or audio, so they are usually small enough.
+
+For how the two apps differ, see [Quizaroni vs Anki](/compare/anki/).
 
 ### From Obsidian and other Markdown
 
@@ -130,7 +132,7 @@ If the import page says the download doesn't include study sets, download it aga
 3. Tick **Include metadata?** or **Include notes?** if you want them.
 4. Select **Download**.
 
-The JSON, CSV and Markdown downloads can be imported again, into Quizaroni or elsewhere.
+The JSON and Markdown downloads can be imported into Quizaroni again. Use JSON for the most complete copy. Don't use CSV as a backup: a card with a comma, quotation mark or line break in it can be damaged or lost when the file is imported again.
 
 ## Print a set
 
@@ -139,3 +141,37 @@ On the set's page, select **Print**. Pick a layout and what to include, then sel
 ## Download all your data
 
 To get a copy of everything in your account, go to **Profile**, open the **Account** tab and select **Download Data**. Tick **Include studysets in the download** to add your sets. You get one JSON file. The import page can [restore the sets from it](#from-a-quizaroni-account-download).
+
+## Back up to Google Drive
+
+:::note
+Available when your server has Google Drive backup turned on. It's off by default. Admins: see [`QZ_DRIVE_BACKUP`](/self-host/configuration/#qz_drive_backup).
+:::
+
+Quizaroni can save a copy of your study sets to your own Google Drive every week, so you still have them if you lose access to your account.
+
+1. Go to **Profile** and open the **Account** tab.
+2. Under **Google Drive backup**, select **Connect Google Drive**.
+3. Choose a Google account and allow access. Quizaroni can only reach the files it saves there, not the rest of your Drive.
+
+The first backup starts right away. After that there's one a week, if a set has changed. To make one yourself, select **Back up now**.
+
+The files are in a folder named **Quizaroni backups** in your Drive. The 8 newest are kept, at most one a day. Each is the same file as [Download Data](#download-all-your-data) with your sets, so images, audio and study progress aren't in it.
+
+### Restore from a backup
+
+1. In Google Drive, open **Quizaroni backups** and download the file with the date you want.
+2. [Import it](#from-a-quizaroni-account-download) like an account download.
+
+### If backups stop
+
+**Home** shows a message when backups have stopped, and **Google Drive backup** in the **Account** tab says why:
+
+- **Quizaroni no longer has access.** This happens after you change or reset your Quizaroni password, or remove the access at Google. Select **Connect again**.
+- **Your Google Drive is full.** Free up some space, then select **Back up now**.
+- **Your study sets are over 100 MB.** The import page couldn't restore a file that large. Delete sets you no longer need, then select **Back up now**.
+- **No successful backup for two weeks.** Quizaroni keeps trying. If it goes on, ask whoever runs your server.
+
+### Disconnect
+
+Select **Disconnect**. Quizaroni forgets its access, and the files stay in your Drive. To also remove Quizaroni from your Google account, select **Manage access at Google**. That ends Google sign-in to Quizaroni too, until you allow it again.
