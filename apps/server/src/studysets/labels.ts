@@ -82,12 +82,16 @@ export function createLabel(
     return db.transaction((tx) => {
         const row = target ? ownedRow(tx, ownerId, target) : undefined;
         if (target && !row) return { status: 'not_found' } as const;
-        const labels = normalizeLabels(profileLabels(tx, ownerId, now));
+        const stored = profileLabels(tx, ownerId, now);
+        const labels = normalizeLabels(stored);
         if (!labels.includes(label)) {
             if (labels.length >= MAX_PROFILE_LABELS) {
                 return { status: 'too_many' } as const;
             }
-            writeProfileLabels(tx, ownerId, [...labels, label], now);
+            labels.push(label);
+        }
+        if (!sameList(stored, labels)) {
+            writeProfileLabels(tx, ownerId, labels, now);
         }
         if (row) {
             relabel(tx, row, normalizeLabels([...row.labels, label]), now);
@@ -107,22 +111,26 @@ export function renameLabel(
 ): { status: 'ok' } | { status: 'not_found' } | { status: 'exists' } {
     return db.transaction((tx) => {
         const labels = profileLabels(tx, ownerId, now);
-        // Match trimmed names so sets saved before labels were trimmed,
-        // carrying a padded copy like "Bio ", are renamed too.
-        if (!labels.some((l) => l.trim() === oldLabel)) {
+        // Match trimmed names so labels saved before they were trimmed,
+        // like "Bio ", are renamed too. The old name can be padded itself:
+        // renaming "Bio " to "Bio" cleans up the stored copies.
+        const oldName = oldLabel.trim();
+        if (!labels.some((l) => l.trim() === oldName)) {
             return { status: 'not_found' } as const;
         }
-        if (newLabel === oldLabel) return { status: 'ok' } as const;
-        if (labels.some((l) => l.trim() === newLabel)) {
+        if (newLabel !== oldName && labels.some((l) => l.trim() === newLabel)) {
             return { status: 'exists' } as const;
         }
         const rename = (list: string[]) =>
             normalizeLabels(
-                list.map((l) => (l.trim() === oldLabel ? newLabel : l))
+                list.map((l) => (l.trim() === oldName ? newLabel : l))
             );
-        writeProfileLabels(tx, ownerId, rename(labels), now);
+        const renamed = rename(labels);
+        if (!sameList(labels, renamed)) {
+            writeProfileLabels(tx, ownerId, renamed, now);
+        }
         for (const row of ownedRows(tx, ownerId)) {
-            if (row.labels.some((l) => l.trim() === oldLabel)) {
+            if (row.labels.some((l) => l.trim() === oldName)) {
                 relabel(tx, row, rename(row.labels), now);
             }
         }
@@ -136,17 +144,27 @@ export function deleteLabels(
     toDelete: string[],
     now = new Date()
 ): void {
-    const gone = new Set(toDelete.map((label) => label.trim()));
-    const keep = (list: string[]) =>
-        normalizeLabels(list.filter((l) => !gone.has(l.trim())));
+    const requested = new Set(toDelete);
+    const names = new Set(toDelete.map((label) => label.trim()));
     db.transaction((tx) => {
         const labels = profileLabels(tx, ownerId, now);
+        // Deleting only the padded one of "Bio" and "Bio " merges it into the
+        // clean label, which the user did not ask to delete.
+        const gone = new Set(
+            [...names].filter(
+                (name) => requested.has(name) || !labels.includes(name)
+            )
+        );
+        const keep = (list: string[]) =>
+            normalizeLabels(list.filter((l) => !gone.has(l.trim())));
         const kept = keep(labels);
-        if (kept.length !== labels.length) {
+        if (!sameList(labels, kept)) {
             writeProfileLabels(tx, ownerId, kept, now);
         }
         for (const row of ownedRows(tx, ownerId)) {
-            relabel(tx, row, keep(row.labels), now);
+            if (row.labels.some((l) => names.has(l.trim()))) {
+                relabel(tx, row, keep(row.labels), now);
+            }
         }
     }, immediate);
 }
@@ -210,4 +228,3 @@ export function parseLabelAssignments(
         ),
     };
 }
-
