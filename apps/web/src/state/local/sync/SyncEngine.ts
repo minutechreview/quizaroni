@@ -11,12 +11,15 @@ import {
     hasPendingSync,
     stripLocalMetadata,
     type LocalStudyset,
+    type UnconfirmedSave,
 } from '../db';
 import { isClaimCurrent } from '../owner';
 import { studysetRepository, userRepository } from '../repositories';
+import { flushActivity } from './activitySync';
 import { syncPendingAnswers } from './answerSync';
 import {
-    isCardProgressPulled,
+    isCardProgressPullDue,
+    markCardProgressStale,
     pullCardProgress,
     pushPendingCardProgress,
 } from './cardProgressSync';
@@ -68,6 +71,14 @@ export interface SyncOptions {
     enabled: boolean;
 }
 
+const revisionIn = (response: unknown): number | undefined =>
+    (response as { studyset?: Studyset } | undefined)?.studyset?.revision;
+
+// The server turned down this save itself. Any other error (no answer, 401,
+// 5xx) leaves open whether an earlier send of it landed.
+const isSaveRefused = (error: unknown): boolean =>
+    isHttpStatus(error, 403) || !isRetryableSyncError(error);
+
 const DEFAULT_OPTIONS: SyncOptions = {
     apiClient: null,
     pollInterval: 30000,
@@ -87,6 +98,9 @@ export class SyncEngine {
     };
     private pollTimer: ReturnType<typeof setInterval> | null = null;
     private isOnline: boolean = navigator.onLine;
+    // Separate from the status, which going offline and back online changes
+    // while a pass is still running.
+    private passRunning = false;
 
     constructor(options: Partial<SyncOptions> = {}) {
         this.options = { ...DEFAULT_OPTIONS, ...options };
@@ -115,22 +129,24 @@ export class SyncEngine {
 
         // Initial sync
         this.sync();
+
+        document.addEventListener('visibilitychange', this.onReturn);
+        // A page beside or partly behind another window never becomes hidden.
+        window.addEventListener('focus', this.onReturn);
     }
 
     stop(): void {
         if (this.pollTimer) {
             clearInterval(this.pollTimer);
             this.pollTimer = null;
+            document.removeEventListener('visibilitychange', this.onReturn);
+            window.removeEventListener('focus', this.onReturn);
         }
     }
 
     async sync(): Promise<void> {
         // Skip if disabled, offline, or already syncing
-        if (
-            !this.options.enabled ||
-            !this.isOnline ||
-            this.state.status === 'syncing'
-        ) {
+        if (!this.options.enabled || !this.isOnline || this.isSyncing()) {
             return;
         }
 
@@ -145,14 +161,22 @@ export class SyncEngine {
             return;
         }
 
+        // On its own, so it can't hold up or fail the rest.
+        void flushActivity();
+
         const hasPending = await hasPendingSync();
+        // Another call may have started a pass during the check above. Two
+        // passes would send each study set twice.
+        if (this.isSyncing()) return;
         if (!hasPending) {
             // Keeps failedCount current between passes.
             await this.updatePendingCount();
-            this.setState({ status: 'idle' });
+            if (!this.isSyncing()) this.setState({ status: 'idle' });
+            await this.pullWhenIdle();
             return;
         }
 
+        this.passRunning = true;
         this.setState({ status: 'syncing' });
 
         // Each phase records its failures and carries on, so one bad item
@@ -173,6 +197,8 @@ export class SyncEngine {
                 errors.push(error);
             }
         }
+
+        this.passRunning = false;
 
         if (errors.length === 0) {
             this.setState({
@@ -211,6 +237,18 @@ export class SyncEngine {
 
     // ========== Private Methods ==========
 
+    private isSyncing(): boolean {
+        return this.passRunning;
+    }
+
+    // Reviews may have been made on another device while the user was away.
+    private onReturn = (): void => {
+        if (document.hidden) return;
+        markCardProgressStale();
+        // Skipped when one just ran; the next poll or grade pulls instead.
+        if (isCardProgressPullDue()) void this.sync();
+    };
+
     private setState(updates: Partial<SyncState>): void {
         this.state = { ...this.state, ...updates };
         this.listeners.forEach((listener) => listener(this.state));
@@ -230,6 +268,7 @@ export class SyncEngine {
             failed,
             progress,
             resets,
+            grades,
         ] = await Promise.all([
             db.studysets.where('_syncStatus').equals('pending').count(),
             db.users.where('_syncStatus').equals('pending').count(),
@@ -241,6 +280,7 @@ export class SyncEngine {
                 ? db.cardProgress.where('_syncStatus').equals('pending').count()
                 : 0,
             claimed ? db.cardProgressResets.count() : 0,
+            claimed ? db.pendingGrades.count() : 0,
         ]);
         this.setState({
             pendingCount:
@@ -250,7 +290,8 @@ export class SyncEngine {
                 headers +
                 answers +
                 progress +
-                resets,
+                resets +
+                grades,
             failedCount: failed,
         });
     }
@@ -258,7 +299,8 @@ export class SyncEngine {
     private setupNetworkListeners(): void {
         window.addEventListener('online', () => {
             this.isOnline = true;
-            this.setState({ status: 'idle' });
+            this.setState({ status: this.isSyncing() ? 'syncing' : 'idle' });
+            markCardProgressStale();
             this.sync(); // Trigger immediate sync
         });
 
@@ -377,10 +419,7 @@ export class SyncEngine {
         // Process creates
         for (const studyset of creates) {
             try {
-                await this.options.apiClient.createStudyset(
-                    stripLocalMetadata(studyset)
-                );
-                await studysetRepository.markAsSynced(studyset.studysetUUID);
+                await this.uploadStudyset(studyset.studysetUUID);
             } catch (error) {
                 console.error(
                     'Failed to create studyset:',
@@ -394,11 +433,7 @@ export class SyncEngine {
         // Process updates
         for (const studyset of updates) {
             try {
-                await this.options.apiClient.updateStudyset(
-                    studyset.studysetUUID,
-                    stripLocalMetadata(studyset)
-                );
-                await studysetRepository.markAsSynced(studyset.studysetUUID);
+                await this.uploadStudyset(studyset.studysetUUID);
             } catch (error) {
                 console.error(
                     'Failed to update studyset:',
@@ -410,6 +445,54 @@ export class SyncEngine {
         }
     }
 
+    private async uploadStudyset(studysetUUID: UUID): Promise<void> {
+        // Read again: the set may have been edited or deleted while the pass
+        // waited on the ones before it.
+        let row = await studysetRepository.getById(studysetUUID);
+        if (row?._syncStatus !== 'pending') return;
+        if (row._unconfirmedSave) {
+            // The server accepts a save it already has (unless its card files
+            // came from another set), so sending the same one again settles
+            // it. A newer edit in its place would be a 409.
+            await this.sendSave(row, row._unconfirmedSave);
+            row = await studysetRepository.getById(studysetUUID);
+            if (row?._syncStatus !== 'pending') return;
+        }
+        await this.sendSave(row, {
+            studyset: stripLocalMetadata(row),
+            modifiedAt: row._lastModified,
+        });
+    }
+
+    private async sendSave(
+        { studysetUUID, _localOnly }: LocalStudyset,
+        save: UnconfirmedSave
+    ): Promise<void> {
+        const { apiClient } = this.options;
+        if (!apiClient) return;
+        await studysetRepository.setUnconfirmedSave(studysetUUID, save);
+        let response: unknown;
+        try {
+            response = _localOnly
+                ? await apiClient.createStudyset(save.studyset)
+                : await apiClient.updateStudyset(studysetUUID, {
+                      ...save.studyset,
+                  });
+        } catch (error) {
+            if (isSaveRefused(error)) {
+                await studysetRepository.setUnconfirmedSave(
+                    studysetUUID,
+                    undefined
+                );
+            }
+            throw error;
+        }
+        await studysetRepository.markAsSynced(studysetUUID, {
+            revision: revisionIn(response),
+            modifiedAt: save.modifiedAt,
+        });
+    }
+
     private async recordStudysetFailure(
         studyset: LocalStudyset,
         error: unknown,
@@ -419,7 +502,10 @@ export class SyncEngine {
         if (!isRetryableSyncError(error)) {
             await studysetRepository.recordRejection(
                 studyset.studysetUUID,
-                this.options.maxRetries
+                // The set was changed elsewhere since this copy was synced, so
+                // sending it again can't work. There's no older copy here to
+                // merge from; the local one stays on the device (#610).
+                isHttpStatus(error, 409) ? 0 : this.options.maxRetries
             );
         }
     }
@@ -431,16 +517,29 @@ export class SyncEngine {
         if (upload) await syncPendingAnswers(upload);
     }
 
-    // Pulls too until a pull has finished for this claim, so a failed pull
-    // at sign-in is retried.
+    // Pulls too when the last pull is no longer fresh, so reviews from other
+    // devices arrive while the page stays open (#614).
     private async syncCardProgress(): Promise<void> {
         const push = this.options.apiClient?.pushCardProgress;
         if (!push) return;
         const changes = this.options.apiClient?.getCardProgressChanges;
-        if (changes && !isCardProgressPulled()) {
+        if (changes && isCardProgressPullDue()) {
             await pullCardProgress({ push, changes });
         } else {
             await pushPendingCardProgress(push);
+        }
+    }
+
+    // The same with nothing to upload. It leaves the sync status alone: a
+    // background check isn't worth a spinner or an error.
+    private async pullWhenIdle(): Promise<void> {
+        const push = this.options.apiClient?.pushCardProgress;
+        const changes = this.options.apiClient?.getCardProgressChanges;
+        if (!push || !changes || !isCardProgressPullDue()) return;
+        try {
+            await pullCardProgress({ push, changes });
+        } catch (error) {
+            console.warn('Failed to pull card progress:', error);
         }
     }
 

@@ -14,10 +14,14 @@ overrides:
     '@esbuild-kit/core-utils>esbuild': ^0.25.4
     # i18next-cli pins 11.0.9 exactly. Drop once it ships a patched pin.
     'i18next-cli>minimatch': ^11.0.10
+    # Only its Node build uses it, and it brings about 30 packages.
+    'write-excel-file>archiver-node': '-'
+    # An empty placeholder package on npm. The library never loads it.
+    'pptxgenjs>https': '-'
     vite@*: 'catalog:'
 catalog:
-    vite: npm:@voidzero-dev/vite-plus-core@1.5.1
-    vite-plus: 1.5.1
+    vite: npm:@voidzero-dev/vite-plus-core@8.4.4001
+    vite-plus: 1.11.1
     # Tilde: TypeScript minors can break (it doesn't follow semver).
     typescript: ~6.0.3
 peerDependencyRules:

@@ -22,6 +22,7 @@ const mocks = vi.hoisted(() => ({
             lastAdmin: false,
             studysets: 0,
             publishedStudysets: 0,
+            handedOverStudysets: 0,
         },
         isFetching: false,
         isError: false,
@@ -52,6 +53,9 @@ vi.mock('state/api/teacherAPI', () => ({
     useTeacherStatus: () => ({ data: { enabled: false } }),
     useRequestTeacher: () => ({ mutateAsync: vi.fn(), isPending: false }),
 }));
+
+// Off: the backup section renders nothing (see DriveBackupSection.test).
+vi.mock('./DriveBackupSection', () => ({ default: () => null }));
 
 vi.mock('state/api/authProvidersAPI', () => ({
     useAuthProviders: () => undefined,

@@ -38,20 +38,29 @@ import {
 import { Studyset } from 'shared/types';
 import { STUDY_MODES, DEFAULT_USER_RESPONSE } from 'shared/constants';
 import StudyHeader from './shared/StudyHeader';
+import StudyCredit from './shared/StudyCredit';
 import StudyResults from './shared/StudyResults';
 import SettingsDialog from './shared/SettingsDialog';
 import { useLastSessionSettings } from './shared/useLastSessionSettings';
 import { useChangeSettings } from './shared/useChangeSettings';
 import { useScrollToTop } from './shared/useScrollToTop';
 import { getSides } from 'shared/utilities/studySettings';
+import { clipsOn } from 'shared/utilities/cardFiles';
+import {
+    playSounds,
+    preloadClips,
+    stopCardAudio,
+} from 'shared/audio/cardAudio';
+import { soundsFor } from 'shared/audio/soundsFor';
 import { useResumeCheck } from './shared/useResumeCheck';
 import { pickCards } from 'shared/utilities/studyCardFilter';
 import { buildReviewQueue } from 'shared/utilities/reviewQueue';
 import { BasePage } from 'styles/AppStyles';
 import { cardTextSx } from 'styles/cardText';
-import ImageGallery from 'components/ImageGallery/ImageGallery';
+import CardMedia from 'components/CardMedia/CardMedia';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
+import { useCardProgressVersion } from 'shared/hooks/useCardProgressVersion';
 import { useShortcuts } from 'shared/keyboard/useShortcuts';
 import { cardProgressRepository } from 'state/local/repositories';
 import {
@@ -82,6 +91,10 @@ type Props = {
     reviewMode?: boolean;
     assignmentId?: string;
 };
+
+// The face turned away is only hidden visually. React 18 has no `inert` prop
+// and passes the attribute through as a string.
+const inertWhen = (hidden: boolean) => (hidden ? { inert: '' } : {});
 
 const FlashcardsStudy = ({
     studysetId,
@@ -127,8 +140,17 @@ const FlashcardsStudy = ({
         : null;
     const lastSettings = useLastSessionSettings(sessionMode, activeSession);
     const changeSettings = useChangeSettings(sessionMode, cards);
+    const progressVersion = useCardProgressVersion();
 
-    const [flipped, setFlipped] = useState(false);
+    const [flipped, setFlippedState] = useState(false);
+    // The face that is up, ahead of the render: when auto-advance moves on
+    // from a timer, the new card renders before `flipped` resets, and its
+    // answer must not play.
+    const flippedRef = useRef(false);
+    const setFlipped = (value: boolean) => {
+        flippedRef.current = value;
+        setFlippedState(value);
+    };
     const [showRating, setShowRating] = useState(false);
     const [hasRated, setHasRated] = useState(false);
     const [showResults, setShowResults] = useState(false);
@@ -310,34 +332,68 @@ const FlashcardsStudy = ({
         };
     }, [reviewMode, studysetId, reviewLoads]);
 
+    const shownCard = activeSession?.cards?.[activeSession.currentCardIndex];
+    const shownSides =
+        activeSession &&
+        shownCard &&
+        getSides(
+            shownCard,
+            activeSession.settings.answerWith,
+            activeSession.sessionId ?? ''
+        );
+    const audioOn = !!activeSession?.settings?.audioEnabled && !showResults;
+
+    // Only the answer is ever read aloud: the prompt's text is on screen, and
+    // reading it out was never asked for.
+    const playFace = (answerUp: boolean) => {
+        if (!shownCard || !shownSides) return;
+        const side = answerUp ? shownSides.answerSide : shownSides.promptSide;
+        playSounds(
+            soundsFor({
+                clips: clipsOn(shownCard.files, side),
+                text: shownCard[side],
+                readAloud: answerUp,
+            }),
+            ttsVoice
+        );
+    };
+
+    // Plays the face that is up when a card appears or Audio is turned on.
+    // Flips play from their own handler: Safari may block sound that doesn't
+    // start in the tap itself. Not on the card object, which a sync can
+    // replace mid-card.
     useEffect(() => {
-        if (activeSession?.settings?.audioEnabled && flipped && !hasRated) {
-            const currentCard =
-                activeSession?.cards?.[activeSession.currentCardIndex];
-            if (currentCard) {
-                const { answer } = getSides(
-                    currentCard,
-                    activeSession.settings.answerWith,
-                    activeSession.sessionId ?? ''
-                );
-                if (answer) playAudio(answer);
-            }
-        }
+        // Not checked against hasRated, which still belongs to the last card
+        // when auto-advance shows this one.
+        if (audioOn) playFace(flippedRef.current);
+        return stopCardAudio;
     }, [
-        flipped,
-        activeSession?.settings?.audioEnabled,
-        activeSession?.settings?.answerWith,
-        activeSession?.cards,
+        activeSession?.sessionId,
         activeSession?.currentCardIndex,
-        hasRated,
+        shownCard?.cardUUID,
+        shownSides?.answerSide,
+        audioOn,
     ]);
 
-    // Load SM-2 progress for the current card so grade buttons can preview intervals.
+    useEffect(() => {
+        const nextCard =
+            activeSession?.cards?.[activeSession.currentCardIndex + 1];
+        for (const card of [shownCard, nextCard]) {
+            preloadClips([
+                ...clipsOn(card?.files, 'term'),
+                ...clipsOn(card?.files, 'definition'),
+            ]);
+        }
+    }, [activeSession?.cards, activeSession?.currentCardIndex]);
+
+    // Load SM-2 progress for the current card so grade buttons can preview
+    // intervals. Runs again when reviews arrive from another device, but not
+    // once the card is graded, so the labels don't change as they fade out.
     useEffect(() => {
         const cardUUID =
             activeSession?.cards?.[activeSession?.currentCardIndex ?? 0]
                 ?.cardUUID;
-        if (!cardUUID) return;
+        if (!cardUUID || hasRated) return;
         let cancelled = false;
         void (async () => {
             const existing = await cardProgressRepository.getByCard(cardUUID);
@@ -348,7 +404,12 @@ const FlashcardsStudy = ({
         return () => {
             cancelled = true;
         };
-    }, [activeSession?.cards, activeSession?.currentCardIndex]);
+    }, [
+        activeSession?.cards,
+        activeSession?.currentCardIndex,
+        progressVersion,
+        hasRated,
+    ]);
 
     // Keyboard shortcuts must be registered unconditionally (before any early
     // return) so the hook order stays stable across loading/loaded renders. The
@@ -363,6 +424,14 @@ const FlashcardsStudy = ({
             descriptionKey: 'shortcuts.actions.flip',
             handler: () => handleFlip(),
             when: () => !showResults && !hasRated,
+        },
+        {
+            id: 'flashcards.replay',
+            keys: ['r'],
+            scope: 'study:flashcards',
+            descriptionKey: 'shortcuts.actions.replay',
+            handler: () => playFace(flipped),
+            when: () => !showResults,
         },
         {
             id: 'flashcards.grade',
@@ -462,6 +531,7 @@ const FlashcardsStudy = ({
                 <StudyResults
                     open
                     result={sessionResult}
+                    credits={studyset.credits}
                     onClose={closeResults}
                     onStudyAgain={handleStudyAgain}
                     onRetryMissed={onRetryMissed}
@@ -495,7 +565,11 @@ const FlashcardsStudy = ({
                     gap: '1rem',
                 }}
             >
-                <Typography variant="h4" sx={{ fontWeight: 600 }}>
+                <Typography
+                    variant="h4"
+                    component="h1"
+                    sx={{ fontWeight: 600 }}
+                >
                     {t('review.caughtUp')}
                 </Typography>
                 <Typography variant="body1" color="text.secondary">
@@ -508,6 +582,7 @@ const FlashcardsStudy = ({
                 >
                     {t('results.backToSet')}
                 </Button>
+                <StudyCredit credits={studyset.credits} />
             </BasePage>
         );
     }
@@ -535,20 +610,6 @@ const FlashcardsStudy = ({
         activeSession.sessionId ?? ''
     );
 
-    const playAudio = (text: string) => {
-        if (window.speechSynthesis && text) {
-            window.speechSynthesis.cancel();
-            const utterance = new SpeechSynthesisUtterance(text);
-            if (ttsVoice) {
-                const voice = window.speechSynthesis
-                    .getVoices()
-                    .find((v) => v.voiceURI === ttsVoice);
-                if (voice) utterance.voice = voice;
-            }
-            window.speechSynthesis.speak(utterance);
-        }
-    };
-
     const intervalLabel = (grade: Grade): string => {
         if (!cardProgress) return '';
         const days = projectInterval(cardProgress, grade);
@@ -564,11 +625,7 @@ const FlashcardsStudy = ({
             !lightboxCooldownRef.current &&
             !didDragRef.current
         ) {
-            hapticLight();
-            setFlipped(!flipped);
-            if (!flipped) {
-                setShowRating(true);
-            }
+            handleFlip();
         }
     };
 
@@ -693,8 +750,10 @@ const FlashcardsStudy = ({
     const handleFlip = () => {
         hapticLight();
         setFlipped(!flipped);
+        stopCardAudio();
         if (!flipped) {
             setShowRating(true);
+            if (audioOn && !hasRated) playFace(true);
         }
     };
 
@@ -728,6 +787,7 @@ const FlashcardsStudy = ({
     return (
         <BasePage
             ref={pageRef}
+            data-study-page
             sx={{
                 mt: 0,
                 display: 'flex',
@@ -750,6 +810,7 @@ const FlashcardsStudy = ({
                 onToggleAudio={handleAudioToggle}
                 onSettings={() => setShowSettings(true)}
             />
+            <StudyCredit credits={studyset.credits} />
 
             {/* Stepper - at top */}
             <Box
@@ -895,6 +956,7 @@ const FlashcardsStudy = ({
                                     card is as tall as the taller face. */}
                                 {/* Front of card (the prompt) */}
                                 <Card
+                                    {...inertWhen(flipped)}
                                     elevation={8}
                                     sx={{
                                         position: 'relative',
@@ -919,6 +981,7 @@ const FlashcardsStudy = ({
                                     >
                                         <Typography
                                             variant="h4"
+                                            component="p"
                                             sx={{
                                                 textAlign: 'center',
                                                 fontWeight: 600,
@@ -927,21 +990,19 @@ const FlashcardsStudy = ({
                                         >
                                             {sides.prompt}
                                         </Typography>
-                                        {!activeSession.settings.hideImages && (
-                                            <ImageGallery
-                                                files={
-                                                    currentCard.files?.filter(
-                                                        (f) =>
-                                                            f.association ===
-                                                            sides.promptSide
-                                                    ) || []
-                                                }
-                                                maxHeight="20vh"
-                                                onLightboxChange={
-                                                    handleLightboxChange
-                                                }
-                                            />
-                                        )}
+                                        <CardMedia
+                                            files={currentCard.files}
+                                            side={sides.promptSide}
+                                            hideImages={
+                                                activeSession.settings
+                                                    .hideImages
+                                            }
+                                            hideNames
+                                            maxHeight="20vh"
+                                            onLightboxChange={
+                                                handleLightboxChange
+                                            }
+                                        />
                                     </CardContent>
                                     <Typography
                                         variant="body2"
@@ -958,6 +1019,7 @@ const FlashcardsStudy = ({
 
                                 {/* Back of card (the answer) */}
                                 <Card
+                                    {...inertWhen(!flipped)}
                                     elevation={8}
                                     sx={{
                                         position: 'relative',
@@ -985,6 +1047,7 @@ const FlashcardsStudy = ({
                                     >
                                         <Typography
                                             variant="h4"
+                                            component="p"
                                             sx={{
                                                 textAlign: 'center',
                                                 fontWeight: 600,
@@ -993,21 +1056,18 @@ const FlashcardsStudy = ({
                                         >
                                             {sides.answer}
                                         </Typography>
-                                        {!activeSession.settings.hideImages && (
-                                            <ImageGallery
-                                                files={
-                                                    currentCard.files?.filter(
-                                                        (f) =>
-                                                            f.association ===
-                                                            sides.answerSide
-                                                    ) || []
-                                                }
-                                                maxHeight="20vh"
-                                                onLightboxChange={
-                                                    handleLightboxChange
-                                                }
-                                            />
-                                        )}
+                                        <CardMedia
+                                            files={currentCard.files}
+                                            side={sides.answerSide}
+                                            hideImages={
+                                                activeSession.settings
+                                                    .hideImages
+                                            }
+                                            maxHeight="20vh"
+                                            onLightboxChange={
+                                                handleLightboxChange
+                                            }
+                                        />
                                     </CardContent>
 
                                     {/* Grading Section */}
@@ -1015,8 +1075,11 @@ const FlashcardsStudy = ({
                                         <Box
                                             sx={{
                                                 p: '1.5rem',
+                                                // Off the accent fill, which
+                                                // hid the accent buttons.
                                                 backgroundColor:
-                                                    'rgba(0, 0, 0, 0.2)',
+                                                    'background.paper',
+                                                color: 'text.primary',
                                                 width: '100%',
                                                 borderBottomLeftRadius: '1rem',
                                                 borderBottomRightRadius: '1rem',
@@ -1043,7 +1106,7 @@ const FlashcardsStudy = ({
                                                         color={
                                                             grade === 'again'
                                                                 ? 'error'
-                                                                : 'inherit'
+                                                                : 'primary'
                                                         }
                                                         onClick={(e) => {
                                                             e.stopPropagation();
@@ -1065,9 +1128,6 @@ const FlashcardsStudy = ({
                                                         </span>
                                                         <Typography
                                                             variant="caption"
-                                                            sx={{
-                                                                opacity: 0.8,
-                                                            }}
                                                         >
                                                             {intervalLabel(
                                                                 grade
@@ -1128,15 +1188,11 @@ const FlashcardsStudy = ({
                         <Replay fontSize="inherit" />
                     </IconButton>
                 </Tooltip>
-                <Tooltip
-                    title={
-                        activeSession.settings.audioEnabled
-                            ? t('header.audioOn')
-                            : t('header.audioOff')
-                    }
-                >
+                <Tooltip title={t('header.audio')}>
                     <IconButton
                         onClick={handleAudioToggle}
+                        aria-label={t('header.audio')}
+                        aria-pressed={activeSession.settings.audioEnabled}
                         color="primary"
                         size="large"
                     >
@@ -1153,6 +1209,7 @@ const FlashcardsStudy = ({
             <StudyResults
                 open={showResults}
                 result={sessionResult}
+                credits={studyset.credits}
                 onClose={closeResults}
                 onStudyAgain={handleStudyAgain}
                 onRetryMissed={onRetryMissed}

@@ -17,7 +17,7 @@ export const AppWrapper = styled('div')({
     paddingBottom: 'var(--bottom-nav-offset)',
 });
 
-export const MainContent = styled('div')({
+export const MainContent = styled('main')({
     flex: 1,
 });
 
@@ -48,9 +48,9 @@ export const FlexColumn = styled('div')({
 
 export const BoldTypography = styled(Typography)({
     fontWeight: 'bold',
-});
+}) as typeof Typography;
 
-export const BasePage = styled('main')({
+export const BasePage = styled('div')({
     marginTop: '2rem',
 });
 

@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vite-plus/test';
 import { Card } from 'shared/types';
-import { buildStudysetJSON } from './exportUtils';
-import { processImportedCards } from './importUtils';
+import { bookCredits } from '../../testing/textbookCredits';
+import { buildStudysetCSV, buildStudysetJSON } from './exportUtils';
+import { parseCsvCards, processImportedCards } from './importUtils';
 
 const cards: Card[] = [
     {
@@ -79,5 +80,82 @@ describe('buildStudysetJSON', () => {
         );
         expect(file.cards['Card 1']).not.toHaveProperty('files');
         expect(file.cards['Card 1']).not.toHaveProperty('cardUUID');
+    });
+});
+
+describe('buildStudysetCSV', () => {
+    const awkward: [string, string][] = [
+        ['Paris', 'Capital of France, on the Seine'],
+        ['foot', '12" to a foot'],
+        ['haiku', 'first line\nsecond line\r\nthird line'],
+        ['"quoted"', '"all of it", even this'],
+        ['-ar', '=1+1'],
+        ['semi;colon', 'tab\there'],
+    ];
+    const awkwardCards = awkward.map(
+        ([term, definition], index): Card => ({
+            term,
+            definition,
+            cardUUID: `card-${index}`,
+            categories: [],
+            files: [],
+            notes: [{ text: 'a, "b"\nc', noteUUID: `note-${index}` }],
+            important: false,
+        })
+    );
+    const awkwardMetadata = {
+        title: 'Odds, "ends"',
+        description: 'Two\nlines, here',
+        label: 'one, two',
+        downloadedOn: '12/18/2026 10:00:00 AM',
+    };
+
+    it.each([
+        { includeNotes: false, metadata: undefined },
+        { includeNotes: true, metadata: undefined },
+        { includeNotes: false, metadata: awkwardMetadata },
+        { includeNotes: true, metadata: awkwardMetadata },
+    ])('comes back unchanged through the importer: %o', (options) => {
+        const result = parseCsvCards(buildStudysetCSV(awkwardCards, options));
+
+        expect(result.error).toBeNull();
+        expect(result.rowErrors).toEqual([]);
+        expect(
+            result.cards.map((card) => [card.term, card.definition])
+        ).toEqual(awkward);
+    });
+
+    it('leaves plain cells unquoted', () => {
+        expect(buildStudysetCSV(cards, { includeNotes: false })).toBe(
+            'Term, Definition\nbonjour,hello\nmerci,thank you'
+        );
+    });
+});
+
+describe('textbook credits', () => {
+    const credits = bookCredits(2);
+
+    it.each([undefined, metadata])(
+        'come back through the importers with metadata %o',
+        (details) => {
+            const options = { includeNotes: true, metadata: details, credits };
+            const json = processImportedCards(buildStudysetJSON(cards, options));
+            expect(json.credits).toEqual(credits);
+            const csv = parseCsvCards(buildStudysetCSV(cards, options));
+            expect(csv.credits).toEqual(credits);
+            expect(csv.rowErrors).toEqual([]);
+            expect(csv.cards.map((card) => card.definition)).toEqual([
+                'hello',
+                'thank you',
+            ]);
+        }
+    );
+
+    it('are not read from another spreadsheet’s Source column', () => {
+        const { cards: imported, credits: read } = parseCsvCards(
+            'Term,Definition,Source\na,b,Wikipedia'
+        );
+        expect(imported).toHaveLength(1);
+        expect(read).toBeUndefined();
     });
 });

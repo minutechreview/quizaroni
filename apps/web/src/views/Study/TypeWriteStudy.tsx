@@ -29,11 +29,15 @@ import {
 } from 'shared/types';
 import { STUDY_MODES, SCORING } from 'shared/constants';
 import StudyHeader from './shared/StudyHeader';
+import StudyCredit from './shared/StudyCredit';
 import StudyResults from './shared/StudyResults';
 import SettingsDialog from './shared/SettingsDialog';
 import { useLastSessionSettings } from './shared/useLastSessionSettings';
 import { useChangeSettings } from './shared/useChangeSettings';
 import { useFrozenAnswerSide } from './shared/useFrozenAnswerSide';
+import ClipButtons from 'components/CardMedia/ClipButtons';
+import { usePromptAudio } from 'shared/audio/usePromptAudio';
+import { clipsOn } from 'shared/utilities/cardFiles';
 import { useScrollToTop } from './shared/useScrollToTop';
 import { sidesFor } from 'shared/utilities/studySettings';
 import { useResumeCheck } from './shared/useResumeCheck';
@@ -138,6 +142,13 @@ const TypeWriteStudy = ({
     // A settings change keeps the key, so an answered card keeps its
     // feedback; the next card or session changes it.
     const { cardKey, side } = useFrozenAnswerSide(activeSession, currentCard);
+    const promptSide = side === 'term' ? 'definition' : 'term';
+    usePromptAudio({
+        card: currentCard,
+        cardKey,
+        side: promptSide,
+        enabled: !!activeSession?.settings.audioEnabled && !showResults,
+    });
     const pageRef = useScrollToTop(cardKey);
 
     const resetAnswerState = () => {
@@ -330,6 +341,7 @@ const TypeWriteStudy = ({
     return (
         <BasePage
             ref={pageRef}
+            data-study-page
             sx={{
                 mt: 0,
                 display: 'flex',
@@ -351,6 +363,7 @@ const TypeWriteStudy = ({
                 onToggleAudio={handleAudioToggle}
                 onSettings={() => setShowSettings(true)}
             />
+            <StudyCredit credits={studyset.credits} />
 
             {/* Top Spacer */}
             <Box sx={{ pt: '4rem' }} />
@@ -389,6 +402,7 @@ const TypeWriteStudy = ({
                             {/* Term Display */}
                             <Typography
                                 variant="h5"
+                                component="p"
                                 sx={{
                                     fontWeight: 600,
                                     mb: '2rem',
@@ -398,6 +412,10 @@ const TypeWriteStudy = ({
                             >
                                 {sides.prompt}
                             </Typography>
+                            <ClipButtons
+                                centered
+                                clips={clipsOn(currentCard.files, sides.promptSide)}
+                            />
 
                             <Typography
                                 variant="body2"
@@ -412,6 +430,11 @@ const TypeWriteStudy = ({
                             {/* Answer Input */}
                             <TextField
                                 fullWidth
+                                inputProps={{
+                                    'aria-label': t(
+                                        'typeWriteStudy.answerLabel'
+                                    ),
+                                }}
                                 multiline
                                 rows={4}
                                 value={userAnswer}
@@ -582,6 +605,7 @@ const TypeWriteStudy = ({
             <StudyResults
                 open={showResults}
                 result={sessionResult}
+                credits={studyset.credits}
                 onClose={() => setShowResults(false)}
                 onStudyAgain={handleStudyAgain}
                 // Assignment accuracy is per session, so no partial retries.

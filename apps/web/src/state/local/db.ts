@@ -1,5 +1,6 @@
 import Dexie, { type EntityTable, type Table } from 'dexie';
 import type {
+    ActivityRow,
     AnswerAttemptInput,
     AnswerSessionInput,
     CardProgressResetWire,
@@ -15,7 +16,12 @@ import type {
 } from 'shared/types';
 import type { AIMessage } from 'shared/ai/providers';
 import { migrateUtcDayKey } from 'shared/utilities/gamification';
-import { migrateProgressToFsrs } from 'shared/utilities/srs';
+import { migrateProgressToFsrs, type Grade } from 'shared/utilities/srs';
+
+export interface UnconfirmedSave {
+    studyset: Studyset;
+    modifiedAt: number; // the row's _lastModified when it was sent
+}
 
 // Local-first versions of types with sync metadata
 export interface LocalStudyset extends Studyset {
@@ -24,6 +30,9 @@ export interface LocalStudyset extends Studyset {
     _lastModified: number; // timestamp for sync
     _localOnly?: boolean; // true if created while offline
     _syncAttempts?: number; // permanent rejections since the last successful push or local edit
+    // The save last sent, until the server answers it. If the answer never
+    // came, the server may or may not have it (#644).
+    _unconfirmedSave?: UnconfirmedSave;
 }
 
 export interface LocalUser extends User {
@@ -86,6 +95,31 @@ export type LocalAnswerAttempt = AnswerAttemptInput & { _createdAt: number };
 // Deleted once the server has it.
 export type LocalCardProgressReset = CardProgressResetWire;
 
+// A grade made while a pull is awaited (#643). Deleted in the transaction that
+// applies it, so any row left was never applied.
+export interface PendingGrade {
+    id: number;
+    // '' when the device's data has no owner.
+    userId: string;
+    cardUUID: string;
+    studysetUUID: string;
+    grade: Grade;
+    gradedAt: string;
+}
+
+// Study waiting to be sent to the leaderboards the user joined, one row per
+// session and local day. Losing one costs a little score, so it never counts
+// as unsynced work.
+export type LocalActivityRow = ActivityRow & { _updatedAt: number };
+
+// A set whose study counts on a leaderboard the user joined, and since when
+// (this device's clock). A set not listed is never recorded.
+export interface LocalActivityScope {
+    studysetUUID: string;
+    userId: string;
+    since: number;
+}
+
 // Small sync bookkeeping values, such as the card progress pull cursor.
 // Cleared at sign-out with everything else.
 export interface SyncMeta {
@@ -109,6 +143,9 @@ interface QuizaroniDatabase extends Dexie {
     answerAttempts: EntityTable<LocalAnswerAttempt, 'id'>;
     cardProgressResets: EntityTable<LocalCardProgressReset, 'studysetUUID'>;
     syncMeta: EntityTable<SyncMeta, 'key'>;
+    pendingGrades: EntityTable<PendingGrade, 'id'>;
+    activityQueue: Table<LocalActivityRow, [string, string]>;
+    activityScope: EntityTable<LocalActivityScope, 'studysetUUID'>;
     syncQueue: EntityTable<
         {
             id: number;
@@ -124,7 +161,7 @@ interface QuizaroniDatabase extends Dexie {
 }
 
 const DB_NAME = 'quizaroni_v1';
-const DB_VERSION = 10;
+const DB_VERSION = 12;
 
 let dbInstance: QuizaroniDatabase | null = null;
 
@@ -274,6 +311,49 @@ export function getDatabase(): QuizaroniDatabase {
     });
 
     // v10: offline copies of owned sets (#298).
+    db.version(10).stores({
+        studysets:
+            'studysetUUID, userUUID, _syncStatus, _lastModified, labels, lastViewed',
+        users: 'userUUID, _syncStatus, _lastModified',
+        sessions: 'sessionUUID, studysetUUID, completedAt, _syncStatus',
+        cardProgress:
+            'cardUUID, studysetUUID, nextReview, _syncStatus, [studysetUUID+nextReview]',
+        gamification: 'id',
+        customAchievements: 'id, unlockedAt',
+        aiChatHistory: 'studysetUUID, updatedAt',
+        classSets: 'studysetUUID, _cachedAt',
+        classSetOverlays: '[userUUID+studysetUUID], userUUID',
+        answerSessions: 'id, userId',
+        answerAttempts: 'id, sessionId, userId, _createdAt',
+        cardProgressResets: 'studysetUUID',
+        syncMeta: 'key',
+        offlineSets: 'studysetUUID, _cachedAt',
+        syncQueue: '++id, entityType, entityId, createdAt',
+    });
+
+    // v11: grades waiting for a pull (#643).
+    db.version(11).stores({
+        studysets:
+            'studysetUUID, userUUID, _syncStatus, _lastModified, labels, lastViewed',
+        users: 'userUUID, _syncStatus, _lastModified',
+        sessions: 'sessionUUID, studysetUUID, completedAt, _syncStatus',
+        cardProgress:
+            'cardUUID, studysetUUID, nextReview, _syncStatus, [studysetUUID+nextReview]',
+        gamification: 'id',
+        customAchievements: 'id, unlockedAt',
+        aiChatHistory: 'studysetUUID, updatedAt',
+        classSets: 'studysetUUID, _cachedAt',
+        classSetOverlays: '[userUUID+studysetUUID], userUUID',
+        answerSessions: 'id, userId',
+        answerAttempts: 'id, sessionId, userId, _createdAt',
+        cardProgressResets: 'studysetUUID',
+        syncMeta: 'key',
+        offlineSets: 'studysetUUID, _cachedAt',
+        pendingGrades: '++id, studysetUUID',
+        syncQueue: '++id, entityType, entityId, createdAt',
+    });
+
+    // v12: study that counts on class leaderboards.
     db.version(DB_VERSION).stores({
         studysets:
             'studysetUUID, userUUID, _syncStatus, _lastModified, labels, lastViewed',
@@ -291,6 +371,9 @@ export function getDatabase(): QuizaroniDatabase {
         cardProgressResets: 'studysetUUID',
         syncMeta: 'key',
         offlineSets: 'studysetUUID, _cachedAt',
+        pendingGrades: '++id, studysetUUID',
+        activityQueue: '[sessionId+localDay], userId',
+        activityScope: 'studysetUUID',
         syncQueue: '++id, entityType, entityId, createdAt',
     });
 
@@ -411,6 +494,7 @@ export function stripLocalMetadata(localStudyset: LocalStudyset): Studyset {
         _lastModified,
         _localOnly,
         _syncAttempts,
+        _unconfirmedSave,
         ...cleanStudyset
     } = localStudyset;
     return cleanStudyset as Studyset;
@@ -427,6 +511,7 @@ export async function hasPendingSync(): Promise<boolean> {
         db.answerAttempts.count(),
         db.cardProgress.where('_syncStatus').equals('pending').count(),
         db.cardProgressResets.count(),
+        db.pendingGrades.count(),
     ]);
     return counts.some((n) => n > 0);
 }

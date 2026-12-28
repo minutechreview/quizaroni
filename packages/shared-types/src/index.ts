@@ -11,3 +11,8 @@ export * from './username';
 export * from './classes';
 export * from './progress';
 export * from './reporting';
+export * from './limits';
+export * from './imageCredit';
+export * from './textbookCredit';
+export type * from './textbooks';
+export * from './leaderboards';

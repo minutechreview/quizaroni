@@ -63,6 +63,20 @@ const PublishDialog = ({ open, onClose, studyset }: Props) => {
         }
     };
 
+    const errorText = (error: PublishError) => {
+        switch (error.code) {
+            case 'notEnoughCards':
+                return t('publish.errors.notEnoughCards', {
+                    required: error.required,
+                    actual: error.actual,
+                });
+            case 'tooManyPublished':
+                return t('publish.errors.tooManyPublished', { max: error.max });
+            default:
+                return t(`publish.errors.${error.code}`);
+        }
+    };
+
     const handlePublish = () => {
         if (!subject) return;
         clearErrors();
@@ -96,6 +110,12 @@ const PublishDialog = ({ open, onClose, studyset }: Props) => {
         );
     };
 
+    // ShareAlike covers the whole set, so it wins over a plain CC BY credit.
+    const licenses = studyset.credits?.map(({ license }) => license) ?? [];
+    const setLicense =
+        licenses.find((license) => license === 'CC BY-NC-SA 4.0') ??
+        licenses[0];
+
     return (
         <Dialog open={open} onClose={onClose} fullWidth maxWidth="sm">
             <StandardDialogTitle title={t('publish.title')} onClose={onClose} />
@@ -127,6 +147,11 @@ const PublishDialog = ({ open, onClose, studyset }: Props) => {
                     <Typography variant="body2">
                         {t('publish.disclosure')}
                     </Typography>
+                    {setLicense && (
+                        <Typography variant="body2">
+                            {t('publish.licenseNote', { license: setLicense })}
+                        </Typography>
+                    )}
                     {(errors.length > 0 || genericError) && (
                         <Alert severity="error">
                             {genericError ? (
@@ -135,12 +160,7 @@ const PublishDialog = ({ open, onClose, studyset }: Props) => {
                                 <ul style={{ margin: 0, paddingLeft: '1.25rem' }}>
                                     {errors.map((error) => (
                                         <li key={error.code}>
-                                            {error.code === 'notEnoughCards'
-                                                ? t('publish.errors.notEnoughCards', {
-                                                      required: error.required,
-                                                      actual: error.actual,
-                                                  })
-                                                : t(`publish.errors.${error.code}`)}
+                                            {errorText(error)}
                                         </li>
                                     ))}
                                 </ul>

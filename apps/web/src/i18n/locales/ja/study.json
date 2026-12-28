@@ -100,6 +100,7 @@
         "typeDefinitionBelow": "下に定義を入力してください:",
         "typeTermBelow": "下に用語を入力してください:",
         "answerPlaceholder": "答えを入力...",
+        "answerLabel": "あなたの答え",
         "useHint": "ヒントを使う（残り{{remaining}}回）",
         "hintPenaltySuffix": "({{points}} pt)",
         "hint1FirstLetter": "ヒント1: 最初の文字は「{{letter}}」です",
@@ -136,13 +137,13 @@
         "streak": "{{count}}連続",
         "score": "スコア: {{score}}",
         "progress": "カード {{current}} / {{total}}",
-        "audioOn": "音声オン",
-        "audioOff": "音声オフ",
+        "audio": "音声",
         "settings": "設定"
     },
     "matching": {
         "time": "時間: {{time}}",
         "matched": "一致: {{matched}}/{{total}}",
+        "round": "ラウンド {{round}}/{{total}}",
         "terms": "用語",
         "definitions": "定義",
         "questions": "問題",

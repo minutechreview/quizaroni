@@ -18,17 +18,20 @@ import {
     ArrowBack,
     ContentCopy,
     DeleteOutline,
+    EmojiEventsOutlined,
     NoteAdd,
     Star,
     StarBorder,
 } from '@mui/icons-material';
 import { useTranslation } from 'react-i18next';
-import { useNavigate } from 'react-router-dom';
-import ImageGallery from 'components/ImageGallery/ImageGallery';
+import { Link as RouterLink, useLocation, useNavigate } from 'react-router-dom';
+import CardMedia from 'components/CardMedia/CardMedia';
+import SetCredit from 'components/SetCredit/SetCredit';
 import useBrowserTitle from 'hooks/useBrowserTitle';
 import { DEFAULT_USER_RESPONSE } from 'shared/constants';
-import type { Card, CardFileMetadata, Note, Studyset } from 'shared/types';
+import type { Note, Studyset } from 'shared/types';
 import { cardTextSx } from 'styles/cardText';
+import { useClass } from 'state/api/classesAPI';
 import { useGetUser } from 'state/api/usersAPI';
 import {
     useClassSetOverlay,
@@ -37,11 +40,31 @@ import {
 import StudyModesGrid from 'views/ViewStudySet/StudyModesGrid/StudyModesGrid';
 import CopyClassSetDialog from './CopyClassSetDialog';
 
-const filesFor = (
-    card: Card,
-    association: CardFileMetadata['association']
-): CardFileMetadata[] =>
-    (card.files ?? []).filter((file) => file.association === association);
+// Only for a set opened from a class: several classes can share one set.
+const LeaderboardLink = ({
+    classId,
+    studysetUUID,
+}: {
+    classId: string;
+    studysetUUID: string;
+}) => {
+    const { t } = useTranslation();
+    const { data: cls } = useClass(classId);
+    if (!cls?.leaderboard?.enabled) return null;
+    const params = new URLSearchParams({
+        tab: 'leaderboard',
+        set: studysetUUID,
+    });
+    return (
+        <Button
+            component={RouterLink}
+            to={`/classes/${encodeURIComponent(classId)}?${params}`}
+            startIcon={<EmojiEventsOutlined />}
+        >
+            {t('classes.leaderboard.tab')}
+        </Button>
+    );
+};
 
 type Actions = ReturnType<typeof useClassSetOverlayActions>;
 
@@ -112,6 +135,8 @@ type Props = { studyset: Studyset };
 // overlay on this device; nothing here writes to the teacher's set.
 const ClassStudySet = ({ studyset }: Props) => {
     const { t } = useTranslation();
+    const location = useLocation();
+    const classId = (location.state as { classId?: string } | null)?.classId;
     const navigate = useNavigate();
     const { data: userData = DEFAULT_USER_RESPONSE } = useGetUser();
     const overlay = useClassSetOverlay(studyset.studysetUUID);
@@ -143,7 +168,7 @@ const ClassStudySet = ({ studyset }: Props) => {
                         fontWeight={700}
                         sx={{ flex: 1 }}
                     >
-                        {studyset.title}
+                        {studyset.title?.trim() || t('home.untitledSet')}
                     </Typography>
                     <Tooltip
                         title={
@@ -170,6 +195,7 @@ const ClassStudySet = ({ studyset }: Props) => {
                 {studyset.username && (
                     <Typography
                         variant="subtitle1"
+                        component="p"
                         color="text.secondary"
                         sx={{ mt: 0.5 }}
                     >
@@ -183,6 +209,7 @@ const ClassStudySet = ({ studyset }: Props) => {
                         {studyset.description}
                     </Typography>
                 )}
+                <SetCredit credits={studyset.credits} sx={{ mt: 2 }} />
                 <Alert severity="info" sx={{ mt: 2 }}>
                     {t('classSet.readOnly')}
                 </Alert>
@@ -227,6 +254,12 @@ const ClassStudySet = ({ studyset }: Props) => {
                         color="primary"
                         variant="outlined"
                     />
+                    {classId && (
+                        <LeaderboardLink
+                            classId={classId}
+                            studysetUUID={studyset.studysetUUID}
+                        />
+                    )}
                     <Button
                         startIcon={<ContentCopy />}
                         onClick={() => setCopying(true)}
@@ -256,12 +289,14 @@ const ClassStudySet = ({ studyset }: Props) => {
                         </Typography>
                         <Typography
                             variant="h6"
+                            component="h2"
                             sx={{ mb: 1.5, ...cardTextSx }}
                         >
                             {card.term}
                         </Typography>
-                        <ImageGallery
-                            files={filesFor(card, 'term')}
+                        <CardMedia
+                            files={card.files}
+                            side="term"
                             maxHeight="7rem"
                         />
                         <Divider sx={{ mb: 1.5 }} />
@@ -271,8 +306,9 @@ const ClassStudySet = ({ studyset }: Props) => {
                         <Typography variant="body1" sx={cardTextSx}>
                             {card.definition}
                         </Typography>
-                        <ImageGallery
-                            files={filesFor(card, 'definition')}
+                        <CardMedia
+                            files={card.files}
+                            side="definition"
                             maxHeight="7rem"
                         />
                         <CardNotes

@@ -102,7 +102,7 @@ const HomeStudySetCard = ({ studyset }: Props) => {
             <HomeSetCard raised onClick={onCardClick}>
                 <CardContent>
                     <SpacedContainer>
-                        <CardTitle title={title} variant="h6">
+                        <CardTitle title={title} variant="h6" component="h3">
                             <GhostLink to={`/view/${studysetUUID}`}>
                                 {title || (
                                     <span style={{ opacity: 0.5 }}>
@@ -117,7 +117,8 @@ const HomeStudySetCard = ({ studyset }: Props) => {
                                 whileTap={{ scale: 0.9 }}
                             >
                                 <IconButton
-                                    aria-label={favoriteLabel}
+                                    aria-label={t('home.favorite')}
+                                    aria-pressed={favorited}
                                     onClick={handleFavoriteClick}
                                     size="small"
                                     sx={{
@@ -136,7 +137,7 @@ const HomeStudySetCard = ({ studyset }: Props) => {
                         </Tooltip>
                     </SpacedContainer>
                     {username && (
-                        <Typography variant="subtitle1">
+                        <Typography variant="subtitle1" component="p">
                             {t('viewStudySet.createdBy', { username })}
                         </Typography>
                     )}

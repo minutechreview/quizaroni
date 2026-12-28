@@ -2,7 +2,9 @@
 import { describe, it, expect, vi, beforeEach } from 'vite-plus/test';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { ThemeProvider, createTheme } from '@mui/material/styles';
+import type { TextbookCredit } from '@quizaroni/shared-types';
 import { Studyset } from 'shared/types';
+import { HttpError } from 'state/api/apiClient';
 import CombineSets from './CombineSets';
 
 const theme = createTheme();
@@ -41,6 +43,14 @@ const SET_B = {
 
 // A fresh object per render would re-run the page's allSets effect forever.
 const ALL = { data: { studysets: [SET_A, SET_B] } };
+
+const credit = (slug: string): TextbookCredit => ({
+    provider: 'openstax',
+    title: slug,
+    license: 'CC BY 4.0',
+    licenseUrl: 'https://creativecommons.org/licenses/by/4.0/',
+    url: `https://openstax.org/books/${slug}/pages/1-introduction`,
+});
 
 const navigateSpy = vi.fn();
 // Mocked wholesale: the real react-router-dom can't load under React 18 here
@@ -82,10 +92,10 @@ const combineBothSets = () => {
     fireEvent.click(combineButton());
 };
 
-const expectFailureHandled = async () => {
+const expectFailureHandled = async (message = 'combineSets.failed') => {
     await waitFor(() => expect(toastMock.error).toHaveBeenCalled());
     expect(toastMock.error).toHaveBeenCalledWith(
-        'combineSets.failed',
+        message,
         expect.objectContaining({ toastId: 'combineSets:failed' })
     );
     expect(navigateSpy).not.toHaveBeenCalled();
@@ -124,6 +134,24 @@ describe('CombineSets', () => {
         expect(navigateSpy).toHaveBeenCalledWith(`/view/${sent.studysetUUID}`);
     });
 
+    it('credits every textbook the sets came from, once each', async () => {
+        SET_A.credits = [credit('biology-2e')];
+        SET_B.credits = [credit('chemistry-2e'), credit('biology-2e')];
+        createMock.mockImplementation(async (s: { studysetUUID: string }) => ({
+            studyset: { studysetUUID: s.studysetUUID },
+        }));
+
+        combineBothSets();
+
+        await waitFor(() => expect(navigateSpy).toHaveBeenCalled());
+        expect(createMock.mock.calls[0]![0].credits).toEqual([
+            credit('biology-2e'),
+            credit('chemistry-2e'),
+        ]);
+        delete SET_A.credits;
+        delete SET_B.credits;
+    });
+
     it('shows an error and keeps the page usable when the combine fails', async () => {
         createMock.mockRejectedValue(new Error('boom'));
         const consoleSpy = vi
@@ -133,6 +161,32 @@ describe('CombineSets', () => {
         combineBothSets();
 
         await expectFailureHandled();
+        consoleSpy.mockRestore();
+    });
+
+    it('says when the account has no storage left', async () => {
+        createMock.mockRejectedValue(
+            new HttpError(413, 'refused', '{"code":"STORAGE_QUOTA"}')
+        );
+        const consoleSpy = vi
+            .spyOn(console, 'error')
+            .mockImplementation(() => {});
+
+        combineBothSets();
+
+        await expectFailureHandled('errors.storageFull');
+        consoleSpy.mockRestore();
+    });
+
+    it('shows a specific size error when the server rejects a large combination', async () => {
+        createMock.mockRejectedValue(new HttpError(413, 'too large', '{}'));
+        const consoleSpy = vi
+            .spyOn(console, 'error')
+            .mockImplementation(() => {});
+
+        combineBothSets();
+
+        await expectFailureHandled('combineSets.tooLarge');
         consoleSpy.mockRestore();
     });
 

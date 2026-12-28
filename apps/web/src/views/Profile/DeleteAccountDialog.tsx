@@ -6,10 +6,10 @@ import {
     Dialog,
     DialogContentText,
     FormControlLabel,
-    TextField,
 } from '@mui/material/';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import PasswordField from 'shared/components/PasswordField/PasswordField';
 import StandardDialogTitle from 'shared/components/StandardDialogTitle/StandardDialogTitle';
 import { useSession } from 'shared/auth/session/SessionProvider';
 import {
@@ -174,6 +174,13 @@ const DeleteAccountDialog = ({ open, handleClose, reauthFailed }: Props) => {
                         })}
                     </DialogContentText>
                 )}
+                {info.handedOverStudysets > 0 && (
+                    <DialogContentText>
+                        {t('deleteAccountDialog.studysetsHandedOver', {
+                            count: info.handedOverStudysets,
+                        })}
+                    </DialogContentText>
+                )}
                 <DialogContentText>
                     {t('deleteAccountDialog.copiesStay')}
                 </DialogContentText>
@@ -183,9 +190,8 @@ const DeleteAccountDialog = ({ open, handleClose, reauthFailed }: Props) => {
                 {canConfirmHere ? (
                     <>
                         {needsPassword ? (
-                            <TextField
+                            <PasswordField
                                 fullWidth={true}
-                                type="password"
                                 autoComplete="current-password"
                                 label={t('deleteAccountDialog.passwordLabel')}
                                 placeholder={t(

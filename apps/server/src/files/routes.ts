@@ -1,9 +1,4 @@
-import {
-    appendFileSync,
-    readFileSync,
-    rmSync,
-    statSync,
-} from 'node:fs';
+import { appendFileSync, readFileSync, rmSync } from 'node:fs';
 import { eq } from 'drizzle-orm';
 import { type Context, Hono } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
@@ -14,15 +9,13 @@ import { INVALID_JSON, readJsonBody } from '../http/json-body';
 import { sessionUnlessRead, type SessionEnv } from '../http/session';
 import { publicFileKeys } from '../public/views';
 import { canReadStudyset, type ReadRules } from '../studysets/access';
+import type { AccountQuota } from '../studysets/quota';
 import { message } from '../studysets/respond';
-import {
-    attachCardFile,
-    ownedRow,
-} from '../studysets/store';
+import { ownedRow } from '../studysets/store';
 import { isStudysetUUID } from '../studysets/updates';
 import { isPlainObject } from '../users/metadata';
+import { storeCardFile } from './attach';
 import {
-    fileURL,
     isAvatarKey,
     isCardFileKey,
     MAX_CARD_FILE_BYTES,
@@ -33,8 +26,6 @@ import {
     AVATAR_TYPES,
     CARD_FILE_TYPES,
     DECLARED_CARD_TYPES,
-    SNIFF_BYTES,
-    sniffContentType,
 } from './sniff';
 import type { FileStore } from './store';
 import type { UploadRegistry, UploadSession } from './uploads';
@@ -81,6 +72,7 @@ type Deps = {
     auth: AuthHandle;
     files: FileStore;
     uploads: UploadRegistry;
+    quota: AccountQuota;
     classes: boolean;
     publish: boolean;
 };
@@ -123,6 +115,14 @@ export function fileRoutes(deps: Deps): Hono<SessionEnv> {
         ) {
             return message(c, 'Unsupported file type', 415);
         }
+        // Only an early answer: the size is the client's word, and older
+        // clients send none. The bytes stored are checked on complete.
+        const { size } = body;
+        const adding =
+            typeof size === 'number' && Number.isSafeInteger(size) && size > 0
+                ? size
+                : 1;
+        deps.quota.assertStorage(db, userId, adding);
         const session = uploads.start(userId, body.studysetUUID);
         if (session === 'too_many') {
             return c.json({ message: 'Too many uploads in progress' }, 429);
@@ -304,9 +304,10 @@ export function fileRoutes(deps: Deps): Hono<SessionEnv> {
         const head = await files.head(key);
         if (!head) return message(c, 'Not found', 404);
 
-        // Keys never get new bytes, so the file id is a strong validator.
-        // The read check above runs on every revalidation too.
-        const etag = `"${key.split('/').pop()}"`;
+        // The size is there because clean-photos can make a stored image
+        // smaller; nothing else changes one. The read check above runs on
+        // every revalidation too.
+        const etag = `"${key.split('/').pop()}-${head.size}"`;
         const cacheControl = 'private, no-cache';
         if (etagMatches(c.req.header('if-none-match'), etag)) {
             return new Response(null, {
@@ -355,8 +356,7 @@ async function assembleAndAttach(
     key: string,
     body: Record<string, unknown>
 ): Promise<Response> {
-    const { db, files } = deps;
-    const userId = c.get('userId');
+    const { files } = deps;
     const assembled = files.stagingPath(session.uploadId, 'assembled');
     rmSync(assembled, { force: true });
     for (let n = 1; n <= session.numParts!; n++) {
@@ -365,44 +365,24 @@ async function assembleAndAttach(
             readFileSync(files.stagingPath(session.uploadId, String(n)))
         );
     }
-    // The bytes on disk decide the size and the type.
-    const size = statSync(assembled).size;
-    if (size > MAX_CARD_FILE_BYTES) return message(c, 'File too large', 413);
-    const head = new Uint8Array(
-        await Bun.file(assembled).slice(0, SNIFF_BYTES).arrayBuffer()
-    );
-    if (!sniffContentType(head)) {
-        return message(c, 'Unsupported file type', 415);
-    }
-    files.place(assembled, key);
-
-    const setId = key.split('/')[0]!;
     const fileName =
         typeof body.fileName === 'string' ? body.fileName.trim() : '';
-    const name = fileName ? fileName.slice(0, 255) : key.split('/').pop()!;
-    const uploadedAt = new Date().toISOString();
-    const file = { name, key, size, signedURL: fileURL(key), uploadedAt };
-    const { cardUUID, association } = body;
-    try {
-        if (
-            typeof cardUUID === 'string' &&
-            (association === 'term' || association === 'definition')
-        ) {
-            const result = attachCardFile(db, userId, setId, cardUUID, {
-                ...file,
-                association,
-            });
-            if (result === 'not_found') {
-                files.remove(key);
-                return message(c, 'Study set not found', 404);
-            }
-        } else if (!ownedRow(db, userId, setId)) {
-            files.remove(key);
+    const result = await storeCardFile(deps, {
+        userId: c.get('userId'),
+        key,
+        stagedPath: assembled,
+        name: fileName ? fileName.slice(0, 255) : key.split('/').pop()!,
+        cardUUID: body.cardUUID,
+        association: body.association,
+    });
+    switch (result.status) {
+        case 'too_large':
+            return message(c, 'File too large', 413);
+        case 'unsupported':
+            return message(c, 'Unsupported file type', 415);
+        case 'not_found':
             return message(c, 'Study set not found', 404);
-        }
-    } catch (err) {
-        files.remove(key);
-        throw err;
+        case 'ok':
+            return c.json({ ...result.file, attached: result.attached });
     }
-    return c.json(file);
 }

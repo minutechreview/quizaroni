@@ -14,13 +14,15 @@ import {
 import { useTheme } from "theme/useTheme";
 import { BoldTypography } from "styles/AppStyles";
 import ScrollToTopFab from "components/ScrollToTopFab/ScrollToTopFab";
+import SetCredit from "components/SetCredit/SetCredit";
+import useAIAllowed from "hooks/useAIAllowed";
 import useBrowserTitle from "hooks/useBrowserTitle";
 import useFilterViewCards from "hooks/useFilterViewCards";
 import useFooterOverlap from "hooks/useFooterOverlap";
 import useSortViewCards from "hooks/useSortViewCards";
 import SaveAnnouncement from "./SaveAnnouncement";
 import { SortDirection, Studyset } from "shared/types";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useLocation, useNavigate, useParams } from "react-router-dom";
 import {
@@ -28,6 +30,7 @@ import {
   useGetStudyset,
   useUpdateStudyset,
 } from "state/api/studysetsAPI";
+import { useAIChatEnabled } from "state/api/aiAPI";
 import { isHttpStatus } from "state/api/apiClient";
 import { useGetUser } from "state/api/usersAPI";
 import {
@@ -241,6 +244,7 @@ const OwnedStudySet = (props: Props) => {
   const [selectedStudyMode, setSelectedStudyMode] = useState("");
 
   const [selectedTab, setSelectedTab] = useState(DEFAULT_CATEGORIES.ALL);
+  const [searchTerm, setSearchTerm] = useState("");
   const [selectedSort, setSelectedSort] = useState<string>("");
   const [sortDirection, setSortDirection] = useState<SortDirection>(
     SORT_DIRECTIONS.ASC,
@@ -276,23 +280,23 @@ const OwnedStudySet = (props: Props) => {
   // The notes and AI panels are viewport-fixed; keep them above the footer.
   useFooterOverlap();
 
+  useEffect(() => {
+    setSearchTerm("");
+  }, [studysetUUID]);
+
   // Sync view mode from metadata
   useEffect(() => {
-    if (selectedStudyset?.metadata?.viewSetLayout) {
-      setViewMode(selectedStudyset.metadata.viewSetLayout);
-    }
-  }, [selectedStudyset?.metadata?.viewSetLayout]);
+    setViewMode(
+      selectedStudyset?.metadata?.viewSetLayout ?? VIEWSET_LAYOUTS.LIST,
+    );
+  }, [studysetUUID, selectedStudyset?.metadata?.viewSetLayout]);
 
-  // Persist view mode to metadata
-  useEffect(() => {
-    if (
-      viewMode &&
-      isOwnedSetLoaded &&
-      selectedStudyset?.metadata?.viewSetLayout !== viewMode
-    ) {
-      updateMetadataField("viewSetLayout", viewMode);
-    }
-  }, [viewMode]);
+  // Saved on the pick itself, not whenever viewMode changes, so opening a set
+  // never writes to it (#197).
+  const handleViewModeChange = (newViewMode: string) => {
+    setViewMode(newViewMode);
+    if (isOwnedSetLoaded) updateMetadataField("viewSetLayout", newViewMode);
+  };
 
   const updateMetadataField = (property: string, newValue: any) => {
     updateStudySet({
@@ -317,7 +321,14 @@ const OwnedStudySet = (props: Props) => {
   const filteredViewFlashCards = useFilterViewCards({
     selectedTab,
     sortedViewFlashCards,
+    searchTerm,
   });
+
+  // Keyed by card, not UUID: older sets can hold cards that share one (#382).
+  const cardPositions = useMemo(
+    () => new Map(sortedViewFlashCards.map((card, index) => [card, index])),
+    [sortedViewFlashCards],
+  );
 
   /* #region Drag and Drop */
   const sensors = useSensors(
@@ -342,6 +353,7 @@ const OwnedStudySet = (props: Props) => {
         updates: {
           cards: reorderedCards,
         },
+        base: selectedStudyset,
       });
     }
   };
@@ -367,6 +379,8 @@ const OwnedStudySet = (props: Props) => {
   // The AI panel docks on the opposite side from the notes drawer.
   const aiPanelPosition = notesDrawerPosition === "right" ? "left" : "right";
   const { isOpen: isAIPanelOpen } = useAIChatStore();
+  const aiEnabled = useAIChatEnabled();
+  const aiAllowed = useAIAllowed(selectedStudyset);
   // Below `lg` the drawer is a temporary overlay, so it reserves no space and
   // we fall back to the page's own responsive padding (undefined = inherit).
   const drawerOpenPadding = { xs: undefined, lg: "27.5rem" };
@@ -386,7 +400,7 @@ const OwnedStudySet = (props: Props) => {
         : basePadding;
 
     // Reserve space for the AI panel on its docked side when open.
-    if (isAIPanelOpen) {
+    if (isAIPanelOpen && aiAllowed) {
       if (aiPanelPosition === "left") paddingLeft = drawerOpenPadding;
       else paddingRight = drawerOpenPadding;
     }
@@ -427,24 +441,27 @@ const OwnedStudySet = (props: Props) => {
                 >
                   {t("viewStudySet.backToStudySets")}
                 </Button>
-                <BoldTypography 
-                  variant="h5" 
-                  sx={{
-                    display: '-webkit-box',
-                    WebkitLineClamp: 2,
-                    WebkitBoxOrient: 'vertical',
-                    overflow: 'hidden',
-                    textOverflow: 'ellipsis',
-                  }}
-                >
-                  {isStudySetLoading ? (
-                    <Skeleton />
-                  ) : (
-                    <>{selectedStudyset?.title}</>
-                  )}
-                </BoldTypography>
+                {(isStudySetLoading || studysetResponse) && (
+                  <BoldTypography
+                    variant="h5"
+                    component="h1"
+                    sx={{
+                      display: '-webkit-box',
+                      WebkitLineClamp: 2,
+                      WebkitBoxOrient: 'vertical',
+                      overflow: 'hidden',
+                      textOverflow: 'ellipsis',
+                    }}
+                  >
+                    {isStudySetLoading ? (
+                      <Skeleton />
+                    ) : (
+                      selectedStudyset.title?.trim() || t("home.untitledSet")
+                    )}
+                  </BoldTypography>
+                )}
                 {(isStudySetLoading || selectedStudyset?.username) && (
-                  <Typography variant="subtitle1">
+                  <Typography variant="subtitle1" component="p">
                     {isStudySetLoading ? (
                       <Skeleton />
                     ) : (
@@ -463,6 +480,12 @@ const OwnedStudySet = (props: Props) => {
                     <>{selectedStudyset?.description}</>
                   )}
                 </StudysetDescription>
+                <SetCredit credits={selectedStudyset.credits} sx={{ mt: 1 }} />
+                {aiEnabled && !aiAllowed && (
+                  <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
+                    {t("setCredit.aiOff")}
+                  </Typography>
+                )}
                 <Box
                   sx={{
                     display: "flex",
@@ -518,13 +541,15 @@ const OwnedStudySet = (props: Props) => {
         <ViewStudysetFilters
           selectedTab={selectedTab}
           setSelectedTab={setSelectedTab}
+          searchTerm={searchTerm}
+          setSearchTerm={setSearchTerm}
           selectedSort={selectedSort}
           setSelectedSort={setSelectedSort}
           selectedStudyset={selectedStudyset}
           setSortDirection={setSortDirection}
           sortDirection={sortDirection}
           viewMode={viewMode}
-          setViewMode={setViewMode}
+          setViewMode={handleViewModeChange}
           cardCount={selectedStudyset?.cards?.length ?? 0}
           cardCountVisible={selectedStudyset?.metadata?.cardCountVisible}
         />
@@ -536,6 +561,10 @@ const OwnedStudySet = (props: Props) => {
                 totalCount={filteredViewFlashCards.length}
             /> */}
         {filteredViewFlashCards.length === 0 &&
+        (selectedStudyset.cards?.length ?? 0) > 0 &&
+        searchTerm.trim() ? (
+          <NoCardsMessage role="status">{t("viewStudySet.noCardsSearch")}</NoCardsMessage>
+        ) : filteredViewFlashCards.length === 0 &&
         selectedTab !== DEFAULT_CATEGORIES.ALL ? (
           <NoCardsMessage>{t("viewStudySet.noCardsCategory")}</NoCardsMessage>
         ) : filteredViewFlashCards.length === 0 ? (
@@ -546,7 +575,7 @@ const OwnedStudySet = (props: Props) => {
               <ViewStudySetCardGrid
                 key={card.cardUUID}
                 card={card}
-                index={index}
+                index={cardPositions.get(card) ?? index}
                 selectedStudyset={selectedStudyset}
               />
             ))}
@@ -567,7 +596,7 @@ const OwnedStudySet = (props: Props) => {
                   <ViewStudySetCard
                     key={cardUUID}
                     card={card}
-                    index={index}
+                    index={cardPositions.get(card) ?? index}
                     selectedStudyset={selectedStudyset}
                   />
                 );
@@ -623,6 +652,7 @@ const OwnedStudySet = (props: Props) => {
         studyset={selectedStudyset}
       />
       <PrintDialog
+        key={studysetUUID}
         open={selectedDialog === VIEW_SET_DIALOGS.PRINT}
         onClose={onDialogClose}
         studyset={selectedStudyset}

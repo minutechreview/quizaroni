@@ -1,6 +1,7 @@
+import { imagesOn } from 'shared/utilities/cardFiles';
 import { useTranslation } from 'react-i18next';
 import { Card, Studyset, PrintConfig } from 'shared/types';
-import { FORMAT_TERMINOLOGIES } from 'shared/constants';
+import { getTerminology } from 'shared/utilities/terminology';
 import {
     FlashcardPage,
     FlashcardContent,
@@ -19,11 +20,7 @@ type Props = {
 
 const FlashcardLayout = ({ studyset, cards, settings }: Props) => {
     const { t } = useTranslation();
-    const { terminology, customTerminology } = studyset.metadata;
-    const [term1, term2] = (terminology === FORMAT_TERMINOLOGIES.CUSTOM
-        ? customTerminology
-        : terminology
-    )?.split('/') ?? ['Term', 'Definition'];
+    const [term1, term2] = getTerminology(studyset);
 
     return (
         <div className="print-content">
@@ -45,12 +42,8 @@ const FlashcardLayout = ({ studyset, cards, settings }: Props) => {
                             <FlashcardText>{card.term}</FlashcardText>
 
                             {settings.includeFiles &&
-                                card.files
-                                    .filter(
-                                        (f) =>
-                                            f.association === 'term' &&
-                                            f.signedURL
-                                    )
+                                imagesOn(card.files, 'term')
+                                    .filter((f) => f.signedURL)
                                     .map((file, i) => (
                                         <FileAttachment
                                             key={i}
@@ -90,12 +83,8 @@ const FlashcardLayout = ({ studyset, cards, settings }: Props) => {
                             <FlashcardText>{card.definition}</FlashcardText>
 
                             {settings.includeFiles &&
-                                card.files
-                                    .filter(
-                                        (f) =>
-                                            f.association === 'definition' &&
-                                            f.signedURL
-                                    )
+                                imagesOn(card.files, 'definition')
+                                    .filter((f) => f.signedURL)
                                     .map((file, i) => (
                                         <FileAttachment
                                             key={i}

@@ -132,6 +132,7 @@
         "typeDefinitionBelow": "Escribe la definición abajo:",
         "typeTermBelow": "Escribe el término abajo:",
         "answerPlaceholder": "Escribe tu respuesta...",
+        "answerLabel": "Tu respuesta",
         "useHint": "Usar pista ({{remaining}} restantes)",
         "hintPenaltySuffix": "({{points}} pts)",
         "hint1FirstLetter": "Pista 1: La primera letra es \"{{letter}}\"",
@@ -169,13 +170,13 @@
         "streak": "Racha de {{count}}",
         "score": "Puntos: {{score}}",
         "progress": "Tarjeta {{current}} de {{total}}",
-        "audioOn": "Audio activado",
-        "audioOff": "Audio desactivado",
-        "settings": "Ajustes"
+        "settings": "Ajustes",
+        "audio": "Audio"
     },
     "matching": {
         "time": "Tiempo: {{time}}",
         "matched": "Emparejadas: {{matched}}/{{total}}",
+        "round": "Ronda {{round}} de {{total}}",
         "terms": "Términos",
         "definitions": "Definiciones",
         "questions": "Preguntas",

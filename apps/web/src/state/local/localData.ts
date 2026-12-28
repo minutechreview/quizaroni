@@ -3,14 +3,21 @@ import {
     useGamificationStore,
 } from 'state/stores/gamification';
 import { useAssignmentSettingsCache } from 'state/stores/assignmentSettingsCache';
-import { useStudySessionStore } from 'state/stores/studySession';
+import {
+    useStudySessionStore,
+    whenProgressSaved,
+} from 'state/stores/studySession';
 import { getDatabase, hasFailedSync, hasPendingSync } from './db';
 import { FILES_CACHE_NAME } from './pwa/cacheNames';
+import { cardProgressRepository } from './repositories';
+import { flushActivity } from './sync/activitySync';
 import { syncPendingAnswers } from './sync/answerSync';
 import { pushPendingCardProgress } from './sync/cardProgressSync';
+import { leaveWithoutAsking } from 'shared/utilities/guardUnload';
 import {
     handleOwnerStorageEvent,
     markStoredOwnerSignedOut,
+    reloadPage,
     setClaimedOwner,
     storedOwnerId,
     writeStoredOwner,
@@ -57,6 +64,9 @@ export async function resetLocalGamification(): Promise<void> {
     useGamificationStore.setState(useGamificationStore.getInitialState(), true);
 }
 
+// How long signing out waits for leaderboard activity after the rest is done.
+const ACTIVITY_SIGN_OUT_MS = 1000;
+
 let storageListenerInstalled = false;
 
 /**
@@ -80,8 +90,13 @@ export async function claimLocalData(userUUID: string): Promise<boolean> {
 
     if (!storageListenerInstalled) {
         storageListenerInstalled = true;
+        // Without asking about unsaved changes: staying would let this tab
+        // save the old account's edits as the new one.
         window.addEventListener('storage', (event) =>
-            handleOwnerStorageEvent(event)
+            handleOwnerStorageEvent(event, () => {
+                leaveWithoutAsking();
+                reloadPage();
+            })
         );
     }
 
@@ -96,6 +111,9 @@ export async function claimLocalData(userUUID: string): Promise<boolean> {
 export async function hasUnsyncedLocalChanges({
     timeoutMs = 3000,
 }: { timeoutMs?: number } = {}): Promise<boolean> {
+    // Sent if there's time, but never a reason to hold or question the
+    // sign-out.
+    const activity = flushActivity();
     // Side by side, so one failing doesn't skip the other.
     const flush = Promise.allSettled([
         (async () => {
@@ -103,7 +121,20 @@ export async function hasUnsyncedLocalChanges({
             await useGamificationStore.getState().retryPendingSync();
         })(),
         syncPendingAnswers(),
-        pushPendingCardProgress(),
+        (async () => {
+            // A grade waiting for a pull isn't on its card's row yet, so the
+            // push wouldn't send it.
+            await whenProgressSaved();
+            // An upload queues behind a running pull, and a slow one would
+            // look like unsynced progress.
+            const [rows, resets] = await Promise.all([
+                cardProgressRepository.getPending(1),
+                cardProgressRepository.getPendingResets(1),
+            ]);
+            if (rows.length > 0 || resets.length > 0) {
+                await pushPendingCardProgress();
+            }
+        })(),
     ]);
 
     let timer: ReturnType<typeof setTimeout> | undefined;
@@ -119,6 +150,11 @@ export async function hasUnsyncedLocalChanges({
     clearTimeout(timer);
 
     if (!settled) return true;
+
+    await Promise.race([
+        activity,
+        new Promise((resolve) => setTimeout(resolve, ACTIVITY_SIGN_OUT_MS)),
+    ]);
 
     return (
         useGamificationStore.getState().syncPending ||

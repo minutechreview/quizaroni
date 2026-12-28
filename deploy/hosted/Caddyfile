@@ -1,18 +1,55 @@
-{$SITE_ADDRESS:quizaroni.yusufaf.dev} {
+{$SITE_ADDRESS:quizaroni.com} {
 	encode zstd gzip
 
 	# Umami, proxied same-origin so ad blockers see first-party requests,
 	# under /q since the server owns /api (#270). Referer is dropped because
-	# the page URL in it can carry invite, join and reset tokens (#484).
+	# the page URL in it can carry invite, join and reset tokens (#484), and
+	# Cookie because it holds the app's session.
 	@umami path /q/s.js /q/api/e
 	handle @umami {
 		uri strip_prefix /q
 		reverse_proxy https://analytics.yusufaf.dev {
 			header_up -Referer
+			header_up -Cookie
 		}
 	}
 
 	handle {
 		reverse_proxy quizaroni:8080
 	}
+}
+
+www.quizaroni.com {
+	redir https://quizaroni.com{uri} permanent
+}
+
+# The address before the move to quizaroni.com. Keep it until well into 2027.
+quizaroni.yusufaf.dev {
+	# An app installed from here answers page loads from its service worker
+	# cache, so it never sees the redirect, and browsers refuse to update a
+	# worker from a redirected script. Serve a worker that clears the caches,
+	# unregisters itself and sends its open tabs to the new address.
+	handle /sw.js {
+		header Content-Type "application/javascript"
+		header Cache-Control "no-cache"
+		respond `self.addEventListener('install', () => self.skipWaiting());
+self.addEventListener('activate', (event) => event.waitUntil((async () => {
+	await self.clients.claim();
+	for (const key of await caches.keys()) await caches.delete(key);
+	await self.registration.unregister();
+	for (const client of await self.clients.matchAll({ type: 'window' })) {
+		const url = new URL(client.url);
+		client.navigate('https://quizaroni.com' + url.pathname + url.search);
+	}
+})()));
+` 200
+	}
+
+	handle {
+		redir https://quizaroni.com{uri} permanent
+	}
+}
+
+docs.quizaroni.yusufaf.dev {
+	redir https://docs.quizaroni.com{uri} permanent
 }

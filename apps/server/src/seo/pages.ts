@@ -4,7 +4,7 @@ import type { PublicStudyset } from '../public/views';
 
 // The web shell is built for the hosted instance and names it in its
 // canonical and OG tags; a self-host instance names itself instead.
-export const HOSTED_ORIGIN = 'https://quizaroni.yusufaf.dev';
+export const HOSTED_ORIGIN = 'https://quizaroni.com';
 
 export const SITEMAP_MAX_SETS = 49_999;
 
@@ -60,7 +60,7 @@ export function renderSetShell(
     );
     const pageTitle = `${title} · Quizaroni`;
     const canonical = `${origin}/view/${o.studysetUUID}`;
-    const image = `${origin}/icon-512x512.png`;
+    const image = `${origin}/app-icon-512.png`;
 
     const tags: [RegExp, string][] = [
         [/<title>[\s\S]*?<\/title>/, `<title>${pageTitle}</title>`],

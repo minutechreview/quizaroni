@@ -11,16 +11,16 @@ import type {
     StudySessionSettings,
     UUID,
 } from 'shared/types';
-import {
-    gradeFromQuality,
-    newProgress,
-    reviewCard,
-} from 'shared/utilities/srs';
+import { gradeFromQuality } from 'shared/utilities/srs';
 import { cardProgressRepository } from 'state/local/repositories';
+import { recordActivity } from 'state/local/activityQueue';
 import { completeAnswerSession, enqueueAnswer } from 'state/local/answerQueue';
+import { getClaimedOwner, isClaimCurrent } from 'state/local/owner';
+import { flushActivity } from 'state/local/sync/activitySync';
 import { flushPendingAnswers } from 'state/local/sync/answerSync';
 import { ensureCardProgressPulled } from 'state/local/sync/cardProgressSync';
 import { useGamificationStore } from './gamification';
+import { guardUnload } from 'shared/utilities/guardUnload';
 import { randomUUID } from 'shared/utilities/uuid';
 import { shuffle } from 'shared/utilities/shuffle';
 import { trackEvent } from '../../analytics/events';
@@ -282,6 +282,12 @@ export const useStudySessionStore = create<StudySessionStore>()(
                     );
                 }
 
+                if (session.answers.length > 0) {
+                    void recordActivity(session, { completed: true }).then(() =>
+                        flushActivity()
+                    );
+                }
+
                 let result: StudySessionResult = {
                     sessionUUID: session.sessionId ?? randomUUID(),
                     studysetUUID: session.studysetUUID,
@@ -314,10 +320,9 @@ export const useStudySessionStore = create<StudySessionStore>()(
                 get().recordSessionResult(result);
 
                 for (const achievementId of result.achievements) {
-                    const achievement =
-                        useGamificationStore
-                            .getState()
-                            .getAchievementById(achievementId);
+                    const achievement = useGamificationStore
+                        .getState()
+                        .getAchievementById(achievementId);
                     if (achievement) {
                         get().unlockAchievement(achievement);
                     }
@@ -346,10 +351,18 @@ export const useStudySessionStore = create<StudySessionStore>()(
                     activeSession: state.activeSession
                         ? {
                               ...state.activeSession,
-                              answers: [...state.activeSession.answers, answer],
+                              answers: [
+                                  ...state.activeSession.answers,
+                                  {
+                                      ...answer,
+                                      answeredAt: new Date().toISOString(),
+                                  },
+                              ],
                           }
                         : null,
                 }));
+                const updated = get().activeSession;
+                if (updated) void recordActivity(updated);
             },
 
             incrementScore: (points) =>
@@ -417,19 +430,49 @@ export const useStudySessionStore = create<StudySessionStore>()(
                 const studysetUUID = get().activeSession?.studysetUUID;
                 if (!studysetUUID) return;
 
-                const write = (async () => {
-                    // Builds on the server's state for the card once it's
-                    // pulled, instead of starting the card over (#289).
-                    await ensureCardProgressPulled();
-                    const existing =
-                        await cardProgressRepository.getByCard(cardUUID);
-                    const prev = existing ?? newProgress(cardUUID);
-                    const updated = reviewCard(prev, gradeFromQuality(quality));
-                    await cardProgressRepository.upsert(updated, studysetUUID);
-                })().catch((error: unknown) => {
-                    console.error('Could not save card progress', error);
+                const owner = isClaimCurrent() ? getClaimedOwner() : null;
+                // Stored before the wait, so closing the app can't lose it (#643).
+                const stored = cardProgressRepository.addPendingGrade({
+                    cardUUID,
+                    studysetUUID,
+                    grade: gradeFromQuality(quality),
+                    gradedAt: new Date().toISOString(),
                 });
-                progressWrites = progressWrites.then(() => write);
+                // Builds on the server's state for the card once it's pulled,
+                // instead of starting the card over (#289).
+                const pulled = ensureCardProgressPulled();
+                const save = async () => {
+                    const id = await stored;
+                    await pulled;
+                    // Signing out while this waited wiped the card's row and
+                    // the stored grade. A grade stored just after the wipe
+                    // would start the card over, and that would replace its
+                    // history on the server at the next sign-in.
+                    if (
+                        owner !== null &&
+                        !(isClaimCurrent() && getClaimedOwner() === owner)
+                    ) {
+                        return;
+                    }
+                    // This card only: other cards' stored grades may still
+                    // need a pull.
+                    await cardProgressRepository.applyPendingGrades(
+                        id,
+                        cardUUID
+                    );
+                };
+                // The grade is only in memory until it's stored, so closing the
+                // page then would lose it.
+                const stopGuarding = guardUnload();
+                stored.then(stopGuarding, () => {});
+                // One at a time, so two grades of a card that waited for the
+                // same pull both count.
+                progressWrites = progressWrites
+                    .then(save)
+                    .catch((error: unknown) => {
+                        console.error('Could not save card progress', error);
+                    })
+                    .finally(stopGuarding);
             },
 
             recordSessionResult: (result) => {

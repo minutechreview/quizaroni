@@ -9,6 +9,10 @@ export const UMAMI_BEFORE_SEND = 'quizaroniUmamiBeforeSend';
 // /reset-password?token=. No other page reads these names.
 const SECRET_PARAMS = ['invite', 'token'];
 
+// Private text a user wrote: /?label= names the folder open on Home,
+// /explore?q= is a search, and /study/...?category= names a set's category.
+const PRIVATE_PARAMS = ['label', 'q', 'category'];
+
 function decodeSegment(segment: string): string {
     try {
         return decodeURIComponent(segment);
@@ -17,19 +21,23 @@ function decodeSegment(segment: string): string {
     }
 }
 
-// /join/:code and /join/invite/:token, matched the way React Router does:
+// /join/:code, /join/invite/:token and /textbooks/:slug, matched the way React Router does:
 // case-insensitive, each segment decoded.
 function redactPath(pathname: string): string | null {
     const [root, first, second] = pathname.split('/');
     if (root !== '' || first === undefined || !second) return null;
-    if (decodeSegment(first).toLowerCase() !== 'join') return null;
+    const page = decodeSegment(first).toLowerCase();
+    // Which book someone studies is theirs to know.
+    if (page === 'textbooks') return '/textbooks';
+    if (page !== 'join') return null;
     return decodeSegment(second).toLowerCase() === 'invite'
         ? '/join/invite'
         : '/join';
 }
 
 /**
- * Strips join codes, class invite tokens and invite/reset tokens from a URL.
+ * Strips join codes, class invite tokens, invite/reset tokens, label and
+ * category names, textbooks and searches from a URL.
  * A URL with nothing to strip comes back as the same string, so other page
  * views are reported exactly as before.
  */
@@ -47,7 +55,7 @@ export function redactUrl(value: string): string {
         url.pathname = path;
         changed = true;
     }
-    for (const param of SECRET_PARAMS) {
+    for (const param of [...SECRET_PARAMS, ...PRIVATE_PARAMS]) {
         if (url.searchParams.has(param)) {
             url.searchParams.delete(param);
             changed = true;
@@ -76,9 +84,11 @@ export function umamiBeforeSend(
 ): UmamiPayload | false {
     if (!payload || typeof payload !== 'object') return payload;
     try {
-        const { url, referrer } = payload;
+        // The page title names the open study set, even a private one.
+        const { title: _title, ...rest } = payload;
+        const { url, referrer } = rest;
         return {
-            ...payload,
+            ...rest,
             ...(typeof url === 'string' && { url: redactUrl(url) }),
             ...(typeof referrer === 'string' && {
                 referrer: redactUrl(referrer),

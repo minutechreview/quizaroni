@@ -18,9 +18,9 @@ import {
 import { useStudySessionStore } from 'state/stores/studySession';
 import { useStudySettingsStore } from 'state/stores/studySettings';
 import { DEFAULT_STUDY_SETTINGS } from 'shared/constants';
+import { notifyCardProgressChanged } from 'state/local/cardProgressChanges';
 import { cardProgressRepository } from 'state/local/repositories';
-import type { CardProgress } from 'shared/types';
-import type { LocalCardProgress } from 'state/local/db';
+import { newProgress, projectInterval, reviewCard } from 'shared/utilities/srs';
 import StudyMode from './StudyMode';
 import { ShortcutProvider } from 'shared/keyboard/ShortcutRegistry';
 import { useGlobalKeyListener } from 'shared/keyboard/useGlobalKeyListener';
@@ -127,7 +127,8 @@ vi.mock('state/local/repositories', () => ({
                 ),
             };
         }),
-        upsert: vi.fn(async () => undefined),
+        addPendingGrade: vi.fn(async () => 1),
+        applyPendingGrades: vi.fn(async () => undefined),
     },
 }));
 vi.mock('components/ImageGallery/ImageGallery', () => ({
@@ -265,15 +266,22 @@ describe('StudyMode session switching', () => {
         render(ui());
         await screen.findByText('Alpha three');
 
-        // The header and the bottom toolbar both have an audio toggle (#149).
-        fireEvent.click(
-            screen.getAllByRole('button', { name: 'header.audioOff' })[0]!
-        );
+        // Both controls expose the same name and reflect the same setting.
+        const audioButtons = (pressed: boolean) =>
+            screen.getAllByRole('button', { name: 'header.audio', pressed });
+        const disabled = audioButtons(false);
+        expect(disabled).toHaveLength(2);
+        fireEvent.click(disabled[0]!);
+        const enabled = audioButtons(true);
+        expect(enabled).toHaveLength(2);
 
         const session = useStudySessionStore.getState().activeSession;
         expect(session?.mode).toBe('review');
         expect(session?.settings.audioEnabled).toBe(true);
         expect(session?.cards.map((c) => c.cardUUID)).toEqual(['a3']);
+
+        fireEvent.click(enabled[1]!);
+        expect(audioButtons(false)).toHaveLength(2);
     });
 
     it.each(['multiple-choice', 'matching', 'type-write'])(
@@ -295,6 +303,53 @@ describe('StudyMode session switching', () => {
             });
         }
     );
+});
+
+describe('reviews arriving from another device (#614)', () => {
+    afterEach(() => {
+        vi.mocked(cardProgressRepository.getByCard).mockImplementation(
+            async () => undefined
+        );
+    });
+
+    it('updates the interval labels and keeps the open session', async () => {
+        cleanup();
+        useStudySessionStore.setState({ activeSession: null });
+        dueByStudyset = { [SET_B]: ['b1', 'b2'] };
+        unstudiedBySet = {};
+        routeSearch = new URLSearchParams();
+        routeParams = { studysetId: SET_B, mode: 'review' };
+        render(ui());
+        fireEvent.click(await screen.findByText('Bravo one'));
+        const good = screen.getByRole('button', { name: /ratings.good/ });
+        const session = useStudySessionStore.getState().activeSession;
+
+        let progress = newProgress('b1');
+        for (const day of [1, 5, 20]) {
+            progress = reviewCard(
+                progress,
+                'good',
+                new Date(Date.UTC(2026, 0, day))
+            );
+        }
+        const label = `${projectInterval(progress, 'good')}d`;
+        expect(good.textContent).not.toContain(label);
+        vi.mocked(cardProgressRepository.getByCard).mockImplementation(
+            async () => ({
+                ...progress,
+                studysetUUID: SET_B,
+                _syncStatus: 'synced',
+                _lastModified: 0,
+            })
+        );
+        // The due list no longer holds the card.
+        dueByStudyset = { [SET_B]: ['b2'] };
+        act(() => notifyCardProgressChanged());
+
+        await waitFor(() => expect(good.textContent).toContain(label));
+        expect(useStudySessionStore.getState().activeSession).toBe(session);
+        expect(screen.getByText('Bravo one')).toBeTruthy();
+    });
 });
 
 describe('StudyMode pending timers (#243)', () => {
@@ -479,7 +534,7 @@ describe('StudyMode pending timers (#243)', () => {
     const toggleAudio = () => {
         const before = useStudySessionStore.getState().activeSession!;
         fireEvent.click(
-            screen.getAllByRole('button', { name: 'header.audioOff' })[0]!
+            screen.getAllByRole('button', { name: 'header.audio' })[0]!
         );
         const after = useStudySessionStore.getState().activeSession!;
         expect(after.settings.audioEnabled).toBe(true);
@@ -1182,24 +1237,15 @@ describe('review Study again (#526)', () => {
         fireEvent.click(screen.getByRole('button', { name: /ratings.good/ }));
         fireEvent.click(screen.getByRole('button', { name: button }));
     };
-    const stored = (
-        progress: CardProgress,
-        setId: string
-    ): LocalCardProgress => ({
-        ...progress,
-        studysetUUID: setId,
-        _syncStatus: 'pending',
-        _lastModified: 0,
-    });
     // Writing a grade makes the card studied, and no longer due.
-    const saveGrade = (progress: CardProgress, setId: string) => {
+    const saveGrade = (cardUUID: string, setId: string) => {
         unstudiedBySet[setId] = (unstudiedBySet[setId] ?? []).filter(
-            (id) => id !== progress.cardUUID
+            (id) => id !== cardUUID
         );
         dueByStudyset[setId] = (dueByStudyset[setId] ?? []).filter(
-            (id) => id !== progress.cardUUID
+            (id) => id !== cardUUID
         );
-        return stored(progress, setId);
+        return 1;
     };
     const nextDisabled = async () =>
         expect(
@@ -1216,16 +1262,17 @@ describe('review Study again (#526)', () => {
         unstudiedBySet = {};
         routeSearch = new URLSearchParams();
         vi.mocked(cardProgressRepository.getReviewState).mockClear();
-        vi.mocked(cardProgressRepository.upsert).mockImplementation(
-            async (progress, setId) => saveGrade(progress, setId)
+        vi.mocked(cardProgressRepository.addPendingGrade).mockImplementation(
+            async ({ cardUUID, studysetUUID }) =>
+                saveGrade(cardUUID, studysetUUID)
         );
     });
 
     afterEach(() => {
         release?.();
         release = undefined;
-        vi.mocked(cardProgressRepository.upsert).mockImplementation(
-            async (progress, setId) => stored(progress, setId)
+        vi.mocked(cardProgressRepository.addPendingGrade).mockImplementation(
+            async () => 1
         );
     });
 
@@ -1286,10 +1333,10 @@ describe('review Study again (#526)', () => {
         limit(2);
         unstudiedBySet = { [SET_B]: ['b1', 'b2', 'b3', 'b4'] };
         const held = new Promise<void>((resolve) => (release = resolve));
-        vi.mocked(cardProgressRepository.upsert).mockImplementation(
-            async (progress, setId) => {
-                if (progress.cardUUID === 'b2') await held;
-                return saveGrade(progress, setId);
+        vi.mocked(cardProgressRepository.addPendingGrade).mockImplementation(
+            async ({ cardUUID, studysetUUID }) => {
+                if (cardUUID === 'b2') await held;
+                return saveGrade(cardUUID, studysetUUID);
             }
         );
         open();

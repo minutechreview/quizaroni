@@ -84,7 +84,7 @@ export type User = {
 };
 
 export type AppTheme = 'light' | 'dark';
-export type HomeView = 'table' | 'grid' | 'html';
+export type HomeView = 'table' | 'grid' | 'html' | 'folders';
 export type { ViewSetLayout } from '@quizaroni/shared-types';
 export type NamedColor = { color: string; name: string };
 
@@ -179,6 +179,8 @@ export type StudyAnswer = {
     hintsUsed: number;
     answer?: string;
     selectedOption?: number;
+    // Set by the store when it records the answer.
+    answeredAt?: Timestamp;
 };
 
 // Which side of a card the student answers with (#426); the other side is
@@ -352,6 +354,12 @@ export type UpdateStudysetRequest = {
     studysetUUID: string;
     updates: Updates;
     isMetadataUpdate?: boolean;
+    /**
+     * The copy `updates` was built from. A save of cards or other content
+     * needs it to merge with changes made elsewhere; without it, the save is
+     * refused.
+     */
+    base?: Studyset;
 };
 
 export type UpdateStudysetResponse = BaseResponse & {
@@ -385,6 +393,7 @@ export type AccountDeletionInfo = {
     lastAdmin: boolean;
     studysets: number;
     publishedStudysets: number;
+    handedOverStudysets: number;
 };
 
 export type UpdateNotificationPreferencesRequest = {
@@ -406,7 +415,8 @@ export type DownloadUserDataRequest = {
     includeStudysets: boolean;
 };
 
-export type CreateNoteResponse = {
+export type CreateNoteResponse = BaseResponse & {
+    studyset: Studyset;
     noteUUID: string;
 };
 
@@ -453,6 +463,7 @@ export type UpdateStudysetLabelsRequest = {
 
 export type BatchUpdateStudysetLabelsRequest = {
     studysetUpdates: [UUID, string[]][]; // [studysetUUID, labels[]]
+    mode?: 'add'; // Keep each set's labels; without it they are replaced
 };
 
 export type { FileMetadata } from '@quizaroni/shared-types';
@@ -518,6 +529,10 @@ export type ConfirmDialogProps = {
     title: string;
     type: string;
     props?: any;
+    /** Gives the confirm button the theme's `error` color. */
+    destructive?: boolean;
+    /** For actions the dialog has no `type` for. */
+    onConfirm?: () => void;
 };
 
 export type LabelsDialogProps = {

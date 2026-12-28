@@ -25,6 +25,8 @@ On a touch screen, swipe up to flip. After flipping, swipe left for **Again** or
 
 ![A flipped flashcard reading "the dog", with the Again, Hard, Good and Easy buttons below it showing 1d, 2d, 3d and 8d.](../../../assets/guide/flashcards.png)
 
+If a side has [audio](/guide/create-a-set/#add-audio), select its play button to hear it. To play it without selecting anything, turn on **Audio** with the speaker button. The speaker is crossed out while audio is off. Audio on the front plays when the card appears, and audio on the back plays when you flip. Press R to hear the visible side again.
+
 ## Multiple Choice
 
 Pick the right answer out of four. The wrong answers come from other cards in the set. Select an answer, or press its number, then select **Submit Answer** or press Enter.
@@ -33,7 +35,7 @@ Turn on **Enable Timed Mode** in the settings to get a countdown on each card.
 
 ## Matching Game
 
-Every term and every definition is on screen at once. Select a term, then the definition that goes with it. The timer counts up, so try to beat your time.
+The game deals up to eight pairs at a time. A bigger set is played in rounds: clear the board and the next one appears, until you've matched every card. Select a term, then the definition that goes with it. If two tiles say the same thing, either one counts. The exception is when that side of the cards has different images: those tiles don't count as the same, and the game doesn't show the images. The timer counts up, so try to beat your time. The timer and score run across all the rounds, and **Round 2 of 5** above the board shows where you are.
 
 ![The Matching Game with Terms on the left and Definitions on the right, Time 0:00 and Matched 0/6 above them.](../../../assets/guide/matching.png)
 
@@ -54,9 +56,9 @@ Select **Settings** (the gear) while studying. Quizaroni remembers your settings
 - **Answer with**: answer with the **Definition**, the **Term**, or **Mixed**.
 - **Shuffle Cards**.
 - **Auto-Advance to Next Card**: on by default.
-- **Hide Card Images**.
+- **Hide Card Images**: audio still plays.
 - **New cards per session**: Review Due only. 20 by default.
-- **Enable Text-to-Speech (TTS)**: reads cards aloud.
+- **Enable Text-to-Speech (TTS)**: reads cards aloud. A side with its own audio plays that instead.
 - **Enable Timed Mode** and **Time per Card**.
 - **Difficulty Level**: how strictly Type & Write checks your answers.
 

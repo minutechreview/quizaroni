@@ -20,6 +20,7 @@ import { User } from 'shared/types';
 import { isHttpStatus } from 'state/api/apiClient';
 import { useUpdateUsername } from 'state/api/usersAPI';
 import DownloadDataDialog from './DownloadDataDialog';
+import DriveBackupSection from './DriveBackupSection';
 import TeacherSection from './TeacherSection';
 import { useTranslation } from 'react-i18next';
 
@@ -89,7 +90,7 @@ const AccountTab = ({ userData }: Props) => {
             <ActionSection>
                 <ActionHeader>
                     <Person />
-                    <Typography variant="h6">
+                    <Typography variant="h6" component="h2">
                         {t('account.changeUsername')}
                     </Typography>
                 </ActionHeader>
@@ -125,21 +126,15 @@ const AccountTab = ({ userData }: Props) => {
             <ActionSection>
                 <ActionHeader>
                     <RemoveCircleOutline />
-                    <Typography variant="h6">
+                    <Typography variant="h6" component="h2">
                         {t('account.deleteAccount')}
                     </Typography>
                 </ActionHeader>
                 <ActionSubmitButton
-                    variant="text"
+                    variant="outlined"
+                    color="error"
                     onClick={toggleDeleteDialog}
                     fullWidth
-                    sx={{
-                        color: '#d32f2f',
-                        backgroundColor: 'rgba(211, 47, 47, 0.08)',
-                        '&:hover': {
-                            backgroundColor: 'rgba(211, 47, 47, 0.16)',
-                        },
-                    }}
                 >
                     {t('account.deleteAccount')}
                 </ActionSubmitButton>
@@ -152,7 +147,7 @@ const AccountTab = ({ userData }: Props) => {
             <ActionSection>
                 <ActionHeader>
                     <DataUsageRounded />
-                    <Typography variant="h6">
+                    <Typography variant="h6" component="h2">
                         {t('account.downloadData')}
                     </Typography>
                 </ActionHeader>
@@ -168,6 +163,7 @@ const AccountTab = ({ userData }: Props) => {
                     handleClose={toggleDownloadDataDialog}
                 />
             </ActionSection>
+            <DriveBackupSection userData={userData} />
         </AccountViewContainer>
     );
 };
