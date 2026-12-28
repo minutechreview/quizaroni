@@ -6,9 +6,9 @@ import type { SortDirection, Studyset } from 'shared/types';
 import useSortViewCards, { CardSortKey } from './useSortViewCards';
 
 const cards = [
-    { ...EMPTY_CARD, term: 'Pear', definition: 'Green fruit' },
-    { ...EMPTY_CARD, term: 'Apple', definition: 'A fruit' },
-    { ...EMPTY_CARD, term: 'Train', definition: 'Vehicle' },
+    { ...EMPTY_CARD, term: 'Pear', definition: 'A fruit' },
+    { ...EMPTY_CARD, term: 'Apple', definition: 'Round fruit' },
+    { ...EMPTY_CARD, term: 'Train', definition: 'Long vehicle' },
 ];
 
 const studyset = { cards } as unknown as Studyset;
@@ -44,14 +44,14 @@ describe('useSortViewCards', () => {
 
     it('sorts by definition', () => {
         expect(sortTerms('definition', SORT_DIRECTIONS.ASC)).toEqual([
-            'Apple',
             'Pear',
             'Train',
+            'Apple',
         ]);
         expect(sortTerms('definition', SORT_DIRECTIONS.DSC)).toEqual([
+            'Apple',
             'Train',
             'Pear',
-            'Apple',
         ]);
     });
 

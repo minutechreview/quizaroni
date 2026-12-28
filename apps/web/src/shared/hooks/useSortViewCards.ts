@@ -2,8 +2,7 @@ import { useMemo } from 'react';
 import { SortDirection, Studyset, Card } from 'shared/types';
 import { SORT_DIRECTIONS } from 'shared/constants';
 
-// Only real Card fields can be sorted on; '' means no sorting. Typing this
-// as a union of Card keys makes an invalid option fail typecheck (#394).
+// Only real Card fields can be sorted on; '' means no sorting (#394).
 export type CardSortKey = '' | Extract<keyof Card, 'term' | 'definition'>;
 
 type UseSortViewCardsProps = {
