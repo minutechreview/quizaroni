@@ -10,16 +10,19 @@ import {
     LinearProgress,
     Chip,
 } from '@mui/material';
+import { alpha } from '@mui/material/styles';
 import { EmojiEvents, CheckCircle, Timer, Whatshot } from '@mui/icons-material';
 import { motion, AnimatePresence } from 'framer-motion';
+import { PASTA_CONFETTI } from 'shared/theme/pasta';
 import { fireConfetti } from 'shared/utilities/confetti';
-import { StudySessionResult } from 'shared/types';
+import type { Studyset, StudySessionResult } from 'shared/types';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
 import { meetsTarget } from '@quizaroni/shared-types';
 import { PRESET_ACHIEVEMENTS } from 'shared/constants';
 import { useGamificationStore } from 'state/stores/gamification';
 import { useAssignmentSession } from './AssignmentSessionContext';
+import StudyCredit from './StudyCredit';
 
 type Props = {
     open: boolean;
@@ -28,6 +31,7 @@ type Props = {
     onStudyAgain: () => void;
     // Offered only when the result has missed cards (#427).
     onRetryMissed?: () => void;
+    credits: Studyset['credits'];
 };
 
 const StudyResults = ({
@@ -36,6 +40,7 @@ const StudyResults = ({
     onClose,
     onStudyAgain,
     onRetryMissed,
+    credits,
 }: Props) => {
     const { t } = useTranslation(['study', 'profile']);
     const navigate = useNavigate();
@@ -79,7 +84,7 @@ const StudyResults = ({
                 particleCount: 100,
                 spread: 70,
                 origin: { y: 0.6 },
-                colors: ['#FFA000', '#FF6B6B', '#4ECDC4', '#FFD93D', '#95E1D3'],
+                colors: PASTA_CONFETTI,
             });
         }
     }, [open, result, hideResults]);
@@ -203,7 +208,8 @@ const StudyResults = ({
                                     gap: '0.5rem',
                                     p: '1rem',
                                     borderRadius: '0.75rem',
-                                    backgroundColor: 'rgba(76, 175, 80, 0.1)',
+                                    backgroundColor: (theme) =>
+                                        alpha(theme.palette.success.main, 0.1),
                                 }}
                             >
                                 <CheckCircle
@@ -220,7 +226,6 @@ const StudyResults = ({
                                 </Typography>
                                 <Typography
                                     variant="body2"
-                                    color="text.secondary"
                                 >
                                     {t('results.correct')}
                                 </Typography>
@@ -237,7 +242,7 @@ const StudyResults = ({
                                     gap: '0.5rem',
                                     p: '1rem',
                                     borderRadius: '0.75rem',
-                                    backgroundColor: 'rgba(255, 160, 0, 0.1)',
+                                    backgroundColor: 'other.surface',
                                 }}
                             >
                                 <Typography
@@ -257,7 +262,6 @@ const StudyResults = ({
                                 />
                                 <Typography
                                     variant="body2"
-                                    color="text.secondary"
                                 >
                                     {t('results.accuracy')}
                                 </Typography>
@@ -273,16 +277,17 @@ const StudyResults = ({
                                 gap: '0.5rem',
                                 p: '1rem',
                                 borderRadius: '0.75rem',
-                                backgroundColor: 'rgba(78, 205, 196, 0.1)',
+                                backgroundColor: (theme) =>
+                                    alpha(theme.palette.info.main, 0.1),
                             }}
                         >
                             <Timer
-                                sx={{ fontSize: '2rem', color: '#4ECDC4' }}
+                                sx={{ fontSize: '2rem', color: 'info.main' }}
                             />
                             <Typography variant="h6" sx={{ fontWeight: 600 }}>
                                 {formatTime(timeSpent)}
                             </Typography>
-                            <Typography variant="body2" color="text.secondary">
+                            <Typography variant="body2">
                                 {t('results.time')}
                             </Typography>
                         </Box>
@@ -297,11 +302,12 @@ const StudyResults = ({
                                     gap: '0.5rem',
                                     p: '1rem',
                                     borderRadius: '0.75rem',
-                                    backgroundColor: 'rgba(255, 107, 107, 0.1)',
+                                    backgroundColor: (theme) =>
+                                        alpha(theme.palette.error.main, 0.1),
                                 }}
                             >
                                 <Whatshot
-                                    sx={{ fontSize: '2rem', color: '#FF6B6B' }}
+                                    sx={{ fontSize: '2rem', color: 'error.main' }}
                                 />
                                 <Typography
                                     variant="h6"
@@ -311,7 +317,6 @@ const StudyResults = ({
                                 </Typography>
                                 <Typography
                                     variant="body2"
-                                    color="text.secondary"
                                 >
                                     {t('results.bestStreak')}
                                 </Typography>
@@ -379,6 +384,7 @@ const StudyResults = ({
                         )}
                     </AnimatePresence>
                 </Box>
+                <StudyCredit credits={credits} />
             </DialogContent>
 
             <DialogActions sx={{ px: '1.5rem', pb: '1rem' }}>

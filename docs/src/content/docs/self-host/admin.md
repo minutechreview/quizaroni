@@ -40,6 +40,12 @@ For each set, select one of these:
 
 Each of them deletes all of the set's reports, and no history is kept. If the set is still public, or becomes public again, the same people can report it again.
 
+**Hide all by owner** appears when the set's owner has other public sets. It takes down all the sets they have public now, in one step, and deletes the reports on those sets. Classes that use them lose access too. If the owner already took the reported set off **Explore**, or it came off because it has too few complete cards, it isn't hidden and stays in the list: select **Hide** on it too. The owner can still publish other sets, within the [limits](/self-host/configuration/#qz_max_published_sets).
+
+To undo it, run `quizaroni hide --clear <set>` for each set. The server log lists their ids: read it with `docker compose logs quizaroni`, `journalctl -u quizaroni`, or in the window the server runs in. If you might want to undo it, copy the ids right away: updating the Docker container clears its log.
+
+If nobody has reported an account's sets, use `quizaroni hide <set> --owner` with a link to any of them. See [Command-line tools](#command-line-tools).
+
 **Not public** next to a title means nobody can open the set's public page right now: its owner unpublished it, it has too few complete cards, or publishing is off.
 
 To get an email when a set is reported, set [`QZ_REPORT_NOTIFY_EMAIL`](/self-host/email/#report-notices).
@@ -54,6 +60,7 @@ quizaroni feature --clear <set>
 quizaroni unpublish <set>   # take a set off Explore; its owner can publish it again
 quizaroni hide <set>        # take a set down: off Explore and its link, and its owner can't republish it
 quizaroni hide --clear <set>
+quizaroni hide <set> --owner  # take down every listed set of that set's owner, and print their ids
 ```
 
 `<set>` is a study set id or its public link, `https://<host>/view/<id>`.
@@ -63,5 +70,7 @@ quizaroni hide --clear <set>
 They change the stored state, so they work while publishing is off ([`QZ_PUBLISH`](/self-host/configuration/#qz_publish)); the change shows once it's back on.
 
 With Docker Compose, prefix them with `docker compose exec quizaroni`, for example `docker compose exec quizaroni quizaroni hide <set>`. With the binary, use its file name, such as `./quizaroni-linux-x64 hide <set>`.
+
+`quizaroni clean-photos` removes the location and other hidden information from images added before version 0.13.0. Unlike the commands above, it needs the server stopped and a backup: see [Clean images added before version 0.13.0](/self-host/backups-and-upgrades/#clean-images-added-before-version-0130).
 
 `quizaroni healthcheck` exits with 0 when the server on this machine is healthy, and 1 otherwise. The Docker image uses it as its health check.

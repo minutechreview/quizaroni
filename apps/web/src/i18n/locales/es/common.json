@@ -24,11 +24,13 @@
         "explore": "Explorar",
         "create": "Crear",
         "createStudySet": "Crear Set de Estudio",
+        "import": "Importar",
         "profile": "Perfil",
         "logout": "Cerrar Sesión",
         "login": "Iniciar Sesión",
         "signup": "Registrarse",
         "primaryNavigation": "Navegación principal",
+        "skipToContent": "Saltar al contenido",
         "openMenu": "Abrir menú",
         "menu": "Menú",
         "darkMode": "Modo oscuro",
@@ -50,7 +52,14 @@
         "profile": "Perfil",
         "classes": "Clases",
         "joinClass": "Unirse a una clase",
-        "class": "Clase"
+        "class": "Clase",
+        "forgotPassword": "Contraseña olvidada",
+        "resetPassword": "Restablecer contraseña",
+        "changePassword": "Cambiar contraseña",
+        "admin": "Administración",
+        "study": "Estudiar",
+        "landing": "Tarjetas y cuestionarios",
+        "import": "Importar"
     },
     "labels": {
         "title": "Título",
@@ -165,7 +174,12 @@
             "title": "Descargar Set de Estudio",
             "chooseFormat": "Elige el formato en que quieres descargar el set de estudio:",
             "includeMetadata": "¿Incluir metadatos?",
-            "includeNotes": "¿Incluir notas?"
+            "includeNotes": "¿Incluir notas?",
+            "preparing": "Preparando tu archivo…",
+            "loadFailed": "No se pudo cargar el exportador. Revisa tu conexión, recarga la página e inténtalo de nuevo.",
+            "buildFailed": "No se pudo crear el archivo. Inténtalo de nuevo.",
+            "textCut": "Parte del texto era demasiado largo para este formato y se recortó en el archivo.",
+            "tooManyCards": "Las descargas de PowerPoint pueden tener hasta {{limit}} tarjetas y este conjunto tiene {{total}}. Elige otro formato o divide el conjunto."
         }
     },
     "terminology": {
@@ -228,79 +242,160 @@
         "notFound": "No encontrado",
         "unauthorized": "No autorizado",
         "saveFailed": "No se pudieron guardar los cambios. Inténtalo de nuevo.",
-        "createFailed": "No se pudo crear el set de estudio. Inténtalo de nuevo."
+        "storageFull": "No queda suficiente espacio en tu cuenta. Elimina algunas imágenes, audios o sets de estudio e inténtalo de nuevo.",
+        "tooManySets": "Alcanzaste el límite de sets de estudio de tu cuenta. Elimina algunos e inténtalo de nuevo."
+    },
+    "setCredit": {
+        "from": "Incluye términos clave de {{title}}, de OpenStax, adaptados como tarjetas.",
+        "short": "De {{title}}, OpenStax.",
+        "books": "De {{number}} libros de OpenStax",
+        "sources": "Fuentes ({{number}})",
+        "aiOff": "El asistente de IA está desactivado en este set porque OpenStax no permite usar sus libros en herramientas de IA."
+    },
+    "imageCredit": {
+        "author": "Por {{author}}",
+        "source": "Fuente",
+        "restrictions": "Otras restricciones: {{restrictions}}",
+        "resized": "Tamaño modificado respecto al original",
+        "listTitle": "Créditos de las imágenes",
+        "card": "Tarjeta {{number}}"
+    },
+    "imageSearch": {
+        "title": "Buscar imágenes libres",
+        "label": "Buscar",
+        "search": "Buscar",
+        "notice": "Las búsquedas se envían a Wikimedia Commons. Los resultados no se filtran por edad.",
+        "results": "Resultados de la búsqueda",
+        "searching": "Buscando…",
+        "resultCount_one": "{{count}} imagen encontrada",
+        "resultCount_other": "{{count}} imágenes encontradas",
+        "noResults": "No se encontraron imágenes. Prueba con otras palabras.",
+        "noResultsYet": "Aún no se encontraron imágenes. Carga más para seguir buscando.",
+        "busy": "Wikimedia Commons está ocupado. Inténtalo de nuevo en un momento.",
+        "offline": "No tienes conexión. Conéctate a internet e inténtalo de nuevo.",
+        "searchFailed": "La búsqueda no funcionó. Inténtalo de nuevo.",
+        "tryAgain": "Reintentar",
+        "loadMore": "Cargar más",
+        "adding": "Añadiendo imagen…",
+        "added": "Imagen añadida",
+        "addFailed": "No se pudo añadir la imagen. Inténtalo de nuevo o elige otra."
+    },
+    "cardAudio": {
+        "playTerm": "Reproducir audio del término",
+        "playDefinition": "Reproducir audio de la definición",
+        "stopTerm": "Detener audio del término",
+        "stopDefinition": "Detener audio de la definición",
+        "failed": "No se pudo reproducir",
+        "unsupported": "Esta tarjeta tiene un archivo que esta versión de Quizaroni no puede mostrar."
+    },
+    "recorder": {
+        "titleTerm": "Grabar audio para el término",
+        "titleDefinition": "Grabar audio para la definición",
+        "whoCanHear": "Cualquiera que pueda abrir este conjunto puede oír la grabación. Las copias que otras personas guarden la conservan, aunque la elimines aquí.",
+        "start": "Empezar a grabar",
+        "stop": "Detener la grabación",
+        "again": "Grabar de nuevo",
+        "starting": "Esperando el micrófono…",
+        "recording": "Grabando",
+        "processing": "Preparando la grabación…",
+        "ready": "Tu grabación está lista. Escúchala y añádela.",
+        "limit": "La grabación se detuvo al minuto, la duración máxima. Escúchala y añádela.",
+        "interrupted": "El micrófono se desconectó. Esto es lo que se grabó antes.",
+        "denied": "Quizaroni no puede usar el micrófono. Permítelo para este sitio en los ajustes del navegador e inténtalo de nuevo.",
+        "noMic": "No se encontró ningún micrófono.",
+        "failed": "La grabación no funcionó. Inténtalo de nuevo.",
+        "tooShort": "Fue demasiado corta. Inténtalo de nuevo.",
+        "preview": "Tu grabación",
+        "add": "Añadir a la tarjeta",
+        "adding": "Añadiendo…",
+        "discardTitle": "¿Descartar esta grabación?",
+        "keep": "Conservar la grabación",
+        "discard": "Descartar"
     },
     "imageGallery": {
+        "open": "Abrir imagen: {{name}}",
         "uploaded": "Subido el {{date}}",
         "loadFailed": "No se pudo cargar la imagen"
     },
     "landing": {
         "hero": {
-            "headlineStart": "Aprende lo que sea.",
-            "headlineEnd": "Recuerda",
-            "headlineHighlight": "todo.",
-            "subheadline": "Quizaroni convierte cualquier tema en tarjetas que de verdad disfrutarás estudiar, con repetición espaciada real, acceso sin conexión y tus datos siempre en tus manos.",
-            "signUpCta": "Comienza Gratis",
-            "exploreCta": "Explorar Sets",
-            "trustLine": "Gratis para siempre • Código abierto • Sin tarjeta de crédito"
+            "headlineTop": "El término entra,",
+            "headlineBottom": "la definición sale.",
+            "body": "Quizaroni es una app gratuita de tarjetas con cinco formas de estudiar. Trae tus mazos de Quizlet o Anki y sigue estudiando aunque se caiga el wifi.",
+            "createCta": "Crear un set",
+            "importCta": "Importar un mazo"
         },
-        "flashcards": {
-            "biologyLabel": "Biología",
-            "biologyTerm": "Mitocondria",
-            "biologyDefinition": "La central energética de la célula.",
-            "spanishLabel": "Inglés",
-            "spanishTerm": "Library",
-            "calculusLabel": "Cálculo",
-            "calculusTerm": "d/dx sin(x) = ?",
-            "calculusAnswer": "cos(x)",
-            "historyLabel": "Historia",
-            "historyTerm": "1776"
+        "card": {
+            "showDefinition": "Mostrar definición",
+            "showTerm": "Mostrar término",
+            "next": "Siguiente tarjeta"
         },
-        "features": {
-            "sectionTitle": "Todo lo que necesitas para estudiar mejor",
-            "sectionSubtitle": "Herramientas diseñadas para cómo aprende tu cerebro.",
-            "create": {
-                "title": "Crea o importa en segundos",
-                "description": "Escribe tus tarjetas, pega una lista o importa un mazo existente directamente desde Quizlet o Anki. Tus notas se convierten en un set de estudio en segundos."
-            },
-            "study": {
-                "title": "Modos de estudio que funcionan",
-                "description": "Voltea, responde, empareja y escribe. Cambia de modo para mantener fresco el aprendizaje."
-            },
-            "progress": {
-                "title": "Recuérdalo con repetición espaciada",
-                "description": "Un sistema de repetición espaciada probado programa cada tarjeta justo antes de que la olvides, con estadísticas de dominio que muestran tu avance."
-            },
-            "share": {
-                "title": "Compártelo, o guárdalo para ti",
-                "description": "Publica un set para que cualquiera lo estudie y explora la comunidad en Explorar, o mantenlo privado. Todo funciona sin conexión y puedes exportar tus datos cuando quieras."
-            }
+        "sample": {
+            "termLanguage": "en",
+            "term": "the butterfly",
+            "definition": "la mariposa",
+            "accepted": "mariposa",
+            "wrong1": "la polilla",
+            "wrong2": "la abeja",
+            "wrong3": "el ala",
+            "pair1Term": "the dog",
+            "pair1Definition": "el perro",
+            "pair2Term": "the cat",
+            "pair2Definition": "el gato",
+            "pair3Term": "the house",
+            "pair3Definition": "la casa",
+            "pair4Term": "the book",
+            "pair4Definition": "el libro",
+            "acid": "ácido sulfúrico",
+            "mitosis": "mitosis",
+            "mitosisDefinition": "una célula se divide en dos células idénticas"
         },
-        "howItWorks": {
-            "sectionTitle": "Empieza en menos de un minuto",
-            "step1": {
-                "title": "Regístrate gratis",
-                "description": "Crea tu perfil en segundos. Sin tarjeta de crédito, sin trampas."
-            },
-            "step2": {
-                "title": "Crea tu primer set",
-                "description": "Agrega tarjetas como quieras: escríbelas, pega una lista o impórtalas directamente desde Quizlet o Anki."
-            },
-            "step3": {
-                "title": "Comienza a estudiar",
-                "description": "Elige un modo y comienza. Tu progreso se guarda automáticamente."
-            }
+        "modes": {
+            "heading": "Una tarjeta, cinco formas de pasta.",
+            "body": "Escribe {{term}} una vez y estúdiala de cinco maneras. Elige una pasta.",
+            "label": "Modos de estudio",
+            "match": "Elige un término y luego su definición.",
+            "type": "Escribe la definición",
+            "check": "Comprobar",
+            "right": "Correcto.",
+            "wrong": "Esa no es. Inténtalo otra vez.",
+            "matched": "Las tres parejas, listas.",
+            "rate": "¿Qué tan bien lo sabías?",
+            "back_one": "Vuelve mañana.",
+            "back_many": "Vuelve en {{count}} días.",
+            "back_other": "Vuelve en {{count}} días."
         },
-        "footerCta": {
-            "headline": "¿Listo para aprender algo nuevo?",
-            "subheadline": "Únete a Quizaroni gratis y comienza a estudiar hoy.",
-            "button": "Comienza Gratis"
+        "pasta": {
+            "ravioli": "Raviolis",
+            "rigatoni": "Rigatoni",
+            "farfalle": "Farfalle",
+            "penne": "Penne",
+            "fusilli": "Fusilli"
+        },
+        "import": {
+            "heading": "Trae el mazo que ya tienes.",
+            "body": "En Quizlet, exporta un set y copia el texto. Pégalo aquí y cada línea se convierte en una tarjeta.",
+            "files": "Los mazos de Anki también sirven, como archivos .apkg o .colpkg. Y también .csv, .txt, .md y .json. Puedes volver a sacar cualquier set como archivo cuando quieras."
+        },
+        "selfHost": {
+            "heading": "Instálalo en tu propio servidor, si quieres.",
+            "body": "Quizaroni es de código abierto con licencia MIT. La app de quizaroni.com es la misma que puedes poner en tu servidor, con una imagen de Docker o un solo archivo para Windows, macOS o Linux.",
+            "link": "Leer la guía de instalación (en inglés)",
+            "offlineHeading": "¿Sin wifi? Sigue estudiando.",
+            "offlineBody": "Abre un set una vez y se queda en tu dispositivo. Lo que estudies sin conexión se guarda y se sincroniza con tu cuenta cuando vuelvas a tener internet."
+        },
+        "closing": {
+            "heading": "Mete tu primer término.",
+            "compareQuizlet": "Comparar con Quizlet (en inglés)",
+            "compareAnki": "Comparar con Anki (en inglés)"
         }
     },
     "home": {
         "yourStudySets": "Tus Sets de Estudio",
         "toolbar": {
             "searchPlaceholder": "Buscar sets de estudio...",
+            "searchLabel": "Buscar sets de estudio",
+            "clearSearch": "Borrar búsqueda",
             "filtersDialogTitle": "Buscar y ordenar",
             "done": "Listo",
             "sortBy": "Ordenar por",
@@ -309,7 +404,14 @@
             "viewToggle": "Vista de inicio",
             "tableView": "Vista de tabla",
             "gridView": "Vista de cuadrícula",
-            "htmlView": "Vista de tabla HTML"
+            "htmlView": "Vista de tabla HTML",
+            "folderView": "Vista de carpetas"
+        },
+        "folders": {
+            "title": "Carpetas",
+            "all": "Todas las carpetas",
+            "unlabeled": "Sin etiqueta",
+            "empty": "No hay sets de estudio en esta carpeta"
         },
         "saveTablePreferences": "Guardar Preferencias de Tabla",
         "saveColumnsAndDensity": "Guardar columnas visibles y densidad",
@@ -326,7 +428,8 @@
         "noLabels": "Ninguna",
         "rowsPerPage": "Filas por página",
         "noStudySetsTitle": "Aún no tienes sets de estudio",
-        "noStudySetsBody": "¡Empieza creando tu primer set de estudio! Agrega tarjetas, organízalas y comienza a aprender.",
+        "noStudySetsBody": "Crea tu primer set de estudio o importa las tarjetas que ya tienes de Quizlet, Anki o un archivo.",
+        "loadFailed": "No se pudieron cargar tus sets de estudio.",
         "createFirstStudySet": "Crea tu primer set de estudio",
         "noResultsTitle": "No se encontraron resultados",
         "noResultsBody": "Prueba a ajustar tu búsqueda o los filtros",
@@ -338,7 +441,9 @@
         "cardCount_one": "{{count}} Tarjeta",
         "cardCount_other": "{{count}} Tarjetas",
         "viewInNewTab": "Ver en una pestaña nueva",
-        "editInNewTab": "Editar en una pestaña nueva"
+        "editInNewTab": "Editar en una pestaña nueva",
+        "driveBackupStopped": "No se están haciendo copias de tus sets de estudio en Google Drive.",
+        "driveBackupFix": "Ver por qué"
     },
     "categories": {
         "manageCategories": "Administrar Categorías",
@@ -415,6 +520,9 @@
         "title": "Notas",
         "sortNotes": "Ordenar notas",
         "openNotesDrawer": "Abrir panel de notas",
+        "searchPlaceholder": "Buscar notas...",
+        "searchLabel": "Buscar notas",
+        "clearSearch": "Borrar búsqueda",
         "aToZ": "A → Z",
         "zToA": "Z → A",
         "newestFirst": "Más Recientes Primero",
@@ -431,7 +539,11 @@
         "noCardsInSet": "No hay tarjetas en este set de estudio",
         "editNote": "Editar nota",
         "saveNote": "Guardar nota",
-        "deleteNote": "Eliminar nota"
+        "deleteNote": "Eliminar nota",
+        "deleteNoteConfirm": "La nota se eliminará de forma permanente.",
+        "addFailed": "No se pudo añadir la nota. Inténtalo de nuevo.",
+        "editFailed": "No se pudo guardar la nota. Inténtalo de nuevo.",
+        "deleteFailed": "No se pudo eliminar la nota. Inténtalo de nuevo."
     },
     "profile": {
         "customization": "Personalización",
@@ -494,6 +606,7 @@
         "oledBlack": "Negro OLED",
         "familyAccessibility": "Accesibilidad",
         "accents": {
+            "gold": "Dorado",
             "orange": "Naranja",
             "blue": "Azul",
             "green": "Verde",
@@ -557,7 +670,10 @@
             "confirm": "Restablecer progreso",
             "success": "Progreso de estudio restablecido",
             "error": "No se pudo restablecer el progreso de estudio. Inténtalo de nuevo."
-        }
+        },
+        "searchCards": "Buscar tarjetas",
+        "clearSearch": "Borrar búsqueda",
+        "noCardsSearch": "Ninguna tarjeta coincide con la búsqueda."
     },
     "publicView": {
         "createdBy": "Creado por {{username}}",
@@ -608,6 +724,19 @@
         "enterDefinition": "Ingresa una definición",
         "dragToReorder": "Arrastra para reordenar",
         "uploadImage": "Subir imagen",
+        "addImage": "Añadir imagen",
+        "addImageToTerm": "Añadir imagen al término, tarjeta {{number}}",
+        "addImageToDefinition": "Añadir imagen a la definición, tarjeta {{number}}",
+        "termLabel": "Término, tarjeta {{number}}",
+        "definitionLabel": "Definición, tarjeta {{number}}",
+        "saveDisabledReason": "Añade un título para guardar este set de estudio.",
+        "saveSetForImages": "Guarda primero el conjunto para añadir imágenes.",
+        "uploadAudio": "Subir audio",
+        "recordAudio": "Grabar",
+        "addAudio": "Añadir audio",
+        "addAudioToTerm": "Añadir audio al término, tarjeta {{number}}",
+        "addAudioToDefinition": "Añadir audio a la definición, tarjeta {{number}}",
+        "saveSetForAudio": "Guarda primero el conjunto para añadir audio.",
         "addCardBelow": "Agregar tarjeta abajo",
         "keyboardShortcuts": "Atajos de Teclado",
         "undo": "Deshacer",
@@ -616,7 +745,9 @@
         "importCards": "Importar Tarjetas",
         "swapAll": "Intercambiar Todo",
         "reverseCards": "Invertir Tarjetas",
-        "errorUpdate": "Error al actualizar set de estudio",
+        "saveFailed": "No se pudieron guardar los cambios. Deja esta página abierta, revisa tu conexión e inténtalo de nuevo.",
+        "refreshFailed": "No se pudo cargar la última versión de este set, así que estas tarjetas pueden estar desactualizadas.",
+        "notInLibrary": "Solo puedes editar sets de tu biblioteca.",
         "labelsSoftLimitWarning": "Usar más de 10 etiquetas puede dificultar la organización. Considera quitar algunas.",
         "importMethod": "Método de Importación",
         "importStepInput": "Añade tus tarjetas",
@@ -676,11 +807,17 @@
         "apkgMediaSkipped_other": "{{count}} tarjetas tenían contenido multimedia (imágenes/audio) que no se importó",
         "apkgParseFailed": "No se pudo leer este paquete de Anki. Verifica el archivo e inténtalo de nuevo.",
         "apkgTooLarge": "Este archivo es demasiado grande para ser un paquete de Anki válido.",
-        "apkgArchiveUnreadable": "No se pudo leer este archivo como un paquete de Anki (.apkg).",
+        "apkgArchiveUnreadable": "No se pudo leer este archivo como un paquete de Anki.",
         "apkgNoCollection": "Esto no parece un paquete de Anki válido (no se encontró la base de datos de la colección).",
         "apkgDecompressFailed": "No se pudo descomprimir este paquete de Anki.",
         "apkgInvalidCollection": "Esto no parece una base de datos de colección de Anki válida.",
         "apkgNoCards": "No se encontraron tarjetas válidas en este paquete de Anki.",
+        "apkgReversedCards_one": "Crear también {{count}} tarjeta invertida",
+        "apkgReversedCards_other": "Crear también {{count}} tarjetas invertidas",
+        "apkgImageOcclusionSkipped_one": "Se omitió {{count}} nota de Image Occlusion",
+        "apkgImageOcclusionSkipped_other": "Se omitieron {{count}} notas de Image Occlusion",
+        "apkgNoCardsImageOcclusion_one": "No se encontraron tarjetas válidas en este paquete de Anki. Se omitió {{count}} nota de Image Occlusion.",
+        "apkgNoCardsImageOcclusion_other": "No se encontraron tarjetas válidas en este paquete de Anki. Se omitieron {{count}} notas de Image Occlusion.",
         "preview": "Vista previa",
         "previewFoundCards_one": "Se encontró {{count}} tarjeta",
         "previewFoundCards_other": "Se encontraron {{count}} tarjetas",
@@ -720,8 +857,16 @@
         "imageUploaded_one": "{{count}} imagen subida exitosamente",
         "imageUploaded_other": "{{count}} imágenes subidas exitosamente",
         "imageUploadFailed": "Error al subir la imagen",
-        "deleteImageTitle": "Eliminar Imagen",
-        "deleteImageMessage": "¿Estás seguro de que quieres eliminar \"{{name}}\"? Esto no se puede deshacer.",
+        "audioUploaded_one": "{{count}} audio añadido",
+        "audioUploaded_other": "{{count}} audios añadidos",
+        "audioUploadFailed": "Error al subir el audio",
+        "audioRefused": "Este archivo de audio no se puede usar. Prueba a guardarlo como MP3 o WAV.",
+        "fileTypeUnsupported": "Las tarjetas admiten imágenes PNG, JPEG, GIF y WebP, y audio MP3, M4A, OGG y WAV",
+        "fileEmpty": "Este archivo está vacío",
+        "fileTooLarge": "Cada archivo puede ocupar hasta 25 MB",
+        "deleteFileTitle": "Eliminar archivo",
+        "deleteFileMessage": "¿Estás seguro de que quieres eliminar \"{{name}}\"? Esto no se puede deshacer.",
+        "deleteFile": "Eliminar {{name}}",
         "cardNumber": "Tarjeta {{number}}",
         "changeTextColor": "Cambiar el color de texto de la tarjeta",
         "changeBackgroundColor": "Cambiar el color de fondo de la tarjeta",
@@ -730,11 +875,140 @@
         "deleteCard": "Eliminar esta tarjeta",
         "imageLoadFailed": "Error al cargar",
         "deleteImage": "Eliminar imagen",
-        "replaceImage": "Reemplazar imagen"
+        "replaceImage": "Reemplazar imagen",
+        "conflict": {
+            "title": "Este set se modificó en otro lugar",
+            "body": "Esto se editó aquí y también en otra ventana o en otro dispositivo. Elige qué versión conservar. Todos los demás cambios de ambos lados se conservan.",
+            "yours": "Tu versión",
+            "theirs": "La otra versión",
+            "deleted": "Eliminada",
+            "colorsDiffer": "Los colores de la tarjeta son distintos",
+            "order": "El orden de las tarjetas",
+            "keepMine": "Conservar mi versión",
+            "keepTheirs": "Conservar la otra versión"
+        },
+        "tooLarge": "Este set de estudio es demasiado grande para guardarlo. Prueba a quitar algunas tarjetas."
+    },
+    "import": {
+        "title": "Importar tarjetas",
+        "intro": "Convierte un archivo o texto pegado en nuevos sets de estudio.",
+        "dropPrompt": "Suelta un archivo aquí o haz clic para elegir uno",
+        "dropOverlay": "Suelta tu archivo aquí",
+        "dropTypes": "CSV, TXT, Markdown, JSON o Anki (.apkg, .colpkg), hasta 100 MB",
+        "pasteHeading": "O pega tus tarjetas",
+        "oneFileOnly": "Importa los archivos de uno en uno.",
+        "fileTooLarge": "Este archivo supera los 100 MB y es demasiado grande para importarlo. Si es de Anki, vuelve a exportarlo sin marcar Incluir multimedia.",
+        "unsupportedFile": "Este tipo de archivo no se puede importar. Usa un archivo .csv, .txt, .md, .json, .apkg o .colpkg. Para importar una hoja de cálculo, guárdala primero como CSV.",
+        "setTitle": "Título del set",
+        "titleRequired": "Escribe un título",
+        "defaultTitle": "Set importado",
+        "partTitle": "{{title}} ({{part}} de {{total}})",
+        "copyTitle": "{{title}} Copia",
+        "copyTitleNumbered": "{{title}} Copia {{number}}",
+        "newSets": "Sets nuevos",
+        "decksHeading": "Mazos",
+        "mergeDecks": "Combinar en un solo set",
+        "deckToPreview": "Mazo que se muestra",
+        "setsHeading": "Sets de estudio",
+        "selectAllSets": "Seleccionar todos los sets",
+        "setToPreview": "Set que se muestra",
+        "filesLeftOut_one": "{{count}} archivo de imagen o audio no se restaurará",
+        "filesLeftOut_other": "{{count}} archivos de imagen y audio no se restaurarán",
+        "emptySetsLeftOut_one": "{{count}} set no tiene tarjetas y no se restaurará",
+        "emptySetsLeftOut_other": "{{count}} sets no tienen tarjetas y no se restaurarán",
+        "downloadNoSets": "Esta descarga de cuenta no incluye sets de estudio. En la cuenta de la que procede, ve a Perfil > Cuenta > Descargar datos, marca «Incluir los sets de estudio en la descarga» y vuelve a descargarla.",
+        "downloadEmpty": "Ninguno de los sets de estudio de esta descarga de cuenta tiene tarjetas.",
+        "splitNotice_one": "Es demasiado grande para un solo set, así que se dividirá en {{count}} set.",
+        "splitNotice_other": "Es demasiado grande para un solo set, así que se dividirá en {{count}} sets.",
+        "cardTooLarge_one": "{{count}} tarjeta es demasiado grande para guardarla y se omitirá.",
+        "cardTooLarge_other": "{{count}} tarjetas son demasiado grandes para guardarlas y se omitirán.",
+        "existsNotice": "Ya tienes un set con este título.",
+        "existsChoice": "Qué hacer con {{title}}",
+        "skip": "Omitir",
+        "importAsCopy": "Importar como copia",
+        "copyNamed": "Se llamará {{title}}",
+        "checkingLibrary": "Comprobando tus sets…",
+        "libraryUnchecked": "No se pudo comprobar si ya tienes sets con estos títulos.",
+        "offline": "No tienes conexión. Conéctate a internet para crear tus sets.",
+        "createSets_one": "Crear set",
+        "createSets_other": "Crear {{count}} sets",
+        "nothingToCreate": "Nada que crear",
+        "creatingHeading": "Creando tus sets",
+        "progress": "Creando el set {{current}} de {{total}}",
+        "createdHeading_one": "{{count}} set creado",
+        "createdHeading_other": "{{count}} sets creados",
+        "failedHeading": "No se pudieron crear tus sets",
+        "failedList_one": "{{count}} set no se creó",
+        "failedList_other": "{{count}} sets no se crearon",
+        "failedTooLarge": "Este set es demasiado grande para guardarlo. Vuelve a importarlo con menos tarjetas.",
+        "failedOther": "Algo salió mal al guardar este set.",
+        "leftFailed_one": "{{count}} set no se creó. Abre la página de importación para ver por qué.",
+        "leftFailed_other": "{{count}} sets no se crearon. Abre la página de importación para ver por qué.",
+        "retry": "Reintentar",
+        "goToSets": "Ir a mis sets",
+        "importMore": "Importar más",
+        "guides": {
+            "heading": "Cómo exportar desde otras apps",
+            "notIncluded": "No se transfiere",
+            "quizlet": {
+                "title": "Quizlet",
+                "steps": "En el sitio web de Quizlet, abre un set creado por ti. Abre el menú Más (tres puntos), elige Exportar y luego copiar texto. Pégalo aquí.",
+                "missing": "Imágenes, audio y progreso de estudio."
+            },
+            "anki": {
+                "title": "Anki",
+                "steps": "En Anki, elige Archivo > Exportar, selecciona Paquete de mazos Anki, o Paquete de colección Anki para exportarlo todo, y exporta. Suelta aquí el archivo.",
+                "missing": "Imágenes, audio, tu calendario de repasos y las notas de Image Occlusion."
+            },
+            "obsidian": {
+                "title": "Obsidian",
+                "steps": "Busca el archivo .md de la nota en la carpeta de tu bóveda y suéltalo aquí. Cada línea como Término:: Definición se convierte en una tarjeta.",
+                "missing": "Imágenes, el resto del texto de la nota y las fechas de repetición espaciada."
+            }
+        },
+        "elsewhereCreating": "Todavía se están creando tus sets de otra página.",
+        "elsewhereFailed_one": "{{count}} set de otra página no se creó.",
+        "elsewhereFailed_other": "{{count}} sets de otra página no se crearon.",
+        "elsewhereLink": "Abrir esa página"
+    },
+    "textbooks": {
+        "title": "Libros de texto",
+        "intro": "Crea sets de estudio con los términos clave de libros de texto gratuitos de OpenStax, un set por capítulo.",
+        "start": "Empezar con un libro de texto",
+        "browse": "Ver libros de texto",
+        "search": "Buscar libros",
+        "bookCount_one": "{{count}} libro",
+        "bookCount_other": "{{count}} libros",
+        "chapterCount_one": "{{count}} capítulo",
+        "chapterCount_other": "{{count}} capítulos",
+        "missing": "No tenemos los términos clave de este libro. Algunos libros de OpenStax no tienen un glosario que podamos usar.",
+        "missingNamed": "No tenemos términos clave de {{titles}}. Algunos libros de OpenStax no tienen un glosario que podamos usar.",
+        "createSet": "Crear un set",
+        "allBooks": "Todos los libros de texto",
+        "chooseChapters": "Elige capítulos",
+        "checkSets": "Revisa tus sets nuevos",
+        "selectAll": "Seleccionar todos los capítulos",
+        "inLibrary": "Ya está en tus sets",
+        "preview": "Vista previa",
+        "previewChapter": "Vista previa del capítulo {{number}}, {{title}}",
+        "noneSelected": "Ningún capítulo seleccionado",
+        "selectedCount_one": "{{count}} capítulo seleccionado",
+        "selectedCount_other": "{{count}} capítulos seleccionados",
+        "continue": "Continuar",
+        "skipped_one": "Se omite {{count}} término con ecuaciones o formato especial.",
+        "skipped_other": "Se omiten {{count}} términos con ecuaciones o formato especial.",
+        "moreChapters": "Elegir más capítulos",
+        "leftFailed_one": "{{count}} set no se creó. Abre la página del libro para ver por qué.",
+        "leftFailed_other": "{{count}} sets no se crearon. Abre la página del libro para ver por qué.",
+        "loadFailed": "No se pudieron cargar los libros de texto.",
+        "offline": "No tienes conexión. Conéctate a internet para ver los libros de texto.",
+        "otherSubject": "Hay libros de otras materias que coinciden con tu búsqueda.",
+        "allSubjects": "Buscar en todas las materias"
     },
     "footer": {
         "socials": "Redes Sociales",
-        "copyright": "© 2026 Quizaroni"
+        "copyright": "© 2026 Quizaroni",
+        "privacy": "Privacidad (en inglés)"
     },
     "sync": {
         "allCaughtUp": "Todo sincronizado",
@@ -777,6 +1051,7 @@
             "goHome": "Ir al inicio",
             "goExplore": "Ir a explorar",
             "flip": "Voltear tarjeta",
+            "replay": "Repetir el audio",
             "gradeAgain": "Calificar: Otra vez",
             "gradeHard": "Calificar: Difícil",
             "gradeGood": "Calificar: Bien",
@@ -828,7 +1103,8 @@
         "noMatches": "No se encontraron sets que coincidan con \"{{searchTerm}}\"",
         "defaultTitle": "Set de estudio combinado",
         "defaultTitleFromSets": "Combinado: {{titles}}",
-        "defaultDescription": "Una combinación de: {{titles}}"
+        "defaultDescription": "Una combinación de: {{titles}}",
+        "tooLarge": "Estos sets son demasiado grandes para combinarlos. Prueba con menos sets o con sets más pequeños."
     },
     "subjects": {
         "languages": "Idiomas",
@@ -852,6 +1128,7 @@
         "subjectLabel": "Tema",
         "subjectPlaceholder": "Elige un tema",
         "disclosure": "Cualquiera puede encontrar este set en Explorar y en los buscadores. Las notas y etiquetas siguen siendo privadas.",
+        "licenseNote": "Este set tiene términos clave de OpenStax. Todo el set, incluidas las tarjetas que añadiste, se comparte bajo {{license}}.",
         "publish": "Publicar",
         "update": "Guardar tema",
         "unpublish": "Despublicar",
@@ -862,6 +1139,8 @@
             "invalidSubject": "Elige un tema.",
             "notEnoughCards": "Añade al menos {{required}} tarjetas con término y definición. Este set tiene {{actual}}.",
             "hidden": "Los moderadores retiraron este set y no se puede publicar.",
+            "tooManyPublished": "Has alcanzado el límite de sets en Explorar de este servidor ({{max}}). Despublica algunos e inténtalo de nuevo.",
+            "publishRateLimited": "Has publicado muchos sets en poco tiempo. Inténtalo más tarde.",
             "generic": "Algo salió mal. Inténtalo de nuevo."
         }
     },
@@ -904,6 +1183,12 @@
         "body": "Parte de tu progreso aún no se ha guardado en tu cuenta. Si cierras sesión ahora, se eliminará de este dispositivo.",
         "confirm": "Cerrar sesión de todos modos",
         "cancel": "Seguir con la sesión iniciada"
+    },
+    "unsavedChanges": {
+        "title": "¿Descartar los cambios sin guardar?",
+        "body": "Tienes cambios que aún no se han guardado. Si sales de esta página, se perderán.",
+        "stay": "Seguir editando",
+        "leave": "Descartar cambios"
     },
     "notFound": {
         "title": "Página no encontrada",
@@ -958,12 +1243,16 @@
         "labelCount_other": "{{count}} etiquetas",
         "setCount_one": "{{count}} set de estudio",
         "setCount_other": "{{count}} sets de estudio",
-        "replaceWarning": "Esto asignará {{labels}} a {{sets}} y reemplazará las etiquetas existentes."
+        "addNotice": "Esto añadirá {{labels}} a {{sets}}. Se conservan las etiquetas existentes."
     },
     "classes": {
         "title": "Clases",
         "empty": "Todavía no tienes clases.",
         "loadFailed": "No se pudieron cargar tus clases.",
+        "deleteBlocked": {
+            "single": "«{{title}}» no se eliminó porque está asignado en {{classes}}. Elimina primero sus tareas allí o pídeselo al propietario de la clase. Al eliminar una tarea también se eliminan los resultados de sus estudiantes.",
+            "multiple": "No se eliminó nada. Estos sets están asignados en una clase: {{titles}}. Déjalos fuera o elimina primero sus tareas. Al eliminar una tarea también se eliminan los resultados de sus estudiantes."
+        },
         "teaching": "Clases que impartes",
         "enrolled": "Clases en las que estás",
         "memberCount_one": "{{count}} miembro",
@@ -1009,6 +1298,74 @@
                 "many_other": "{{count}} publicaciones nuevas"
             }
         },
+        "leaderboard": {
+            "tab": "Clasificación",
+            "tableLabel": "Clasificación",
+            "rankBy": "Ordenar por",
+            "metric": {
+                "days": "Días de estudio",
+                "time": "Tiempo de estudio",
+                "sessions": "Sesiones terminadas",
+                "cards": "Tarjetas respondidas"
+            },
+            "help": {
+                "days": "Días con al menos {{min}} tarjetas respondidas.",
+                "time": "Tiempo dedicado a responder tarjetas. Las pausas largas no cuentan.",
+                "sessions": "Sesiones de estudio terminadas con al menos {{min}} tarjetas respondidas.",
+                "cards": "Cada tarjeta cuenta una vez por sesión y día."
+            },
+            "period": {
+                "label": "Periodo",
+                "week": "Esta semana",
+                "all": "Desde el principio"
+            },
+            "set": {
+                "label": "Set",
+                "all": "Todos los sets"
+            },
+            "place": "Puesto",
+            "student": "Estudiante",
+            "you": "{{name}} (tú)",
+            "score": {
+                "days_one": "{{count}} día",
+                "days_other": "{{count}} días",
+                "sessions_one": "{{count}} sesión",
+                "sessions_other": "{{count}} sesiones",
+                "cards_one": "{{count}} tarjeta",
+                "cards_other": "{{count}} tarjetas",
+                "minutes": "{{minutes}} min",
+                "hours": "{{hours}} h {{minutes}} min"
+            },
+            "tied_one": "{{count}} estudiante tiene este puesto",
+            "tied_other": "{{count}} estudiantes comparten este puesto",
+            "participants_one": "{{count}} estudiante tiene puntuación.",
+            "participants_other": "{{count}} estudiantes tienen puntuación.",
+            "yourPlace": "Tu puesto: {{place}} de {{total}}, con {{score}}. Solo tú puedes ver esto.",
+            "noScore": "Aún no tienes puntuación aquí. Estudia uno de los sets de la clase para conseguirla.",
+            "empty": "Aún nadie tiene puntuación aquí.",
+            "loadFailed": "No se pudo cargar la clasificación.",
+            "off": "Tu docente desactivó esta clasificación. Tus puntuaciones siguen guardadas. Para eliminarlas, sal de la clasificación.",
+            "join": {
+                "title": "¿Unirte a esta clasificación?",
+                "seen": "Toda la clase puede ver tu nombre y tu puntuación cuando estás entre los primeros puestos. Si no, solo tú puedes ver tu puesto.",
+                "stored": "A partir de ahora, el servidor guarda qué sets de la clase estudias, cuándo, durante cuánto tiempo y cuántas tarjetas. Si sales de la clasificación, eso se elimina.",
+                "button": "Unirme a la clasificación",
+                "failed": "No se pudo unirte a la clasificación. Inténtalo de nuevo."
+            },
+            "leave": {
+                "button": "Salir de la clasificación",
+                "title": "¿Salir de esta clasificación?",
+                "body": "Se eliminan tus puntuaciones en esta clase. Si vuelves a unirte, empiezas de cero.",
+                "action": "Salir",
+                "failed": "No se pudo salir de la clasificación. Inténtalo de nuevo."
+            },
+            "teacher": {
+                "switch": "Clasificación de esta clase",
+                "on": "Los estudiantes deciden si se unen. Ves la misma clasificación que ellos.",
+                "off": "Los estudiantes no pueden ver la clasificación y el estudio no cuenta mientras está desactivada. Las puntuaciones anteriores se conservan.",
+                "failed": "No se pudo cambiar la clasificación. Inténtalo de nuevo."
+            }
+        },
         "tabsLabel": "Secciones de la clase",
         "sets": {
             "tab": "Sets",
@@ -1043,9 +1400,15 @@
             "dueOn": "Entrega: {{date}}",
             "noDueDate": "Sin fecha de entrega",
             "overdue": "Atrasada",
+            "notVisible": "Los estudiantes no pueden ver esto",
             "start": "Empezar",
             "delete": "Eliminar {{title}}",
             "deleteFailed": "No se pudo eliminar la tarea. Inténtalo de nuevo.",
+            "deleteConfirm": {
+                "title": "¿Eliminar {{title}}?",
+                "body": "También se eliminan los resultados de los estudiantes en esta tarea. Esta acción no se puede deshacer.",
+                "action": "Eliminar tarea"
+            },
             "completed": "Completada",
             "viewProgress": "Ver progreso",
             "progress": {

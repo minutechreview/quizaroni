@@ -17,9 +17,9 @@ import {
 import { useGetUser } from 'state/api/usersAPI';
 import {
     DEFAULT_USER_RESPONSE,
-    PAGE_TITLES,
     QUERY_PARAMS,
 } from 'shared/constants';
+import { VisuallyHidden } from 'components/VisuallyHidden/VisuallyHidden';
 import useBrowserTitle from 'hooks/useBrowserTitle';
 import { useTranslation } from 'react-i18next';
 import { useAIChatEnabled } from 'state/api/aiAPI';
@@ -50,7 +50,7 @@ const Profile = (props: Props) => {
         } = DEFAULT_USER_RESPONSE,
     } = useGetUser();
 
-    useBrowserTitle(PAGE_TITLES.PROFILE);
+    useBrowserTitle(t('pageTitles.profile'));
     const aiEnabled = useAIChatEnabled();
     const validTabs = tabsFor(aiEnabled);
 
@@ -89,6 +89,9 @@ const Profile = (props: Props) => {
     return (
         <>
             <ProfilePage>
+                <VisuallyHidden as="h1">
+                    {t('pageTitles.profile')}
+                </VisuallyHidden>
                 <ProfileCard userData={userData} />
                 <ProfilePaper elevation={6}>
                     <ProfileContainer>

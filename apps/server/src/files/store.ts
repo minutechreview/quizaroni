@@ -7,6 +7,7 @@ import {
     readdirSync,
     renameSync,
     rmSync,
+    statSync,
 } from 'node:fs';
 import { dirname, join, resolve, sep } from 'node:path';
 import { isStudysetUUID } from '../studysets/updates';
@@ -24,10 +25,21 @@ const COPY_FALLBACK = new Set(['EXDEV', 'EPERM', 'ENOTSUP']);
 
 const codeOf = (err: unknown) => (err as { code?: string }).code;
 
+/** Nothing for a file, or a folder that was deleted meanwhile. */
+function namesIn(dir: string): string[] {
+    try {
+        return readdirSync(dir);
+    } catch (err) {
+        const code = codeOf(err);
+        if (code === 'ENOENT' || code === 'ENOTDIR') return [];
+        throw err;
+    }
+}
+
 // Files live under <dataDir>/files; parts being uploaded under
 // <dataDir>/tmp/uploads, outside files/, so nothing staged is ever served.
-// A key never gets new bytes, which is what makes caching and hard-link
-// copies safe.
+// Only clean-photos changes a stored file, once and with the server stopped. It
+// renames a new file into place, so hard-link copies stay safe.
 export class FileStore {
     readonly filesDir: string;
     readonly stagingDir: string;
@@ -70,6 +82,37 @@ export class FileStore {
     remove(key: string): void {
         const path = this.pathOf(key);
         if (path) rmSync(path, { force: true });
+    }
+
+    // Runs after the set's commit, so it never throws.
+    removeCardFiles(keys: string[]): void {
+        for (const key of keys) {
+            if (!isCardFileKey(key)) continue;
+            try {
+                this.remove(key);
+            } catch (err) {
+                console.error(`Deleting a card file failed: ${key}`, err);
+            }
+        }
+    }
+
+    /** The size on disk; 0 when there's no such file. */
+    fileBytes(key: string): number {
+        const path = this.pathOf(key);
+        if (!path) return 0;
+        return statSync(path, { throwIfNoEntry: false })?.size ?? 0;
+    }
+
+    /** What a set's card files take up on disk, whether or not a card shows them. */
+    studysetBytes(studysetUUID: string): number {
+        if (!isStudysetUUID(studysetUUID)) return 0;
+        const dir = join(this.filesDir, studysetUUID);
+        if (!existsSync(dir)) return 0;
+        let bytes = 0;
+        for (const name of readdirSync(dir)) {
+            bytes += this.fileBytes(`${studysetUUID}/${name}`);
+        }
+        return bytes;
     }
 
     // Runs after the set's commit, so it never throws: a failed copy leaves a
@@ -115,6 +158,26 @@ export class FileStore {
         }
     }
 
+    pruneStudysetFiles(
+        studysetUUID: string,
+        keepKeys: ReadonlySet<string>
+    ): void {
+        if (!isStudysetUUID(studysetUUID)) return;
+        const dir = join(this.filesDir, studysetUUID);
+        try {
+            if (!existsSync(dir)) return;
+            for (const name of readdirSync(dir)) {
+                if (keepKeys.has(`${studysetUUID}/${name}`)) continue;
+                rmSync(join(dir, name), { recursive: true, force: true });
+            }
+        } catch (err) {
+            console.error(
+                `Removing private files of a set failed: ${studysetUUID}`,
+                err
+            );
+        }
+    }
+
     deleteAvatars(userId: string): void {
         if (!isAvatarUserSegment(userId)) return;
         try {
@@ -128,6 +191,23 @@ export class FileStore {
                 err
             );
         }
+    }
+
+    /** The key of every stored file, in a fixed order. */
+    listKeys(): string[] {
+        const avatars = join(this.filesDir, 'avatars');
+        return [
+            ...namesIn(this.filesDir).flatMap((set) =>
+                namesIn(join(this.filesDir, set)).map((name) => `${set}/${name}`)
+            ),
+            ...namesIn(avatars).flatMap((userId) =>
+                namesIn(join(avatars, userId)).map(
+                    (name) => `avatars/${userId}/${name}`
+                )
+            ),
+        ]
+            .filter((key) => isCardFileKey(key) || isAvatarKey(key))
+            .sort();
     }
 
     listAvatarKeys(userId: string): string[] {

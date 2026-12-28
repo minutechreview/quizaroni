@@ -17,6 +17,7 @@ import {
     GridToolbarFilterButton,
 } from '@mui/x-data-grid';
 import { GhostLink, SimpleFlexContainer } from 'styles/AppStyles';
+import { VisuallyHidden } from 'components/VisuallyHidden/VisuallyHidden';
 import useBrowserTitle from 'hooks/useBrowserTitle';
 import useFilterStudysets from 'hooks/useFilterStudysets';
 import useSortStudysets from 'hooks/useSortStudysets';
@@ -24,19 +25,23 @@ import { HomeView, SortDirection, Studyset } from 'shared/types';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { TFunction } from 'i18next';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { toast } from 'react-toastify';
-import { useGetAllStudysets, useUpdateStudyset } from 'state/api/studysetsAPI';
+import { useLibrary } from 'shared/hooks/useLibrary';
+import { useUpdateStudyset } from 'state/api/studysetsAPI';
 import { useGetUser, useUpdateUserMetadata } from 'state/api/usersAPI';
 import {
     DEFAULT_USER_RESPONSE,
     HOME_LAYOUTS,
-    PAGE_TITLES,
     SORT_DIRECTIONS,
 } from 'shared/constants';
+import DriveBackupBanner from './DriveBackupBanner';
 import DueAssignments from './DueAssignments';
+import HomeEmptyState from './HomeEmptyState';
+import HomeFolderView from './HomeFolderView';
 import HomeGridView from './HomeGridView';
 import HomeHTMLView from './HomeHTMLView';
+import HomeNoResults from './HomeNoResults';
 import {
     HomeContainer,
     HomePage,
@@ -44,6 +49,12 @@ import {
     HomeSetsContainer,
     HomeSetsHeading,
 } from './HomeStyles';
+import {
+    folderFromParams,
+    folderHref,
+    LABEL_PARAM,
+    UNLABELED_PARAM,
+} from './groupByLabel';
 import { StyledDataGrid } from './StyledDataGrid';
 import HomeToolbar from './HomeToolbar';
 import SetActionsMenu from './SetActionsMenu';
@@ -52,6 +63,7 @@ import {
     getFormattedTimestamp,
 } from 'shared/utilities/general';
 import {
+    Alert,
     Box,
     Button,
     Chip,
@@ -139,14 +151,14 @@ const Home = (props: Props) => {
     const { data: userData = DEFAULT_USER_RESPONSE } = useGetUser();
     const preferredDateFormat = userData.user?.metadata?.preferredDateFormat;
 
-    const { data: studysetsResponse, isLoading: isGetAllStudysetsLoading } =
-        useGetAllStudysets();
-    const studysets = studysetsResponse?.studysets ?? [];
+    const { library, status: libraryStatus } = useLibrary();
+    const studysets = library.data?.studysets ?? [];
+    const isLibraryLoading = libraryStatus === 'loading';
 
     const { mutate: updateStudyset } = useUpdateStudyset();
     const { mutate: updateUserMetadata } = useUpdateUserMetadata();
 
-    useBrowserTitle(PAGE_TITLES.HOME);
+    useBrowserTitle(t('pageTitles.home'));
 
     /* State */
     const [searchText, setSearchText] = useState<string>('');
@@ -155,16 +167,37 @@ const Home = (props: Props) => {
         SORT_DIRECTIONS.DSC
     );
 
+    const [searchParams, setSearchParams] = useSearchParams();
+    const openFolder = folderFromParams(searchParams);
+    const openHref = openFolder && folderHref(openFolder.label);
+
     const [selectedView, setSelectedView] = useState<HomeView>(
-        (localStorage.getItem('homeView') as HomeView) ?? 'table'
+        openFolder
+            ? 'folders'
+            : ((localStorage.getItem('homeView') as HomeView) ?? 'table')
     );
 
-    const [contextMenuStudyset, setContextMenuStudyset] =
-        useState<Studyset | null>(null);
+    // Set while rendering, so the new folder never shows with the old search.
+    // A folder in the URL picks the view for this visit; it isn't saved.
+    const [previousHref, setPreviousHref] = useState(openHref);
+    if (previousHref !== openHref) {
+        setPreviousHref(openHref);
+        // Closed by picking another view: the search carries over to it.
+        if (openHref || selectedView === 'folders') setSearchText('');
+        if (openHref) setSelectedView('folders');
+    }
+
     const [contextMenu, setContextMenu] = useState<{
+        studysetUUID: string;
         mouseX: number;
         mouseY: number;
+        open: boolean;
     } | null>(null);
+    const contextMenuStudyset = contextMenu
+        ? (studysets.find(
+              (set) => set.studysetUUID === contextMenu.studysetUUID
+          ) ?? null)
+        : null;
     const [sortModel, setSortModel] = useState<GridSortModel>([
         {
             field: 'lastViewed',
@@ -193,6 +226,8 @@ const Home = (props: Props) => {
                     const currentFavorited = params.value;
                     return (
                         <IconButton
+                            aria-label={t('home.favorite')}
+                            aria-pressed={!!currentFavorited}
                             onClick={(event) => {
                                 event.stopPropagation();
                                 updateStudyset({
@@ -383,6 +418,14 @@ const Home = (props: Props) => {
         );
         setSelectedView(newView as HomeView);
         localStorage.setItem('homeView', newView);
+        if (openFolder) {
+            setSearchParams((current) => {
+                const params = new URLSearchParams(current);
+                params.delete(LABEL_PARAM);
+                params.delete(UNLABELED_PARAM);
+                return params;
+            });
+        }
     };
 
     const onRowDoubleClick: GridEventListener<'rowDoubleClick'> = (
@@ -399,39 +442,29 @@ const Home = (props: Props) => {
     const handleContextMenu = (event: React.MouseEvent) => {
         event.preventDefault();
 
-        const localStudyset = studysets.find(
-            (studyset: Studyset) =>
-                studyset.studysetUUID ===
-                event.currentTarget.getAttribute('data-id')
-        );
-        if (localStudyset) {
-            setContextMenuStudyset(localStudyset);
-        }
+        const studysetUUID = event.currentTarget.getAttribute('data-id');
+        if (
+            !studysetUUID ||
+            !studysets.some((set) => set.studysetUUID === studysetUUID)
+        )
+            return;
 
-        setContextMenu(
-            contextMenu === null
-                ? { mouseX: event.clientX - 2, mouseY: event.clientY - 4 }
-                : null
-        );
+        setContextMenu({
+            studysetUUID,
+            mouseX: event.clientX - 2,
+            mouseY: event.clientY - 4,
+            open: true,
+        });
     };
 
+    // Keeps the set and position, so the menu doesn't change while it fades out.
     const handleCloseContextMenu = () => {
-        setContextMenu(null);
+        setContextMenu((current) => current && { ...current, open: false });
     };
 
     useEffect(() => {
-        // Update the set for which the context menu is open
-        if (contextMenuStudyset) {
-            setContextMenuStudyset((prevContextMenuStudyset) => {
-                const localStudyset = studysets.find(
-                    (studyset: Studyset) =>
-                        studyset.studysetUUID ===
-                        prevContextMenuStudyset?.studysetUUID
-                );
-                return localStudyset ?? null;
-            });
-        }
-    }, [studysets]);
+        if (contextMenu && !contextMenuStudyset) setContextMenu(null);
+    }, [contextMenu, contextMenuStudyset]);
 
     /* ==== Searching & Filtering for Grid/Table View ==== */
     const sortedStudysets = useSortStudysets({
@@ -456,12 +489,18 @@ const Home = (props: Props) => {
         setDensity(newDensity);
     };
 
+    const isFolderView = selectedView === HOME_LAYOUTS.FOLDERS;
+
     return (
         <HomePage>
             <HomePaper elevation={6}>
                 <HomeContainer>
+                    <VisuallyHidden as="h1">
+                        {t('pageTitles.home')}
+                    </VisuallyHidden>
+                    <DriveBackupBanner />
                     <DueAssignments />
-                    <HomeSetsHeading variant="h5">
+                    <HomeSetsHeading variant="h5" component="h2">
                         {t('home.yourStudySets')}
                     </HomeSetsHeading>
                     <HomeToolbar
@@ -475,92 +514,154 @@ const Home = (props: Props) => {
                         sortDirection={sortDirection}
                         selectedStudysetRows={selectedStudysetRows}
                         selectedStudysetUUIDs={rowSelectionModel as string[]}
+                        showSort={
+                            !isFolderView ||
+                            openFolder !== null ||
+                            searchText !== ''
+                        }
                     />
-                    <HomeSetsContainer>
-                        {selectedView === HOME_LAYOUTS.TABLE && (
+                    <HomeSetsContainer
+                        // Cards and folders can outgrow the fixed height.
+                        style={
+                            isFolderView || selectedView === HOME_LAYOUTS.GRID
+                                ? { height: 'auto', minHeight: '40rem' }
+                                : undefined
+                        }
+                    >
+                        {libraryStatus === 'failed' ? (
+                            <Alert
+                                severity="error"
+                                action={
+                                    <Button
+                                        color="inherit"
+                                        size="small"
+                                        onClick={() => void library.refetch()}
+                                    >
+                                        {t('buttons.retry')}
+                                    </Button>
+                                }
+                            >
+                                {t('home.loadFailed')}
+                            </Alert>
+                        ) : libraryStatus === 'empty' ? (
+                            // Not the table's noRowsOverlay: role="grid"
+                            // allows no buttons or links inside it.
+                            <HomeEmptyState />
+                        ) : (
                             <>
-                                <StyledDataGrid
-                                    loading={isGetAllStudysetsLoading}
-                                    rows={searchedStudysets}
-                                    columns={columns}
-                                    pageSizeOptions={[10, 25, 100]}
-                                    sortModel={sortModel}
-                                    onSortModelChange={(model) =>
-                                        setSortModel(model)
-                                    }
-                                    onRowSelectionModelChange={(
-                                        newRowSelectionModel
-                                    ) => {
-                                        setRowSelectionModel(
-                                            newRowSelectionModel
-                                        );
-                                    }}
-                                    rowSelectionModel={rowSelectionModel}
-                                    checkboxSelection
-                                    // disableSelectionOnClick
-                                    onRowDoubleClick={onRowDoubleClick}
-                                    slots={{
-                                        toolbar: CustomToolbar,
-                                    }}
-                                    // density=
-                                    slotProps={{
-                                        toolbar: {
-                                            csvOptions: {
-                                                fileName: `Quizaroni_Studysets_${getFormattedTimestamp()}`,
-                                            },
-                                            showQuickFilter: true,
-                                            columnVisibilityModel,
-                                            density,
-                                            t,
-                                        },
-                                        row: {
-                                            onContextMenu: handleContextMenu,
-                                            style: { cursor: 'context-menu' },
-                                        },
-                                    }}
-                                    getRowId={(row) => row.studysetUUID}
-                                    columnVisibilityModel={
-                                        columnVisibilityModel
-                                    }
-                                    onColumnVisibilityModelChange={
-                                        handleColumnVisibilityChange
-                                    }
-                                    density={density}
-                                    onDensityChange={handleDensityChange}
-                                />
-                                <SetActionsMenu
-                                    anchorPosition={
-                                        contextMenu !== null
-                                            ? {
-                                                  top: contextMenu.mouseY,
-                                                  left: contextMenu.mouseX,
-                                              }
-                                            : undefined
-                                    }
-                                    anchorReference="anchorPosition"
-                                    onClose={handleCloseContextMenu}
-                                    open={contextMenu !== null}
-                                    slotProps={{
-                                        root: {
-                                            onContextMenu: (e) => {
-                                                e.preventDefault();
-                                                handleCloseContextMenu();
-                                            },
-                                        },
-                                    }}
-                                    studyset={contextMenuStudyset}
-                                    anchorEl={null}
-                                />
+                                {selectedView === HOME_LAYOUTS.TABLE && (
+                                    <>
+                                        <StyledDataGrid
+                                            loading={isLibraryLoading}
+                                            rows={searchedStudysets}
+                                            columns={columns}
+                                            pageSizeOptions={[10, 25, 100]}
+                                            sortModel={sortModel}
+                                            onSortModelChange={(model) =>
+                                                setSortModel(model)
+                                            }
+                                            onRowSelectionModelChange={(
+                                                newRowSelectionModel
+                                            ) => {
+                                                setRowSelectionModel(
+                                                    newRowSelectionModel
+                                                );
+                                            }}
+                                            rowSelectionModel={
+                                                rowSelectionModel
+                                            }
+                                            checkboxSelection
+                                            // disableSelectionOnClick
+                                            onRowDoubleClick={onRowDoubleClick}
+                                            slots={{
+                                                toolbar: CustomToolbar,
+                                                noRowsOverlay: HomeNoResults,
+                                                noResultsOverlay: HomeNoResults,
+                                            }}
+                                            // density=
+                                            slotProps={{
+                                                toolbar: {
+                                                    csvOptions: {
+                                                        fileName: `Quizaroni_Studysets_${getFormattedTimestamp()}`,
+                                                    },
+                                                    showQuickFilter: true,
+                                                    columnVisibilityModel,
+                                                    density,
+                                                    t,
+                                                },
+                                                row: {
+                                                    onContextMenu:
+                                                        handleContextMenu,
+                                                    style: {
+                                                        cursor: 'context-menu',
+                                                    },
+                                                },
+                                            }}
+                                            getRowId={(row) => row.studysetUUID}
+                                            columnVisibilityModel={
+                                                columnVisibilityModel
+                                            }
+                                            onColumnVisibilityModelChange={
+                                                handleColumnVisibilityChange
+                                            }
+                                            density={density}
+                                            onDensityChange={
+                                                handleDensityChange
+                                            }
+                                        />
+                                        <SetActionsMenu
+                                            anchorPosition={
+                                                contextMenu !== null
+                                                    ? {
+                                                          top: contextMenu.mouseY,
+                                                          left: contextMenu.mouseX,
+                                                      }
+                                                    : undefined
+                                            }
+                                            anchorReference="anchorPosition"
+                                            onClose={handleCloseContextMenu}
+                                            open={
+                                                contextMenuStudyset !== null &&
+                                                contextMenu?.open === true
+                                            }
+                                            slotProps={{
+                                                root: {
+                                                    onContextMenu: (e) => {
+                                                        e.preventDefault();
+                                                        handleCloseContextMenu();
+                                                    },
+                                                },
+                                            }}
+                                            studyset={contextMenuStudyset}
+                                            anchorEl={null}
+                                        />
+                                    </>
+                                )}
+                                {selectedView === HOME_LAYOUTS.GRID && (
+                                    <HomeGridView
+                                        studysets={searchedStudysets}
+                                        isLoading={isLibraryLoading}
+                                    />
+                                )}
+                                {selectedView === HOME_LAYOUTS.HTML && (
+                                    <HomeHTMLView
+                                        studysets={searchedStudysets}
+                                        isLoading={isLibraryLoading}
+                                    />
+                                )}
+                                {isFolderView && (
+                                    <HomeFolderView
+                                        studysets={sortedStudysets}
+                                        searchedStudysets={searchedStudysets}
+                                        profileLabels={
+                                            userData.user?.labels ?? []
+                                        }
+                                        openFolder={openFolder}
+                                        searchText={searchText}
+                                        isLoading={isLibraryLoading}
+                                    />
+                                )}
                             </>
-                        )}
-                        {selectedView === HOME_LAYOUTS.GRID && (
-                            <HomeGridView
-                                studysets={searchedStudysets}
-                                isLoading={isGetAllStudysetsLoading}
-                            />
-                        )}
-                        {selectedView === HOME_LAYOUTS.HTML && (
-                            <HomeHTMLView studysets={searchedStudysets} />
                         )}
                     </HomeSetsContainer>
                 </HomeContainer>

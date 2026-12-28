@@ -1,4 +1,5 @@
 import { isPlainObject, type JsonObject } from '../users/metadata';
+import { withReadInfo } from './file-info';
 
 // Only these two exact key layouts ever name a file on disk:
 //   <studysetUUID>/<fileUUID>          card files
@@ -52,19 +53,21 @@ export function fileURL(key: string): string {
     return FILE_URL_PREFIX + key.split('/').map(encodeURIComponent).join('/');
 }
 
-// The URL a client stored is never trusted: card files are always served
-// from the stable, session-checked path. Keys that name no file are left
-// exactly as stored.
+// The URL and credit a client stored are never trusted: card files are always
+// served from the stable, session-checked path, with the type their bytes show.
+// Keys that name no file are left exactly as stored.
 export function withFileURLs(cards: JsonObject[]): JsonObject[] {
     return cards.map((card) => {
         if (!Array.isArray(card.files)) return card;
         return {
             ...card,
-            files: card.files.map((file: unknown) =>
-                isPlainObject(file) && isCardFileKey(file.key)
-                    ? { ...file, signedURL: fileURL(file.key) }
-                    : file
-            ),
+            files: card.files.map((file: unknown) => {
+                if (!isPlainObject(file)) return file;
+                const read = withReadInfo(file);
+                return isCardFileKey(file.key)
+                    ? { ...read, signedURL: fileURL(file.key) }
+                    : read;
+            }),
         };
     });
 }

@@ -1,4 +1,5 @@
 import { isSubjectId } from '@quizaroni/shared-types';
+import { fileInfoOf, sharedFileName } from '../files/file-info';
 import { fileURL } from '../files/keys';
 import { publicCardFiles } from '../public/views';
 import { isPlainObject, type JsonObject } from '../users/metadata';
@@ -22,9 +23,9 @@ function classCard(card: JsonObject, studysetUUID: string): JsonObject {
             key: file.key,
             association: file.association,
             size: typeof file.size === 'number' ? file.size : 0,
-            name:
-                file.association === 'term' ? 'Term image' : 'Definition image',
+            name: sharedFileName(file),
             signedURL: fileURL(file.key),
+            ...fileInfoOf(file),
         })),
         ...(typeof card.backgroundColor === 'string' && {
             backgroundColor: card.backgroundColor,
@@ -64,5 +65,6 @@ export function toClassView(row: Row, o: { publish: boolean }): StudysetView {
         updatedAt: row.updatedAt.toISOString(),
         ...(isSubjectId(row.subject) && { subject: row.subject }),
         ...(row.publishedAt && { publishedAt: row.publishedAt.toISOString() }),
+        ...(row.credits && { credits: row.credits }),
     };
 }

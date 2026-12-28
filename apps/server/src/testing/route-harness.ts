@@ -2,10 +2,17 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { AiDeps, UpstreamFetch } from '../ai/routes';
+import {
+    DriveBackups,
+    type DriveBackupsConfig,
+} from '../drive-backup/backups';
 import type { FeedbackDeps } from '../feedback/routes';
+import type { ImageDeps } from '../images/routes';
+import type { TextbookDeps } from '../textbooks/routes';
 import type { ReportDeps } from '../reports/routes';
 import { createApp } from '../app';
 import type { JoinLimits } from '../classes/routes';
+import { type AccountLimits, NO_LIMITS } from '../studysets/quota';
 import { StreamHub } from '../classes/stream-hub';
 import { diskWebAssets } from '../web-assets';
 import { hashPassword } from '../auth/auth';
@@ -33,7 +40,9 @@ export type RouteHarness = {
     webDir: string;
     dataDir: string;
     mailer: Mailer;
+    driveBackups: DriveBackups;
     streamHub: StreamHub;
+    minAge: number;
     close(): void;
 };
 
@@ -44,15 +53,25 @@ export const refuseFetch: UpstreamFetch = () =>
 export async function createRouteHarness(
     o: {
         ai?: AiDeps;
+        images?: ImageDeps;
+        textbooks?: TextbookDeps;
+        drive?: Pick<
+            DriveBackupsConfig,
+            'google' | 'fetch' | 'now' | 'maxBytes'
+        >;
         feedback?: FeedbackDeps;
         reports?: ReportDeps;
         mailTransport?: MailTransport;
+        limits?: Partial<AccountLimits>;
         publish?: boolean;
+        minAge?: number;
         classes?: boolean;
         stream?: boolean;
+        leaderboards?: boolean;
         streamHeartbeatMs?: number;
         classJoinLimits?: JoinLimits;
         classBulkStudentLimits?: { windowMs: number; max: number };
+        publishLimit?: { windowMs: number; max: number };
     } = {}
 ): Promise<RouteHarness> {
     const root = mkdtempSync(join(tmpdir(), 'qz-routes-'));
@@ -85,12 +104,20 @@ export async function createRouteHarness(
     files.resetStaging();
     const uploads = new UploadRegistry(files);
     const mailer = new Mailer(opened.db, o.mailTransport);
+    const driveBackups = new DriveBackups({
+        db: opened.db,
+        mailer,
+        publicUrl: () => PUBLIC_URL,
+        fetch: () => Promise.reject(new Error('unexpected upstream call')),
+        ...o.drive,
+    });
     const streamHub = new StreamHub();
     const app = createApp({
         sqlite: opened.sqlite,
         db: opened.db,
         files,
         uploads,
+        limits: { ...NO_LIMITS, ...o.limits },
         web: diskWebAssets(webDir),
         version: '0.0.0-test',
         setup: new SetupGate(opened.db, undefined),
@@ -98,19 +125,27 @@ export async function createRouteHarness(
             publicUrl: PUBLIC_URL,
             mailer,
             files,
+            minAge: o.minAge,
+            onPasswordChanged: (userId) => driveBackups.suspend(userId),
+            onAccountDeleted: (userId) => driveBackups.cancel(userId),
         }),
         trustProxy: false,
         mailer,
         ai: o.ai ?? { enabled: true, fetch: refuseFetch },
+        images: o.images ?? { enabled: true, fetch: refuseFetch },
+        textbooks: o.textbooks ?? { enabled: true, fetch: refuseFetch },
+        driveBackups,
         feedback: o.feedback,
         reports: o.reports,
         publish: o.publish ?? true,
         classes: o.classes ?? false,
         stream: o.stream ?? false,
+        leaderboards: o.leaderboards ?? false,
         streamHub,
         streamHeartbeatMs: o.streamHeartbeatMs,
         classJoinLimits: o.classJoinLimits,
         classBulkStudentLimits: o.classBulkStudentLimits,
+        publishLimit: o.publishLimit,
     });
     return {
         app,
@@ -120,7 +155,9 @@ export async function createRouteHarness(
         webDir,
         dataDir,
         mailer,
+        driveBackups,
         streamHub,
+        minAge: o.minAge ?? 0,
         close() {
             closeDatabase(opened.sqlite);
             rmSync(root, { recursive: true, force: true });
@@ -167,6 +204,17 @@ export function cookieFrom(res: Response): string {
         .join('; ');
 }
 
+// Answers the sign-up age question as an adult; returns the pass cookie.
+export async function passAgeCheck(h: RouteHarness): Promise<string> {
+    const res = await apiRequest(h, '/api/auth/age-check', {
+        body: { year: new Date().getUTCFullYear() - 30, month: 1 },
+    });
+    if (res.status !== 200) {
+        throw new Error(`age check failed with ${res.status}`);
+    }
+    return cookieFrom(res);
+}
+
 let signupCounter = 0;
 
 export async function signUp(
@@ -176,6 +224,7 @@ export async function signUp(
     const password = 'ada-password-1';
     const res = await apiRequest(h, '/api/auth/sign-up/email', {
         body: { name: 'Ada', email, password },
+        cookie: h.minAge > 0 ? await passAgeCheck(h) : undefined,
     });
     if (res.status !== 200) {
         throw new Error(`sign-up failed with ${res.status}`);

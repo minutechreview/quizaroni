@@ -6,9 +6,11 @@ import type {
     ReportReason,
     StreamPolicy,
     StreamPostKind,
+    TextbookCredit,
 } from '@quizaroni/shared-types';
 import {
     type AnySQLiteColumn,
+    foreignKey,
     index,
     integer,
     primaryKey,
@@ -40,6 +42,9 @@ export const user = sqliteTable('user', {
     mustChangePassword: integer('must_change_password', { mode: 'boolean' })
         .notNull()
         .default(false),
+    // When the sign-up age check (QZ_MIN_AGE) was passed; null if it wasn't
+    // asked. The birth month and year are never stored.
+    ageCheckedAt: integer('age_checked_at', { mode: 'timestamp_ms' }),
     createdAt: integer('created_at', { mode: 'timestamp_ms' }).notNull(),
     updatedAt: integer('updated_at', { mode: 'timestamp_ms' }).notNull(),
 });
@@ -159,14 +164,26 @@ export const studyset = sqliteTable(
         featuredAt: integer('featured_at', { mode: 'timestamp_ms' }),
         hiddenAt: integer('hidden_at', { mode: 'timestamp_ms' }),
         saveCount: integer('save_count').notNull().default(0),
+        // Counts content changes. A save names the revision it was built from,
+        // so one built from an old copy can be refused.
+        revision: integer('revision').notNull().default(0),
         // No FK: the source may be deleted.
         copiedFrom: text('copied_from'),
+        // Its own column, not metadata: clients can edit that, and copies
+        // reset it. Null when no card came from a textbook.
+        credits: text('credits', { mode: 'json' }).$type<TextbookCredit[]>(),
     },
     (t) => [
         index('studyset_owner_created_idx').on(t.ownerId, t.createdAt),
         index('studyset_published_idx').on(t.publishedAt, t.studysetUUID),
         index('studyset_featured_idx').on(t.featuredAt),
-        index('studyset_hidden_idx').on(t.hiddenAt),
+        // Matches LISTED (studysets/gate.ts); SQLite uses it only for queries
+        // whose filter implies this one.
+        index('studyset_listed_idx')
+            .on(t.publishedAt, t.studysetUUID)
+            .where(
+                sql`${t.isPublic} = 1 and ${t.hiddenAt} is null and ${t.publishedAt} is not null`
+            ),
         index('studyset_save_count_idx').on(t.saveCount),
     ]
 );
@@ -267,6 +284,10 @@ export const classroom = sqliteTable('classroom', {
         .$type<StreamPolicy>()
         .notNull()
         .default('all'),
+    // Set when a teacher turned the class's leaderboard off.
+    leaderboardDisabledAt: integer('leaderboard_disabled_at', {
+        mode: 'timestamp_ms',
+    }),
 });
 
 export const classroomMember = sqliteTable(
@@ -280,6 +301,11 @@ export const classroomMember = sqliteTable(
             .references(() => user.id, { onDelete: 'cascade' }),
         role: text('role').$type<ClassRole>().notNull(),
         joinedAt: integer('joined_at', { mode: 'timestamp_ms' }).notNull(),
+        // When the student joined the class's leaderboard; null if they
+        // haven't. Only study after this counts.
+        leaderboardJoinedAt: integer('leaderboard_joined_at', {
+            mode: 'timestamp_ms',
+        }),
     },
     (t) => [
         primaryKey({ columns: [t.classroomId, t.userId] }),
@@ -288,6 +314,43 @@ export const classroomMember = sqliteTable(
         uniqueIndex('classroom_member_owner_unique')
             .on(t.classroomId)
             .where(sql`${t.role} = 'owner'`),
+    ]
+);
+
+// What a student on the class's leaderboard studied: one row per session and
+// local day, since a session left open can go on the next day. Goes with the
+// membership. A deleted set keeps the points earned on it.
+export const classroomActivity = sqliteTable(
+    'classroom_activity',
+    {
+        classroomId: text('classroom_id').notNull(),
+        userId: text('user_id').notNull(),
+        // The device's id for the session.
+        sessionId: text('session_id').notNull(),
+        // YYYY-MM-DD where the student was.
+        localDay: text('local_day').notNull(),
+        studysetUUID: text('studyset_uuid').references(
+            () => studyset.studysetUUID,
+            { onDelete: 'set null' }
+        ),
+        activeSeconds: integer('active_seconds').notNull(),
+        cards: integer('cards').notNull(),
+        completed: integer('completed', { mode: 'boolean' }).notNull(),
+        updatedAt: integer('updated_at', { mode: 'timestamp_ms' }).notNull(),
+    },
+    (t) => [
+        primaryKey({
+            columns: [t.classroomId, t.userId, t.sessionId, t.localDay],
+        }),
+        foreignKey({
+            columns: [t.classroomId, t.userId],
+            foreignColumns: [
+                classroomMember.classroomId,
+                classroomMember.userId,
+            ],
+        }).onDelete('cascade'),
+        index('classroom_activity_day_idx').on(t.classroomId, t.localDay),
+        index('classroom_activity_studyset_idx').on(t.studysetUUID),
     ]
 );
 
@@ -379,8 +442,9 @@ export const classroomStudyset = sqliteTable(
     ]
 );
 
-// A set a class's teachers assigned. Listed only while the set is still
-// shared with the class; unsharing hides it and re-sharing brings it back.
+// A set a class's teachers assigned. Students see it only while the set is
+// still shared with the class; the class's teachers always do. While it exists
+// the set can't be deleted (#619).
 export const classroomAssignment = sqliteTable(
     'classroom_assignment',
     {
@@ -536,4 +600,38 @@ export const studysetReport = sqliteTable(
         primaryKey({ columns: [t.studysetUUID, t.reporterId] }),
         index('studyset_report_reporter_idx').on(t.reporterId),
     ]
+);
+
+// A user's weekly backup to their own Google Drive (#677). The token is
+// encrypted with a key that isn't in this database; it is null once Google or
+// a password change ended the access, until the user connects again.
+export const driveBackup = sqliteTable(
+    'drive_backup',
+    {
+        userId: text('user_id')
+            .primaryKey()
+            .references(() => user.id, { onDelete: 'cascade' }),
+        // New on every connect, so an older run can't write its result here.
+        connectionId: text('connection_id').notNull(),
+        googleAccountId: text('google_account_id').notNull(),
+        googleEmail: text('google_email'),
+        refreshTokenEnc: text('refresh_token_enc'),
+        folderId: text('folder_id'),
+        // Newest first, one per day.
+        files: text('files', { mode: 'json' })
+            .$type<{ id: string; date: string }[]>()
+            .notNull(),
+        lastHash: text('last_hash'),
+        lastSuccessAt: integer('last_success_at', { mode: 'timestamp_ms' }),
+        nextAttemptAt: integer('next_attempt_at', { mode: 'timestamp_ms' }),
+        failures: integer('failures').notNull().default(0),
+        status: text('status')
+            .$type<
+                'ok' | 'retrying' | 'reconnect' | 'drive_full' | 'too_large'
+            >()
+            .notNull(),
+        notifiedAt: integer('notified_at', { mode: 'timestamp_ms' }),
+        createdAt: integer('created_at', { mode: 'timestamp_ms' }).notNull(),
+    },
+    (t) => [index('drive_backup_next_attempt_idx').on(t.nextAttemptAt)]
 );

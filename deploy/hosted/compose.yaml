@@ -1,4 +1,4 @@
-# The hosted instance at https://quizaroni.yusufaf.dev (#269).
+# The hosted instance at https://quizaroni.com (#269).
 # Runs on an AWS Lightsail instance in us-west-2 (the $7 plan: 2 vCPU, 1 GB
 # RAM, IPv4 included) with a static IP and daily automatic snapshots. Mail goes
 # through Amazon SES SMTP in us-east-1. Caddy in front serves HTTPS and
@@ -25,9 +25,9 @@ services:
             - path: .env
               required: false
         environment:
-            QZ_PUBLIC_URL: ${QZ_PUBLIC_URL:-https://quizaroni.yusufaf.dev}
+            QZ_PUBLIC_URL: ${QZ_PUBLIC_URL:-https://quizaroni.com}
             QZ_TRUST_PROXY: 'true'
-            QZ_PUBLISH: 'false' # until users can report sets (#570)
+            QZ_MIN_AGE: '13'
         volumes:
             - quizaroni-data:/data
         logging: &logging
@@ -42,7 +42,7 @@ services:
             start_period: 30s
             retries: 3
     caddy:
-        image: caddy:2.11.9@sha256:4851e54a46b206517c574821bb5cc67f170d2156041e9fbc4c9193b45e84a75b
+        image: caddy:2.11.9@sha256:ba5419d52b77fc3e52d78418342ed27f009d9d36dbae790d12a5dfbbde1b4ab7
         restart: unless-stopped
         depends_on:
             quizaroni:
@@ -52,7 +52,7 @@ services:
             - '443:443'
             - '443:443/udp'
         environment:
-            SITE_ADDRESS: ${SITE_ADDRESS:-quizaroni.yusufaf.dev}
+            SITE_ADDRESS: ${SITE_ADDRESS:-quizaroni.com}
         volumes:
             - ./Caddyfile:/etc/caddy/Caddyfile:ro
             - caddy-data:/data

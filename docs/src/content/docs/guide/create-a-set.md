@@ -1,6 +1,6 @@
 ---
 title: Create a study set
-description: Make a set of cards, add images and labels, and edit, copy or combine sets.
+description: Make a set of cards, add images, audio and labels, and edit, copy or combine sets.
 sidebar:
   order: 2
 ---
@@ -16,6 +16,12 @@ A study set is a list of cards. Each card has a **Term** and a **Definition**.
 
 Quizaroni doesn't save as you type: changes are kept only when you select **Save Changes**. After saving, the set's page opens.
 
+Saving needs a connection. If a save doesn't go through, Quizaroni says so and keeps your changes in the editor: keep the page open and select **Save Changes** again once you're back online. If Quizaroni can't load the latest version of a set, a notice above the editor says the cards may be out of date. Select **Retry** to load it again. If you've already made changes, the editor keeps showing your version, and saving combines it with the latest one.
+
+If you try to leave the editor before saving, Quizaroni asks first. Select **Keep editing** to go back to your changes, or **Discard changes** to leave without them. Reloading or closing the tab shows your browser's own warning instead, in browsers that show one.
+
+If the set was changed in another window or on another device while you were editing, saving keeps the changes from both. If the same card, the title, the description or the order of the cards was changed in both places, Quizaroni shows both versions and asks which to keep: select **Keep my version** or **Keep the other version**. Your choice applies to everything listed. Select **Cancel** to go back to editing without saving.
+
 Have the cards somewhere else already? [Import them](/guide/import-and-export/) instead of typing.
 
 ## Work with cards
@@ -27,24 +33,83 @@ Each card has buttons for:
 - **Swap term and definition**.
 - **Duplicate**, and **Delete this card**.
 
-Above the list, **Swap All** swaps the term and definition of every card, and **Reverse Cards** reverses their order. Press Ctrl+Alt+Z to undo.
+Above the list, **Swap All** swaps the term and definition of every card, and **Reverse Cards** reverses their order. Images and audio move with their side of the card. To undo either one, select it again.
 
 Quizaroni marks cards that look like copies of another card, such as **Duplicate of card 3**.
 
-Under **Advanced** you can add several blank cards at once, clear all empty cards, or reverse the cards.
+Under **Advanced** you can add several blank cards at once, clear all empty cards, or reverse the cards. A card with an image or audio isn't empty, even without text.
 
 ## Add images
 
-Select the image button next to a card's **Term** or **Definition** and pick a picture, or drag an image onto the box. PNG, JPEG, GIF and WebP work, up to 25 MB each.
+Select the image button next to a card's **Term** or **Definition** and pick a picture, or drag an image onto the box. If the button opens a menu, select **Upload image** first. PNG, JPEG, GIF and WebP work, up to 25 MB each.
+
+Quizaroni removes the location, camera details and other hidden information from an image when you add it. Images added before version 0.13.0 may still have them, unless the person who runs your server has [cleaned them](/self-host/backups-and-upgrades/#clean-images-added-before-version-0130). To remove them yourself, delete the image and select **Save Changes**, then select **Edit Study Set** and add the image again. HDR JPEG photos are stored as standard photos, so they can look less bright on an HDR screen.
 
 :::note
-Save a new set once before adding images. Select **Save Changes**, then **Edit Study Set**, then add them.
+Save a new set once before adding images or audio. Select **Save Changes**, then **Edit Study Set**, then add them.
 :::
+
+Your server may limit how much storage for images and audio, and how many sets, each account has. If the app says there isn't enough storage left, remove an image or audio clip from a card and select **Save Changes**, or delete a set. Admins: see [Limits](/self-host/configuration/#limits).
+
+### Search free images
+
+:::note
+Available when your server has image search turned on. It's off by default. Admins: see [`QZ_IMAGE_SEARCH`](/self-host/configuration/#qz_image_search).
+:::
+
+1. Select the image button next to **Term** or **Definition**, then **Search free images**.
+2. Check the words in **Search for**, which starts with the card's term, and select **Search**.
+3. Select an image to add it to the card. **Load more** shows more results, and **Source** opens an image's page on Wikimedia Commons.
+
+The images come from Wikimedia Commons, and their licenses let you use them for free. Many ask you to name the author, so Quizaroni shows the license and author under the image, and the full credit when you open it. Printed sets list the credits too.
+
+Results aren't filtered for age. Your search words go to Wikimedia through your Quizaroni server, and your browser loads the previews from Wikimedia.
+
+## Add audio
+
+Add a recording of a word or phrase, and Quizaroni can play it while you study. Save a new set once first, as for images.
+
+To add a file, select the audio button next to a card's **Term** or **Definition**, then **Upload audio**. You can also drag the file onto the box. MP3, M4A, OGG and WAV work, up to 25 MB each. If Quizaroni says a file can't be used, save it as an MP3 or WAV file and try again.
+
+To record with your microphone:
+
+1. Select the audio button, then **Record**.
+2. Select **Start recording**. If your browser asks, allow it to use the microphone.
+3. Say the word or phrase, then select **Stop recording**. A recording can be up to one minute long.
+4. Listen to it. Select **Record again** to replace it, or **Add to card** to keep it.
+
+If the button uploads a file without offering **Record**, your browser can't use the microphone here. Browsers allow it only on `https://` addresses and on the computer that runs the server. Admins: see [HTTPS](/self-host/https/).
+
+Recording hasn't been tested on an iPhone or iPad yet. If it doesn't work on yours, upload a file instead.
+
+:::caution
+Anyone who can open the set can hear its audio. Copies that people save keep it, even if you delete it from your set.
+:::
+
+[Publishing a set](/guide/explore/#publish-a-set) still needs text on both sides of at least four cards. Audio doesn't count as text.
 
 ## Labels and categories
 
 - **Labels** tag whole sets, so you can group them on your home page. Type a label in **Labels** and press Enter.
 - **Categories** tag single cards inside a set. On the set's page, the tabs above the cards filter by category, and study modes then use only those cards.
+
+### Browse sets by label
+
+1. On your home page, select **Folder View**, the last of the view buttons above your sets. Each label has a folder, and sets without a label are in **Unlabeled**.
+2. Select a folder to see its sets. A set with several labels is in each of those folders.
+3. Select **All folders** to go back.
+
+### Label several sets at once
+
+1. On your home page, select **Table View** and tick the sets.
+2. Select **Assign Labels**.
+3. Under **Select Labels**, pick the labels, then select **Assign Labels**. The sets keep the labels they already have.
+
+To take a label off one set, select **Edit Study Set** on its page and remove it from **Labels**.
+
+## Search within a set
+
+Open a set and type in **Search cards** to find a word in a term or definition. The search ignores capitalization and works in both the list and the grid. If you select a tab, only matching cards in that tab appear. Select **Clear search** to see all the cards in the current tab again.
 
 ## Mark cards as important
 
@@ -56,7 +121,7 @@ On the set's page, the buttons under the description include:
 
 - **Edit Study Set**: change the title, cards and labels.
 - **Duplicate Study Set**: make a copy.
-- **Delete Study Set**: delete the set. This can't be undone.
+- **Delete Study Set**: delete the set. This can't be undone. A set that's assigned in a class can't be deleted; see [Delete an assigned set](/guide/classes-for-teachers/#delete-an-assigned-set).
 - **Study Set Settings**: rename **Term** and **Definition** for this set, for example to **Question** and **Answer**.
 
 To share a set with everyone, [publish it to Explore](/guide/explore/#publish-a-set).

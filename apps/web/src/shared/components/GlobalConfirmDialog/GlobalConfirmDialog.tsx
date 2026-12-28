@@ -2,7 +2,6 @@ import {
     Button,
     Dialog,
     DialogContentText,
-    Typography,
     DialogContent,
 } from '@mui/material/';
 import { useGlobalStore } from 'state/stores/global';
@@ -11,12 +10,14 @@ import {
     INITIAL_CONFIRM_DIALOG_PROPS,
 } from 'shared/constants';
 import {
+    assignedStudysetsIn,
     useDeleteStudyset,
     useDuplicateStudyset,
     useBatchDeleteStudysets,
     useBatchDuplicateStudysets,
 } from 'state/api/studysetsAPI';
 import useCustomMutation from 'shared/hooks/useCustomMutation';
+import { accountLimitMessage } from 'shared/utilities/accountLimit';
 import { cardProgressRepository } from 'state/local/repositories';
 import {
     useStudySessionStore,
@@ -24,15 +25,19 @@ import {
 } from 'state/stores/studySession';
 import { toast } from 'react-toastify';
 import { StyledDialogActions } from 'styles/AppStyles';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 
 import StandardDialogTitle from 'components/StandardDialogTitle/StandardDialogTitle';
 import { useTranslation } from 'react-i18next';
+
+const classNames = ({ classes }: { classes: { name: string }[] }) =>
+    classes.map(({ name }) => name).join(', ');
 
 type Props = {};
 const ConfirmDialog = (props: Props) => {
     const { t } = useTranslation();
     const navigate = useNavigate();
+    const { pathname } = useLocation();
     const { confirmDialogProps: dialogProps, setConfirmDialogProps } =
         useGlobalStore();
 
@@ -44,7 +49,14 @@ const ConfirmDialog = (props: Props) => {
     } = useCustomMutation({
         mutation: useDeleteStudyset,
         successMessage: 'Successfully deleted study set',
-        errorMessage: 'Error deleting study set',
+        errorMessage: (error) => {
+            const set = assignedStudysetsIn(error)?.[0];
+            if (!set) return 'Error deleting study set';
+            return t('classes.deleteBlocked.single', {
+                title: set.title,
+                classes: classNames(set),
+            });
+        },
     });
 
     const {
@@ -55,8 +67,21 @@ const ConfirmDialog = (props: Props) => {
     } = useCustomMutation({
         mutation: useBatchDeleteStudysets,
         successMessage: 'Successfully deleted study sets',
-        errorMessage: 'Error deleting study sets',
+        errorMessage: (error) => {
+            const sets = assignedStudysetsIn(error);
+            if (!sets) return 'Error deleting study sets';
+            return t('classes.deleteBlocked.multiple', {
+                titles: sets
+                    .map((set) => `${set.title} (${classNames(set)})`)
+                    .join(', '),
+            });
+        },
     });
+
+    const duplicateError = (error: unknown, fallback: string) => {
+        const limit = accountLimitMessage(error);
+        return limit ? t(limit) : fallback;
+    };
 
     const {
         mutate: duplicateStudySet,
@@ -66,7 +91,7 @@ const ConfirmDialog = (props: Props) => {
     } = useCustomMutation({
         mutation: useDuplicateStudyset,
         successMessage: 'Successfully duplicated study set',
-        errorMessage: 'Error duplicating study set',
+        errorMessage: (error) => duplicateError(error, 'Error duplicating study set'),
     });
 
     const {
@@ -77,7 +102,7 @@ const ConfirmDialog = (props: Props) => {
     } = useCustomMutation({
         mutation: useBatchDuplicateStudysets,
         successMessage: 'Successfully duplicated study sets',
-        errorMessage: 'Error duplicating study sets',
+        errorMessage: (error) => duplicateError(error, 'Error duplicating study sets'),
     });
 
     const isTableMultiAction = [
@@ -114,7 +139,8 @@ const ConfirmDialog = (props: Props) => {
         switch (dialogProps.type) {
             case STUDYSET_CONFIRM_DIALOGS.DELETE:
                 deleteStudySet({ ...dialogProps.props });
-                navigate('/');
+                // On Home already: going there again would close the open folder.
+                if (pathname !== '/') navigate('/');
                 break;
             case STUDYSET_CONFIRM_DIALOGS.DELETE_MULTIPLE: {
                 const { studysetUUIDs = [] } = { ...dialogProps.props };
@@ -136,6 +162,8 @@ const ConfirmDialog = (props: Props) => {
                 if (studysetUUID) void resetProgress(studysetUUID);
                 break;
             }
+            default:
+                dialogProps.onConfirm?.();
         }
         onClose();
     };
@@ -149,7 +177,7 @@ const ConfirmDialog = (props: Props) => {
                 }}
             >
                 <DialogContentText>
-                    <Typography>{dialogProps?.dialogMessage}</Typography>
+                    {dialogProps?.dialogMessage}
                 </DialogContentText>
                 {isTableMultiAction && (
                     <DialogContentText>
@@ -169,7 +197,11 @@ const ConfirmDialog = (props: Props) => {
                 <Button onClick={onClose}>
                     {dialogProps?.cancelButtonText || t('buttons.cancel')}
                 </Button>
-                <Button variant="contained" onClick={handleConfirm}>
+                <Button
+                    variant="contained"
+                    color={dialogProps?.destructive ? 'error' : 'primary'}
+                    onClick={handleConfirm}
+                >
                     {dialogProps?.confirmButtonText || t('buttons.confirm')}
                 </Button>
             </StyledDialogActions>

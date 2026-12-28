@@ -51,7 +51,7 @@ import {
 } from './ProfileStyles';
 import { useGlobalStore } from 'state/stores/global';
 import NotificationsDialog from 'views/ViewStudySet/NotificationsDialog/NotificationsDialog';
-import { downloadTypeItems } from 'shared/components/downloadTypeItems';
+import { defaultDownloadTypeItems } from 'shared/components/downloadTypeItems';
 import AppearanceSection from './Appearance/AppearanceSection';
 
 const LOADING_IDS = {
@@ -83,7 +83,7 @@ const CustomizationTab = ({ userData }: Props) => {
             preferredDateFormat,
             preferredTimeFormat = TIME_FORMATS.TWELVE_HOUR,
             showSeconds = false,
-            confirmDestructiveActions = true,
+            confirmDestructiveActions,
             defaultDownloadFormat = DOWNLOAD_FILE_TYPES.JSON,
             ttsVoice = '',
             hapticsEnabled = true,
@@ -193,7 +193,7 @@ const CustomizationTab = ({ userData }: Props) => {
             <ActionColumn>
                 <ActionHeader>
                     <LanguageIcon />
-                    <Typography variant="h6">
+                    <Typography variant="h6" component="h2">
                         {t('profile.interfaceLanguage')}
                     </Typography>
                 </ActionHeader>
@@ -235,7 +235,9 @@ const CustomizationTab = ({ userData }: Props) => {
             <ActionColumn>
                 <ActionHeader>
                     <Label />
-                    <Typography variant="h6">{t('profile.labels')}</Typography>
+                    <Typography variant="h6" component="h2">
+                        {t('profile.labels')}
+                    </Typography>
                 </ActionHeader>
                 <Button
                     variant="outlined"
@@ -248,7 +250,7 @@ const CustomizationTab = ({ userData }: Props) => {
             <ActionColumn>
                 <ActionHeader>
                     <Palette />
-                    <Typography variant="h6">
+                    <Typography variant="h6" component="h2">
                         {t('profile.namedColors')}
                     </Typography>
                 </ActionHeader>
@@ -264,7 +266,7 @@ const CustomizationTab = ({ userData }: Props) => {
             <ActionColumn>
                 <ActionHeader>
                     <NotificationsIcon />
-                    <Typography variant="h6">
+                    <Typography variant="h6" component="h2">
                         {t('profile.notifications')}
                     </Typography>
                 </ActionHeader>
@@ -283,7 +285,7 @@ const CustomizationTab = ({ userData }: Props) => {
             <ActionColumn>
                 <ActionHeader>
                     <DateRangeIcon />
-                    <Typography variant="h6">
+                    <Typography variant="h6" component="h2">
                         {t('profile.dateFormat')}
                     </Typography>
                 </ActionHeader>
@@ -310,7 +312,7 @@ const CustomizationTab = ({ userData }: Props) => {
             <ActionColumn>
                 <ActionHeader>
                     <AccessTimeIcon />
-                    <Typography variant="h6">
+                    <Typography variant="h6" component="h2">
                         {t('profile.timeFormat')}
                     </Typography>
                 </ActionHeader>
@@ -338,7 +340,7 @@ const CustomizationTab = ({ userData }: Props) => {
             <ActionColumn>
                 <ActionHeader>
                     <AccessTimeIcon />
-                    <Typography variant="h6">
+                    <Typography variant="h6" component="h2">
                         {t('profile.showSecondsInTimestamps')}
                     </Typography>
                 </ActionHeader>
@@ -359,7 +361,7 @@ const CustomizationTab = ({ userData }: Props) => {
             <ActionColumn>
                 <ActionHeader>
                     <WarningIcon />
-                    <Typography variant="h6">
+                    <Typography variant="h6" component="h2">
                         {t('profile.confirmDestructiveActions')}
                     </Typography>
                 </ActionHeader>
@@ -374,7 +376,7 @@ const CustomizationTab = ({ userData }: Props) => {
                     style={{ gap: '1rem', alignItems: 'center' }}
                 >
                     <Switch
-                        checked={confirmDestructiveActions}
+                        checked={confirmDestructiveActions !== false}
                         onChange={handleConfirmDestructiveToggle}
                         disabled={confirmDestructiveLoading}
                         inputProps={{
@@ -391,7 +393,7 @@ const CustomizationTab = ({ userData }: Props) => {
             <ActionColumn>
                 <ActionHeader>
                     <DownloadIcon />
-                    <Typography variant="h6">
+                    <Typography variant="h6" component="h2">
                         {t('profile.defaultDownloadFormat')}
                     </Typography>
                 </ActionHeader>
@@ -406,7 +408,7 @@ const CustomizationTab = ({ userData }: Props) => {
                             width: '10rem',
                         }}
                     >
-                        {downloadTypeItems}
+                        {defaultDownloadTypeItems}
                     </SimpleSelect>
                     {downloadFormatLoading && (
                         <CircularProgress size={24} />
@@ -416,7 +418,7 @@ const CustomizationTab = ({ userData }: Props) => {
             <ActionColumn>
                 <ActionHeader>
                     <RecordVoiceOver />
-                    <Typography variant="h6">
+                    <Typography variant="h6" component="h2">
                         {t('profile.ttsVoice')}
                     </Typography>
                 </ActionHeader>
@@ -450,7 +452,7 @@ const CustomizationTab = ({ userData }: Props) => {
             <ActionColumn>
                 <ActionHeader>
                     <Vibration />
-                    <Typography variant="h6">
+                    <Typography variant="h6" component="h2">
                         {t('profile.hapticFeedback')}
                     </Typography>
                 </ActionHeader>

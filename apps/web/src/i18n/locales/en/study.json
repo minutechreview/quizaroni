@@ -132,6 +132,7 @@
         "typeDefinitionBelow": "Type the definition below:",
         "typeTermBelow": "Type the term below:",
         "answerPlaceholder": "Enter your answer...",
+        "answerLabel": "Your answer",
         "useHint": "Use Hint ({{remaining}} remaining)",
         "hintPenaltySuffix": "({{points}} pts)",
         "hint1FirstLetter": "Hint 1: First letter is \"{{letter}}\"",
@@ -169,13 +170,13 @@
         "streak": "{{count}} Streak",
         "score": "Score: {{score}}",
         "progress": "Card {{current}} of {{total}}",
-        "audioOn": "Audio On",
-        "audioOff": "Audio Off",
-        "settings": "Settings"
+        "settings": "Settings",
+        "audio": "Audio"
     },
     "matching": {
         "time": "Time: {{time}}",
         "matched": "Matched: {{matched}}/{{total}}",
+        "round": "Round {{round}} of {{total}}",
         "terms": "Terms",
         "definitions": "Definitions",
         "questions": "Questions",

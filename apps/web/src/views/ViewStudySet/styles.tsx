@@ -7,6 +7,7 @@ import {
     Paper,
     Tab,
     Tabs,
+    TextField,
     Typography,
 } from '@mui/material';
 import { styled } from '@mui/system';
@@ -147,7 +148,7 @@ export const StudyModeGrid = styled('div')({
     gridTemplateColumns: 'repeat(2, minmax(0, 1fr))',
     gridAutoRows: '1fr',
     gap: '0.75rem',
-    '@container (min-width: 30rem)': {
+    '@container (min-width: 42rem)': {
         gridTemplateColumns: 'repeat(3, minmax(0, 1fr))',
     },
 });
@@ -169,40 +170,40 @@ export const MasteryItem = styled('li')({
 });
 
 export const StudyModePaper = styled(Paper)(({ theme }) => ({
-    fontSize: '1rem',
+    '--pasta-bg': theme.palette.other.surface,
     display: 'flex',
     flexDirection: 'column',
-    justifyContent: 'center',
     alignItems: 'center',
-    padding: '0.75rem 0.5rem',
-    userSelect: 'none',
-    cursor: 'pointer',
-    minHeight: '6rem',
+    justifyContent: 'center',
+    gap: '0.375rem 0.75rem',
+    minHeight: '5.75rem',
+    padding: '0.75rem',
     position: 'relative',
-    overflow: 'hidden',
-    transition: 'all 0.3s cubic-bezier(0.4, 0, 0.2, 1)',
-    boxShadow:
-        theme.palette.mode === 'dark'
-            ? 'none'
-            : '0 0.125rem 0.5rem rgba(0, 0, 0, 0.06)',
-    border:
-        theme.palette.mode === 'light'
-            ? '1px solid rgba(0, 0, 0, 0.08)'
-            : 'none',
-    '&:hover': {
-        background: theme.palette.action.hover,
-        transform: 'translateY(-0.25rem)',
-        boxShadow:
-            theme.palette.mode === 'dark'
-                ? 'none'
-                : `0 0.375rem 1rem ${alpha(theme.palette.primary.main, 0.12)}, 0 0.125rem 0.5rem rgba(0, 0, 0, 0.06)`,
+    textAlign: 'center',
+    userSelect: 'none',
+    color: theme.palette.text.primary,
+    backgroundColor: theme.palette.other.surface,
+    border: `1px solid ${theme.palette.divider}`,
+    borderRadius: '0.625rem',
+    '&:hover:not([aria-disabled])': {
+        borderColor: theme.palette.text.primary,
+    },
+    '&[aria-disabled]': {
+        cursor: 'not-allowed',
+        borderStyle: 'dashed',
+        filter: 'grayscale(1)',
+        opacity: 0.55,
+    },
+    // The shape sits beside the label once both fit.
+    '@container (min-width: 26rem)': {
+        flexDirection: 'row',
+        justifyContent: 'flex-start',
+        textAlign: 'left',
     },
 })) as typeof Paper;
 
 export const StudyModeTitle = styled(BoldTypography)({
-    fontSize: '0.875rem',
-    width: '100%',
-    textAlign: 'center',
+    fontSize: '1rem',
     lineHeight: 1.2,
     // Let long labels wrap and break instead of clipping against the tile edge.
     overflowWrap: 'anywhere',
@@ -232,6 +233,24 @@ export const CardFiltersContainer = styled(SpacedFlexContainer)({
     flexWrap: 'wrap',
     gap: '0.75rem 1rem',
 });
+
+// Search, sort and layout stay together when the filters wrap.
+export const CardControls = styled('div')({
+    display: 'flex',
+    flexWrap: 'wrap',
+    flexGrow: 1,
+    minWidth: 0,
+    alignItems: 'center',
+    justifyContent: 'flex-end',
+    gap: '0.75rem 1rem',
+});
+
+export const CardSearchField = styled(TextField)(({ theme }) => ({
+    flex: '1 1 12rem',
+    [theme.breakpoints.up('sm')]: {
+        maxWidth: '20rem',
+    },
+}));
 
 export const SortCardsDropdown = styled(FormControl)({
     width: '14rem',

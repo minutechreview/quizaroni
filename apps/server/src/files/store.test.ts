@@ -86,12 +86,54 @@ describe('copyAll', () => {
     });
 });
 
+test('sizes come from disk, and 0 for what is not there', () => {
+    put(KEY);
+    put(`${SET_ID}/${OTHER_ID}`, new Uint8Array(100));
+    put(`${OTHER_ID}/${FILE_ID}`, new Uint8Array(5));
+    expect(store.fileBytes(KEY)).toBe(PNG.length);
+    expect(store.fileBytes(`${OTHER_ID}/${OTHER_ID}`)).toBe(0);
+    expect(store.fileBytes('../x')).toBe(0);
+    expect(store.studysetBytes(SET_ID)).toBe(PNG.length + 100);
+    expect(store.studysetBytes(FILE_ID)).toBe(0);
+    expect(store.studysetBytes('..')).toBe(0);
+});
+
+test('removeCardFiles removes only the named card files and never throws', () => {
+    const avatar = `avatars/u1/${FILE_ID}`;
+    const other = `${OTHER_ID}/${FILE_ID}`;
+    for (const key of [KEY, other, avatar]) put(key);
+    store.removeCardFiles([KEY, avatar, '../x', `${SET_ID}/${OTHER_ID}`]);
+    expect(existsSync(store.pathOf(KEY)!)).toBe(false);
+    expect(existsSync(store.pathOf(other)!)).toBe(true);
+    expect(existsSync(store.pathOf(avatar)!)).toBe(true);
+});
+
 test('deleteStudysetFiles removes only the named sets', () => {
     put(KEY);
     put(`${OTHER_ID}/${FILE_ID}`);
     store.deleteStudysetFiles([SET_ID, '..', 'not-a-uuid']);
     expect(existsSync(join(store.filesDir, SET_ID))).toBe(false);
     expect(existsSync(store.pathOf(`${OTHER_ID}/${FILE_ID}`)!)).toBe(true);
+});
+
+test('pruneStudysetFiles keeps only the given files', () => {
+    const gone = KEY.slice(0, -1) + '0';
+    const other = `${OTHER_ID}/${FILE_ID}`;
+    for (const key of [KEY, gone, other]) put(key);
+    store.pruneStudysetFiles(SET_ID, new Set([KEY]));
+    expect(existsSync(store.pathOf(KEY)!)).toBe(true);
+    expect(existsSync(store.pathOf(gone)!)).toBe(false);
+    expect(existsSync(store.pathOf(other)!)).toBe(true);
+});
+
+test('pruneStudysetFiles accepts a missing folder and ignores a bad id', () => {
+    const error = spyOn(console, 'error').mockImplementation(() => {});
+    put(KEY);
+    store.pruneStudysetFiles(OTHER_ID, new Set());
+    store.pruneStudysetFiles('..', new Set());
+    expect(error).not.toHaveBeenCalled();
+    expect(existsSync(store.pathOf(KEY)!)).toBe(true);
+    error.mockRestore();
 });
 
 test('deleteAvatars removes only the named user avatar dir', () => {

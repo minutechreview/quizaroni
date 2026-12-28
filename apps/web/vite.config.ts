@@ -61,27 +61,27 @@ export default defineConfig({
                 name: 'Quizaroni',
                 short_name: 'Quizaroni',
                 description:
-                    "Turn any topic into flashcards you'll actually enjoy studying. Create study sets, study with 5 modes and spaced repetition, and share publicly — free forever.",
+                    'A free flashcard app with five ways to study and spaced repetition. Import your Quizlet or Anki decks, keep studying offline, and share the sets you make.',
                 start_url: '/',
                 scope: '/',
                 display: 'standalone',
                 orientation: 'portrait-primary',
-                background_color: '#2b2b2b',
-                theme_color: '#2b2b2b',
+                background_color: '#1b1c21',
+                theme_color: '#25262d',
                 categories: ['education', 'productivity'],
                 icons: [
                     {
-                        src: '/icon-192x192.png',
+                        src: '/app-icon-192.png',
                         sizes: '192x192',
                         type: 'image/png',
                     },
                     {
-                        src: '/icon-512x512.png',
+                        src: '/app-icon-512.png',
                         sizes: '512x512',
                         type: 'image/png',
                     },
                     {
-                        src: '/icon-512x512-maskable.png',
+                        src: '/app-icon-512-maskable.png',
                         sizes: '512x512',
                         type: 'image/png',
                         purpose: 'maskable',
@@ -115,6 +115,10 @@ export default defineConfig({
                     '**/splash/**',
                     '**/screenshot-*.png',
                     '**/og-image.png',
+                    // Font subsets for other scripts, cached on first use.
+                    '**/source-sans-3-{cyrillic,greek,latin-ext,vietnamese}*',
+                    // Large libraries that only an Office export needs.
+                    '**/office*-*.js',
                 ],
                 navigateFallback: '/index.html',
                 navigateFallbackDenylist: [
@@ -124,18 +128,45 @@ export default defineConfig({
                     /^\/setup(?:[/?]|$)/,
                 ],
                 runtimeCaching: [
-                    // Self-host card files and avatars, same origin only.
-                    // A key never gets new bytes, so cache-first is safe.
                     {
-                        urlPattern: /\/api\/files\//,
+                        urlPattern: /\/assets\/source-sans-3-.*\.woff2$/,
                         handler: 'CacheFirst',
                         options: {
+                            cacheName: 'font-subsets',
+                            expiration: { maxEntries: 20 },
+                        },
+                    },
+                    // Self-host card files and avatars, same origin only.
+                    // The server is asked first, because an admin can run
+                    // clean-photos, which changes stored images. The cache is
+                    // for when it can't be reached: offline, too slow, or
+                    // answering with a 5xx while it restarts.
+                    {
+                        urlPattern: /\/api\/files\//,
+                        handler: 'NetworkFirst',
+                        options: {
                             cacheName: FILES_CACHE_NAME,
+                            networkTimeoutSeconds: 5,
                             expiration: {
                                 maxEntries: 1000,
                                 maxAgeSeconds: 60 * 60 * 24 * 365,
                             },
                             cacheableResponse: { statuses: [200] },
+                            // Safari asks for clips in ranges, also of a
+                            // cached one.
+                            rangeRequests: true,
+                            // An arrow function, because this is copied into
+                            // the service worker as text.
+                            plugins: [
+                                {
+                                    fetchDidSucceed: async ({ response }) => {
+                                        if (response.status >= 500) {
+                                            throw new Error('Server error');
+                                        }
+                                        return response;
+                                    },
+                                },
+                            ],
                         },
                     },
                     {

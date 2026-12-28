@@ -1,5 +1,4 @@
 import { Add, Logout as LogoutIcon } from '@mui/icons-material';
-import logoUrl from '../../resources/logo.webp';
 import {
     AppBar,
     Toolbar,
@@ -9,10 +8,12 @@ import {
 } from '@mui/material/';
 import { lazy, Suspense, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useNavigate } from 'react-router-dom';
+import { Link as RouterLink, useNavigate } from 'react-router-dom';
 import ProfileDropdown from 'views/Profile/ProfileDropdown';
 import { useTheme } from 'theme/useTheme';
+import LogoMark from 'shared/components/LogoMark/LogoMark';
 import { ROUTES } from 'shared/constants';
+import { DISPLAY_FONT } from 'shared/theme/fonts';
 import NavDrawer from './NavDrawer';
 import {
     AuthenticationButton,
@@ -30,7 +31,6 @@ import DarkModeToggleButton from './DarkModeToggleButton';
 import { useAuth } from 'shared/auth/useAuth';
 import { useClassesEnabled } from 'state/api/teacherAPI';
 import { QUERY_PARAMS } from 'shared/constants';
-import { useCreateStudysetAction } from 'hooks/useCreateStudysetAction';
 import { useLogout } from 'hooks/useLogout';
 
 // Lazy: both read the local database (Dexie), which the landing page doesn't need.
@@ -59,7 +59,6 @@ const NavBar = (props: Props) => {
 
     const [showDropdown, setShowDropdown] = useState(false);
     const dropdownRef = useRef(null);
-    const { createAndOpen: handleCreateStudyset } = useCreateStudysetAction();
     const handleLogout = useLogout();
 
     const displayDropdown = () => {
@@ -89,20 +88,15 @@ const NavBar = (props: Props) => {
                         gap: '12px',
                     }}
                 >
-                    <img
-                        src={logoUrl}
-                        alt={t('nav.logoAlt')}
-                        style={{
-                            width: '40px',
-                            height: '40px',
-                            borderRadius: '8px',
-                        }}
-                    />
+                    <LogoMark label={t('nav.logoAlt')} size="2.75rem" />
                     <Typography
-                        color="primary"
                         sx={{
-                            fontSize: '2rem',
-                            fontWeight: 700,
+                            fontFamily: DISPLAY_FONT,
+                            fontSize: {
+                                xs: '1.75rem',
+                                md: '1.5rem',
+                                lg: '1.75rem',
+                            },
                         }}
                     >
                         Quizaroni
@@ -111,7 +105,9 @@ const NavBar = (props: Props) => {
                 {isMobile && <NavDrawer />}
                 {!isMobile && (
                     <NavItemsContainer>
-                        <NavLinksContainer>
+                        <NavLinksContainer
+                            aria-label={t('nav.primaryNavigation')}
+                        >
                             <StyledNavLink to="/">
                                 {t('nav.home')}
                             </StyledNavLink>
@@ -125,11 +121,17 @@ const NavBar = (props: Props) => {
                             )}
                             <CreateStudySetButton
                                 variant="contained"
-                                onClick={handleCreateStudyset}
+                                component={RouterLink}
+                                to={ROUTES.CREATE}
                                 startIcon={<Add />}
                             >
                                 {t('nav.createStudySet')}
                             </CreateStudySetButton>
+                            {authenticated && (
+                                <StyledNavLink to="/import">
+                                    {t('nav.import')}
+                                </StyledNavLink>
+                            )}
                         </NavLinksContainer>
                         <NavRightActions>
                             <Suspense fallback={null}>

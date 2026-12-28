@@ -76,6 +76,9 @@ describe('useFileUpload', () => {
 
         await result.current.uploadFile([cat()], 'term');
 
+        expect(api.initiateMultipartUpload).toHaveBeenCalledWith(
+            expect.objectContaining({ size: 3 })
+        );
         expect(fetchMock).toHaveBeenCalledWith(
             '/api/files/upload-part/u1/1',
             expect.objectContaining({ method: 'PUT' })
@@ -87,14 +90,27 @@ describe('useFileUpload', () => {
                 association: 'term',
             })
         );
-        expect(onFileUploaded).toHaveBeenCalledWith({
-            ...UPLOADED,
-            association: 'term',
-        });
+        expect(onFileUploaded).toHaveBeenCalledWith(
+            { ...UPLOADED, association: 'term' },
+            false
+        );
         expect(invalidate).toHaveBeenCalledWith({
             queryKey: ['studysets'],
             refetchType: 'none',
         });
+    });
+
+    it('says when the server attached the file, outside the file itself', async () => {
+        api.completeMultipartUpload.mockResolvedValue({
+            ...UPLOADED,
+            attached: true,
+        });
+        const { result, onFileUploaded } = setup();
+        await result.current.uploadFile([cat()], 'term');
+        expect(onFileUploaded).toHaveBeenCalledWith(
+            { ...UPLOADED, association: 'term' },
+            true
+        );
     });
 
     it('rejects when a part comes back without an ETag', async () => {

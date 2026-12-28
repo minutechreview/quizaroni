@@ -105,6 +105,7 @@
         "typeDefinitionBelow": "Tapez la définition ci-dessous :",
         "typeTermBelow": "Tapez le terme ci-dessous :",
         "answerPlaceholder": "Saisissez votre réponse...",
+        "answerLabel": "Votre réponse",
         "useHint": "Utiliser un indice ({{remaining}} restant(s))",
         "hintPenaltySuffix": "({{points}} pts)",
         "hint1FirstLetter": "Indice 1 : La première lettre est « {{letter}} »",
@@ -142,13 +143,13 @@
         "streak": "Série : {{count}}",
         "score": "Score : {{score}}",
         "progress": "Carte {{current}} sur {{total}}",
-        "audioOn": "Audio activé",
-        "audioOff": "Audio désactivé",
+        "audio": "Audio",
         "settings": "Paramètres"
     },
     "matching": {
         "time": "Temps : {{time}}",
         "matched": "Associées : {{matched}}/{{total}}",
+        "round": "Manche {{round}} sur {{total}}",
         "terms": "Termes",
         "definitions": "Définitions",
         "questions": "Questions",

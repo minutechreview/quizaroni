@@ -14,9 +14,21 @@ export type ServerConfig = {
     trustProxy: boolean;
     insecureCookies: boolean;
     aiChat: boolean;
+    imageSearch: boolean;
+    textbooks: boolean;
+    driveBackup: boolean;
     publish: boolean;
+    /** Youngest age that can sign up, in years; 0 means nobody is asked. */
+    minAge: number;
     classes: boolean;
     stream: boolean;
+    leaderboards: boolean;
+    /** Card images and audio per account, in bytes; 0 means no limit. */
+    storageQuotaBytes: number;
+    /** Study sets per account; 0 means no limit. */
+    maxSets: number;
+    /** Study sets per account on Explore; 0 means no limit. */
+    maxPublishedSets: number;
     openBrowser: boolean;
 };
 
@@ -31,6 +43,12 @@ export class ConfigError extends Error {}
 
 export const DEFAULT_PORT = 8080;
 export const DEFAULT_HOST = '127.0.0.1';
+export const DEFAULT_STORAGE_QUOTA_MB = 1000;
+export const DEFAULT_MAX_SETS = 1000;
+export const DEFAULT_MAX_PUBLISHED_SETS = 100;
+const BYTES_PER_MB = 1_000_000;
+const MAX_LIMIT = 1_000_000_000;
+const MAX_MIN_AGE = 99;
 const DEFAULT_DATA_DIR = 'data';
 const DEV_DEFAULTS: ConfigDefaults = {
     dataDir: DEFAULT_DATA_DIR,
@@ -44,10 +62,11 @@ export const USAGE = `Usage: quizaroni-server [command] [options]
 Commands:
   healthcheck          Exit 0 if the server on --host/--port (QZ_HOST/QZ_PORT) reports healthy, else 1
   feature <set>        Feature a public set on Explore (--clear to unfeature)
-  hide <set>           Take a set down: off Explore and its link, and its owner can't republish it (--clear to undo)
+  hide <set>           Take a set down: off Explore and its link, and its owner can't republish it (--clear to undo, --owner for all of its owner's listed sets)
   unpublish <set>      Take a set off Explore; its owner can publish it again
                        <set> is a study set id or its /view/ link
   import ...           Move the hosted Quizaroni into an empty data directory (server stopped)
+  clean-photos         Remove location and other hidden data from images stored before version 0.13.0 (server stopped)
   claim-links          Make password reset links for accounts without a password
                        Run "<command> --help" for a command's options
 
@@ -60,9 +79,17 @@ Options (each can also be set with the QZ_* environment variable shown):
   --trust-proxy <bool>  Trust X-Forwarded-For from one reverse proxy in front of the server (QZ_TRUST_PROXY, default false)
   --insecure-cookies <bool>  Allow session cookies over plain HTTP, for a trusted LAN without HTTPS (QZ_INSECURE_COOKIES, default false)
   --ai-chat <bool>     Let signed-in users chat with an AI provider through this server, using their own API key (QZ_AI_CHAT, default true)
+  --image-search <bool>  Let signed-in users search Wikimedia Commons for free images and add them to cards, still in development (QZ_IMAGE_SEARCH, default false)
+  --textbooks <bool>   Let signed-in users make study sets from the key terms of free OpenStax textbooks (QZ_TEXTBOOKS, default false)
+  --drive-backup <bool>  Let users back up their study sets to their own Google Drive every week; needs QZ_GOOGLE_CLIENT_ID and QZ_GOOGLE_CLIENT_SECRET (QZ_DRIVE_BACKUP, default false)
   --publish <bool>     Let users publish sets to Explore and share them by public link; off hides published sets until it's on again (QZ_PUBLISH, default true)
+  --min-age <number>   Ask for birth month and year at sign-up and refuse anyone younger than this, 0 for off (QZ_MIN_AGE, default 0)
   --classes <bool>     Turn on classrooms, still in development: teacher roles and approvals (QZ_CLASSES, default false)
   --stream <bool>      Turn on the class stream, still in development: posts, comments and live updates; needs --classes (QZ_STREAM, default false)
+  --leaderboards <bool>  Turn on class leaderboards, still in development: students can join a ranking of who studies most; needs --classes (QZ_LEADERBOARDS, default false)
+  --storage-quota-mb <number>  Card images and audio each account can store, in MB, 0 for no limit (QZ_STORAGE_QUOTA_MB, default ${DEFAULT_STORAGE_QUOTA_MB})
+  --max-sets <number>  Study sets each account can have, 0 for no limit (QZ_MAX_SETS, default ${DEFAULT_MAX_SETS})
+  --max-published-sets <number>  Study sets each account can have on Explore, 0 for no limit (QZ_MAX_PUBLISHED_SETS, default ${DEFAULT_MAX_PUBLISHED_SETS})
   --open-browser <bool>  Open the app in a browser once started (QZ_OPEN_BROWSER, default true for the standalone binary on a desktop, else false)
   --help               Show this help
 
@@ -102,9 +129,17 @@ const ENV_NAMES = {
     'trust-proxy': 'QZ_TRUST_PROXY',
     'insecure-cookies': 'QZ_INSECURE_COOKIES',
     'ai-chat': 'QZ_AI_CHAT',
+    'image-search': 'QZ_IMAGE_SEARCH',
+    textbooks: 'QZ_TEXTBOOKS',
+    'drive-backup': 'QZ_DRIVE_BACKUP',
     publish: 'QZ_PUBLISH',
+    'min-age': 'QZ_MIN_AGE',
     classes: 'QZ_CLASSES',
     stream: 'QZ_STREAM',
+    leaderboards: 'QZ_LEADERBOARDS',
+    'storage-quota-mb': 'QZ_STORAGE_QUOTA_MB',
+    'max-sets': 'QZ_MAX_SETS',
+    'max-published-sets': 'QZ_MAX_PUBLISHED_SETS',
     'open-browser': 'QZ_OPEN_BROWSER',
 } as const;
 
@@ -135,9 +170,17 @@ function parseFlags(argv: string[]): Partial<Record<OptionName, string>> {
                 'trust-proxy': { type: 'string' },
                 'insecure-cookies': { type: 'string' },
                 'ai-chat': { type: 'string' },
+                'image-search': { type: 'string' },
+                textbooks: { type: 'string' },
+                'drive-backup': { type: 'string' },
                 publish: { type: 'string' },
+                'min-age': { type: 'string' },
                 classes: { type: 'string' },
                 stream: { type: 'string' },
+                leaderboards: { type: 'string' },
+                'storage-quota-mb': { type: 'string' },
+                'max-sets': { type: 'string' },
+                'max-published-sets': { type: 'string' },
                 'open-browser': { type: 'string' },
                 help: { type: 'boolean' },
             },
@@ -160,6 +203,26 @@ function parsePort({ value, source }: Setting): number {
         );
     }
     return port;
+}
+
+function parseLimit({ value, source }: Setting): number {
+    const limit = Number(value);
+    if (!/^\d+$/.test(value) || limit > MAX_LIMIT) {
+        throw new ConfigError(
+            `${source} must be a whole number up to ${MAX_LIMIT}, 0 for no limit (got "${value}")`
+        );
+    }
+    return limit;
+}
+
+function parseMinAge({ value, source }: Setting): number {
+    const age = Number(value);
+    if (!/^\d+$/.test(value) || age > MAX_MIN_AGE) {
+        throw new ConfigError(
+            `${source} must be a whole number from 0 to ${MAX_MIN_AGE}, 0 for off (got "${value}")`
+        );
+    }
+    return age;
 }
 
 const TRUE_VALUES = new Set(['true', '1', 'yes']);
@@ -371,9 +434,17 @@ export function loadConfig(
     const trustProxy = setting('trust-proxy');
     const insecureCookies = setting('insecure-cookies');
     const aiChat = setting('ai-chat');
+    const imageSearch = setting('image-search');
+    const textbooks = setting('textbooks');
+    const driveBackup = setting('drive-backup');
     const publish = setting('publish');
+    const minAge = setting('min-age');
     const classes = setting('classes');
     const stream = setting('stream');
+    const leaderboards = setting('leaderboards');
+    const storageQuotaMb = setting('storage-quota-mb');
+    const maxSets = setting('max-sets');
+    const maxPublishedSets = setting('max-published-sets');
     const openBrowser = setting('open-browser');
 
     return {
@@ -388,9 +459,22 @@ export function loadConfig(
             ? parseBoolean(insecureCookies)
             : false,
         aiChat: aiChat ? parseBoolean(aiChat) : true,
+        imageSearch: imageSearch ? parseBoolean(imageSearch) : false,
+        textbooks: textbooks ? parseBoolean(textbooks) : false,
+        driveBackup: driveBackup ? parseBoolean(driveBackup) : false,
         publish: publish ? parseBoolean(publish) : true,
+        minAge: minAge ? parseMinAge(minAge) : 0,
         classes: classes ? parseBoolean(classes) : false,
         stream: stream ? parseBoolean(stream) : false,
+        leaderboards: leaderboards ? parseBoolean(leaderboards) : false,
+        storageQuotaBytes:
+            (storageQuotaMb
+                ? parseLimit(storageQuotaMb)
+                : DEFAULT_STORAGE_QUOTA_MB) * BYTES_PER_MB,
+        maxSets: maxSets ? parseLimit(maxSets) : DEFAULT_MAX_SETS,
+        maxPublishedSets: maxPublishedSets
+            ? parseLimit(maxPublishedSets)
+            : DEFAULT_MAX_PUBLISHED_SETS,
         openBrowser: openBrowser
             ? parseBoolean(openBrowser)
             : defaults.openBrowser,

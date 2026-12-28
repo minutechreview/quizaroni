@@ -1,6 +1,7 @@
 import type { Database } from 'bun:sqlite';
-import { and, desc, eq } from 'drizzle-orm';
+import { and, eq } from 'drizzle-orm';
 import { type Context, Hono, type MiddlewareHandler } from 'hono';
+import { activityRoutes } from './activity/routes';
 import { adminRoutes } from './admin/routes';
 import { type AiDeps, aiRoutes } from './ai/routes';
 import { AUTH_BASE_PATH, type AuthHandle } from './auth/auth';
@@ -11,13 +12,18 @@ import { StreamHub } from './classes/stream-hub';
 import type { Db } from './db';
 import { sanitizeLogArg } from './db/errors';
 import { studyset } from './db/schema';
+import { DriveBackups } from './drive-backup/backups';
+import { driveBackupRoutes } from './drive-backup/routes';
 import { type FeedbackDeps, feedbackRoutes } from './feedback/routes';
 import { fileRoutes } from './files/routes';
 import { FileStore } from './files/store';
 import { UploadRegistry } from './files/uploads';
 import { apiRequestGuard } from './http/api-guard';
+import { type ImageDeps, imageRoutes } from './images/routes';
+import { type TextbookDeps, textbookRoutes } from './textbooks/routes';
 import type { Mailer } from './mail/mailer';
 import { progressRoutes } from './progress/routes';
+import { sitemapSets } from './public/explore';
 import { publicRoutes } from './public/routes';
 import { toPublicStudyset } from './public/views';
 import { type ReportDeps, reportRoutes } from './reports/routes';
@@ -31,6 +37,12 @@ import {
 import { setupRoutes } from './setup/routes';
 import type { SetupGate } from './setup/setup';
 import { LISTED } from './studysets/gate';
+import {
+    AccountLimitError,
+    type AccountLimits,
+    AccountQuota,
+    NO_LIMITS,
+} from './studysets/quota';
 import { studysetRoutes } from './studysets/routes';
 import { StudysetTooLargeError } from './studysets/store';
 import { isStudysetUUID } from './studysets/updates';
@@ -49,11 +61,19 @@ export type AppDeps = {
     trustProxy: boolean;
     files: FileStore;
     uploads?: UploadRegistry;
+    /** Per-account storage quota and set cap; omitted means none. */
+    limits?: AccountLimits;
     mailer: Mailer;
     /** Providers with a sign-in route; omitted means none. */
     social?: readonly SocialProviderId[];
     /** Omitted means AI chat is off. */
     ai?: AiDeps;
+    /** Omitted means image search is off. */
+    images?: ImageDeps;
+    /** Omitted means open textbooks are off. */
+    textbooks?: TextbookDeps;
+    /** Omitted means Google Drive backup is off. */
+    driveBackups?: DriveBackups;
     /** Omitted means feedback is off. */
     feedback?: FeedbackDeps;
     reports?: ReportDeps;
@@ -63,6 +83,8 @@ export type AppDeps = {
     classes?: boolean;
     /** The class stream, still in development; needs classes. Omitted means off. */
     stream?: boolean;
+    /** Class leaderboards, still in development; needs classes. Omitted means off. */
+    leaderboards?: boolean;
     /** Fans out live stream updates; the caller keeps it to close streams on shutdown. */
     streamHub?: StreamHub;
     /** Tests only: the stream heartbeat interval. */
@@ -71,6 +93,8 @@ export type AppDeps = {
     classJoinLimits?: JoinLimits;
     /** Tests only: the per-teacher limit on student-account uploads. */
     classBulkStudentLimits?: { windowMs: number; max: number };
+    /** Tests only: the hourly limit on new publishes. */
+    publishLimit?: { windowMs: number; max: number };
 };
 
 const REVALIDATE = 'public, max-age=0, must-revalidate';
@@ -114,21 +138,33 @@ export function createApp({
     trustProxy,
     files,
     uploads = new UploadRegistry(files),
+    limits = NO_LIMITS,
     mailer,
     social,
     ai = { enabled: false },
+    images = { enabled: false },
+    textbooks = { enabled: false },
+    driveBackups = new DriveBackups({
+        db,
+        mailer,
+        publicUrl: () => auth().publicUrl,
+    }),
     feedback = {},
     reports = {},
     publish = false,
     classes = false,
     stream = false,
+    leaderboards = false,
     streamHub = new StreamHub(),
     streamHeartbeatMs,
     classJoinLimits,
     classBulkStudentLimits,
+    publishLimit,
 }: AppDeps): Hono {
     const app = new Hono();
     const streamOn = classes && stream;
+    const leaderboardsOn = classes && leaderboards;
+    const quota = new AccountQuota(files, limits);
 
     app.get('/api/health', (c) => {
         try {
@@ -156,12 +192,21 @@ export function createApp({
 
     app.route(
         '/api/studysets',
-        studysetRoutes({ db, auth, files, classes, publish })
+        studysetRoutes({
+            db,
+            auth,
+            files,
+            quota,
+            classes,
+            publish,
+            maxPublishedSets: limits.maxPublishedSets,
+            publishLimit,
+        })
     );
 
     app.route(
         '/api/files',
-        fileRoutes({ db, auth, files, uploads, classes, publish })
+        fileRoutes({ db, auth, files, uploads, quota, classes, publish })
     );
 
     app.route('/api/public', publicRoutes({ db, publish }));
@@ -172,7 +217,13 @@ export function createApp({
     // needs every route the web app calls to exist.
     app.route(
         '/api/teacher',
-        teacherRoutes({ db, auth, enabled: classes, stream: streamOn })
+        teacherRoutes({
+            db,
+            auth,
+            enabled: classes,
+            stream: streamOn,
+            leaderboards: leaderboardsOn,
+        })
     );
 
     app.route(
@@ -188,10 +239,28 @@ export function createApp({
             streamEnabled: streamOn,
             streamHub,
             streamHeartbeatMs,
+            leaderboardsEnabled: leaderboardsOn,
         })
     );
 
-    app.route('/api/ai', aiRoutes({ auth, ...ai }));
+    app.route(
+        '/api/activity',
+        activityRoutes({ db, auth, enabled: leaderboardsOn })
+    );
+
+    app.route('/api/ai', aiRoutes({ db, auth, ...ai }));
+
+    app.route(
+        '/api/images',
+        imageRoutes({ db, auth, files, quota, version, ...images })
+    );
+
+    app.route('/api/textbooks', textbookRoutes({ auth, ...textbooks }));
+
+    app.route(
+        '/api/drive-backup',
+        driveBackupRoutes({ db, auth, backups: driveBackups })
+    );
 
     app.route(
         '/api/feedback',
@@ -231,21 +300,7 @@ export function createApp({
     );
 
     app.get('/sitemap.xml', (c) => {
-        const sets = publish
-            ? db
-                  .select({
-                      studysetUUID: studyset.studysetUUID,
-                      updatedAt: studyset.updatedAt,
-                  })
-                  .from(studyset)
-                  .where(LISTED)
-                  .orderBy(
-                      desc(studyset.publishedAt),
-                      desc(studyset.studysetUUID)
-                  )
-                  .limit(SITEMAP_MAX_SETS)
-                  .all()
-            : [];
+        const sets = publish ? sitemapSets(db, SITEMAP_MAX_SETS) : [];
         return c.body(sitemapXml(auth().publicUrl, sets), 200, {
             'Content-Type': 'application/xml; charset=utf-8',
             'Cache-Control': REVALIDATE,
@@ -303,6 +358,9 @@ export function createApp({
         // The one place a set over the size cap becomes a 413.
         if (err instanceof StudysetTooLargeError) {
             return c.json({ message: 'Study set too large' }, 413);
+        }
+        if (err instanceof AccountLimitError) {
+            return c.json({ message: err.message, code: err.code }, 413);
         }
         console.error(sanitizeLogArg(err));
         if (isApiPath(c.req.path))

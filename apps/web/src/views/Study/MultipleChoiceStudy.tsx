@@ -11,6 +11,7 @@ import {
     LinearProgress,
     Alert,
 } from '@mui/material';
+import { alpha } from '@mui/material/styles';
 import { CheckCircle, Cancel } from '@mui/icons-material';
 import { motion, AnimatePresence } from 'framer-motion';
 import { isSessionFor, useStudySessionStore } from 'state/stores/studySession';
@@ -23,14 +24,19 @@ import {
 } from 'shared/types';
 import { STUDY_MODES, SCORING } from 'shared/constants';
 import StudyHeader from './shared/StudyHeader';
+import StudyCredit from './shared/StudyCredit';
 import StudyResults from './shared/StudyResults';
 import SettingsDialog from './shared/SettingsDialog';
 import { useLastSessionSettings } from './shared/useLastSessionSettings';
 import { useChangeSettings } from './shared/useChangeSettings';
 import { useFrozenAnswerSide } from './shared/useFrozenAnswerSide';
+import ClipButtons from 'components/CardMedia/ClipButtons';
+import { usePromptAudio } from 'shared/audio/usePromptAudio';
+import { clipsOn } from 'shared/utilities/cardFiles';
 import { useScrollToTop } from './shared/useScrollToTop';
 import { sidesFor } from 'shared/utilities/studySettings';
 import { useResumeCheck } from './shared/useResumeCheck';
+import { shuffle } from 'shared/utilities/shuffle';
 import { pickCards } from 'shared/utilities/studyCardFilter';
 import { BasePage } from 'styles/AppStyles';
 import { cardTextSx } from 'styles/cardText';
@@ -138,6 +144,13 @@ const MultipleChoiceStudy = ({
     // A settings change keeps the key, so an answered card keeps its options
     // and feedback; the next card or session changes it.
     const { cardKey, side } = useFrozenAnswerSide(activeSession, currentCard);
+    const promptSide = side === 'term' ? 'definition' : 'term';
+    usePromptAudio({
+        card: currentCard,
+        cardKey,
+        side: promptSide,
+        enabled: !!activeSession?.settings.audioEnabled && !showResults,
+    });
     const pageRef = useScrollToTop(cardKey);
 
     // The feedback opens above the options, which can be off screen from Submit.
@@ -215,7 +228,7 @@ const MultipleChoiceStudy = ({
         const otherCards = pool.filter(
             (card) => card.cardUUID !== correctCard.cardUUID
         );
-        const shuffledOthers = [...otherCards].sort(() => Math.random() - 0.5);
+        const shuffledOthers = shuffle(otherCards);
 
         for (const card of shuffledOthers) {
             if (options.length === 4) break;
@@ -236,7 +249,7 @@ const MultipleChoiceStudy = ({
             });
         }
 
-        return options.sort(() => Math.random() - 0.5);
+        return shuffle(options);
     };
 
     const handleSubmit = useCallback(
@@ -414,6 +427,7 @@ const MultipleChoiceStudy = ({
     return (
         <BasePage
             ref={pageRef}
+            data-study-page
             sx={{
                 mt: 0,
                 display: 'flex',
@@ -436,6 +450,7 @@ const MultipleChoiceStudy = ({
                 onToggleAudio={handleAudioToggle}
                 onSettings={() => setShowSettings(true)}
             />
+            <StudyCredit credits={studyset.credits} />
 
             {/* Top Spacer */}
             <Box sx={{ pt: '4rem' }} />
@@ -484,6 +499,7 @@ const MultipleChoiceStudy = ({
                         {/* Question */}
                         <Typography
                             variant="h5"
+                            component="p"
                             sx={{
                                 fontWeight: 600,
                                 mb: '2rem',
@@ -493,6 +509,10 @@ const MultipleChoiceStudy = ({
                         >
                             {sides.prompt}
                         </Typography>
+                        <ClipButtons
+                            centered
+                            clips={clipsOn(currentCard.files, sides.promptSide)}
+                        />
 
                         {/* Feedback Alert */}
                         <AnimatePresence>
@@ -568,9 +588,22 @@ const MultipleChoiceStudy = ({
                                                 transition: 'all 0.2s ease',
                                                 backgroundColor:
                                                     showCorrectHighlight
-                                                        ? 'rgba(76, 175, 80, 0.1)'
+                                                        ? (theme) =>
+                                                              alpha(
+                                                                  theme.palette
+                                                                      .success
+                                                                      .main,
+                                                                  0.1
+                                                              )
                                                         : showWrongHighlight
-                                                          ? 'rgba(244, 67, 54, 0.1)'
+                                                          ? (theme) =>
+                                                                alpha(
+                                                                    theme
+                                                                        .palette
+                                                                        .error
+                                                                        .main,
+                                                                    0.1
+                                                                )
                                                           : 'background.paper',
                                                 borderColor:
                                                     showCorrectHighlight
@@ -672,6 +705,7 @@ const MultipleChoiceStudy = ({
             <StudyResults
                 open={showResults}
                 result={sessionResult}
+                credits={studyset.credits}
                 onClose={() => setShowResults(false)}
                 onStudyAgain={handleStudyAgain}
                 // Assignment accuracy is per session, so no partial retries.

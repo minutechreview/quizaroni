@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, test } from 'bun:test';
+import { MAX_STUDYSET_BYTES } from '@quizaroni/shared-types';
 import { eq } from 'drizzle-orm';
 import type { Db } from '../db';
 import { studyset } from '../db/schema';
@@ -12,7 +13,7 @@ import {
 } from '../testing/studysets';
 import { buildDuplicate, duplicateStudysets } from './duplicate';
 import { createStudyset, type Row, StudysetTooLargeError, toView, viewBytes } from './store';
-import { DEFAULT_STUDYSET_METADATA, MAX_STUDYSET_BYTES } from './updates';
+import { DEFAULT_STUDYSET_METADATA } from './updates';
 
 let current: ReturnType<typeof openTestDb> | undefined;
 
@@ -57,7 +58,9 @@ const SOURCE: Row = {
     featuredAt: null,
     hiddenAt: null,
     saveCount: 0,
+    revision: 7,
     copiedFrom: null,
+    credits: null,
 };
 
 describe('buildDuplicate', () => {
@@ -79,6 +82,7 @@ describe('buildDuplicate', () => {
             lastViewed: T1,
             createdAt: T1,
             updatedAt: T1,
+            revision: 0,
         });
         const ids = copy.cards.flatMap((card) => [
             card.cardUUID,

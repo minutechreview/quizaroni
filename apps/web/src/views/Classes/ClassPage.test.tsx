@@ -1,6 +1,12 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, it, vi } from 'vite-plus/test';
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import {
+    cleanup,
+    fireEvent,
+    render,
+    screen,
+    within,
+} from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { HttpError } from 'state/api/apiClient';
 import ClassPage from './ClassPage';
@@ -71,6 +77,20 @@ vi.mock('./ClassAssignments', () => ({
     ),
 }));
 
+vi.mock('./ClassLeaderboard', () => ({
+    default: ({
+        viewerRole,
+        setId,
+    }: {
+        viewerRole: string;
+        setId: string | null;
+    }) => (
+        <p>
+            leaderboard:{viewerRole}:{setId ?? 'all'}
+        </p>
+    ),
+}));
+
 vi.mock('./People', () => ({
     default: ({ viewerRole }: { viewerRole: string }) => (
         <p>people:{viewerRole}</p>
@@ -109,9 +129,9 @@ beforeEach(() => {
     mocks.toast.error.mockClear();
 });
 
-const renderPage = () =>
+const renderPage = (search = '') =>
     render(
-        <MemoryRouter initialEntries={['/classes/c1']}>
+        <MemoryRouter initialEntries={[`/classes/c1${search}`]}>
             <Routes>
                 <Route path="/classes/:classId" element={<ClassPage />} />
                 <Route path="/classes" element={<p>classes-list</p>} />
@@ -134,6 +154,51 @@ const openDelete = () => {
 
 const openPeople = () =>
     fireEvent.click(screen.getByRole('tab', { name: 'classes.people.tab' }));
+
+describe('ClassPage leaderboard tab', () => {
+    const tab = () =>
+        screen.queryByRole('tab', { name: 'classes.leaderboard.tab' });
+    const open = (
+        role: string,
+        leaderboard?: { enabled: boolean; joined: boolean },
+        search = ''
+    ) => {
+        mocks.detail = done({ ...CLASS, role, joinCode: null, leaderboard });
+        renderPage(search);
+    };
+
+    it('is hidden when the server has no leaderboards', () => {
+        open('student');
+        expect(tab()).toBeNull();
+    });
+
+    it('opens the leaderboard', () => {
+        open('student', { enabled: true, joined: false });
+        fireEvent.click(tab()!);
+        expect(screen.getByText('leaderboard:student:all')).toBeTruthy();
+    });
+
+    it('opens from a link, on the linked set', () => {
+        const link = '?tab=leaderboard&set=s1';
+        open('student', { enabled: true, joined: false }, link);
+        expect(screen.getByText('leaderboard:student:s1')).toBeTruthy();
+        cleanup();
+        // Without a leaderboard, the link still opens the class.
+        open('student', undefined, link);
+        expect(screen.getByText('sets:student')).toBeTruthy();
+    });
+
+    it('while off, stays for teachers and for students who joined', () => {
+        open('student', { enabled: false, joined: false });
+        expect(tab()).toBeNull();
+        cleanup();
+        open('student', { enabled: false, joined: true });
+        expect(tab()).not.toBeNull();
+        cleanup();
+        open('co_teacher', { enabled: false, joined: false });
+        expect(tab()).not.toBeNull();
+    });
+});
 
 describe('ClassPage', () => {
     it('is a not-found page for a class the user is not in', () => {

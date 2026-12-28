@@ -4,27 +4,35 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vite-plus/test'
 import { renderHook, waitFor } from '@testing-library/react';
 import {
     focusManager,
+    onlineManager,
     QueryClient,
     QueryClientProvider,
 } from '@tanstack/react-query';
 import {
+    assignedStudysetsIn,
     isCompleteStudyset,
     PublishStudysetError,
+    StudysetConflictError,
     settleOfflineSetWrites,
     useBatchDeleteStudysets,
     useCopyPublicStudyset,
     useBatchDuplicateStudysets,
+    useBatchUpdateStudysetLabels,
+    useCreateNote,
     useCreateStudyset,
+    useDeleteNote,
     useDeleteStudyset,
     useDuplicateStudyset,
+    useEditNote,
     useGetAllStudysets,
     useGetStudyset,
     usePublishStudyset,
     useUpdateStudyset,
 } from './studysetsAPI';
-import { isHttpStatus } from './apiClient';
+import { HttpError, isHttpStatus } from './apiClient';
 import type { SetSource } from '../../analytics/events';
 import { EMPTY_CARD } from 'shared/constants';
+import type { Card, Studyset } from 'shared/types';
 import en from 'i18n/locales/en/common.json';
 import { getDatabase, resetDatabase } from 'state/local/db';
 import { LOCAL_DATA_OWNER_KEY } from 'state/local/owner';
@@ -91,6 +99,70 @@ describe('isCompleteStudyset', () => {
         ['null', null, false],
     ])('%s -> %s', (_label, item, expected) => {
         expect(isCompleteStudyset(item)).toBe(expected);
+    });
+});
+
+describe('useBatchUpdateStudysetLabels', () => {
+    afterEach(() => vi.unstubAllGlobals());
+
+    it('tells the server to add the labels', async () => {
+        const fetchMock = vi.fn(
+            async (_url: RequestInfo | URL, _init?: RequestInit) =>
+                new Response(JSON.stringify({ message: 'ok' }), {
+                    status: 200,
+                    headers: { 'Content-Type': 'application/json' },
+                })
+        );
+        vi.stubGlobal('fetch', fetchMock);
+        const qc = new QueryClient();
+        const { result } = renderHook(() => useBatchUpdateStudysetLabels(), {
+            wrapper: ({ children }) => (
+                <QueryClientProvider client={qc}>
+                    {children}
+                </QueryClientProvider>
+            ),
+        });
+
+        await result.current.mutateAsync({
+            studysetUpdates: [[ID, ['Bio']]],
+            mode: 'add',
+        });
+
+        const [url, init] = fetchMock.mock.calls[0]!;
+        expect(String(url)).toContain('/batch-update-studyset-labels');
+        expect(JSON.parse(String(init?.body))).toEqual({
+            studysetUpdates: [[ID, ['Bio']]],
+            mode: 'add',
+        });
+    });
+});
+
+describe('assignedStudysetsIn', () => {
+    const studysets = [
+        { studysetUUID: ID, title: 'Cells', classes: [{ id: 'k1', name: 'Bio' }] },
+    ];
+    const body = (extra: object = {}) =>
+        JSON.stringify({
+            message: 'assigned',
+            code: 'STUDYSET_ASSIGNED',
+            studysets,
+            ...extra,
+        });
+
+    it('reads the sets a refused delete names', () => {
+        expect(assignedStudysetsIn(new HttpError(409, '', body()))).toEqual(
+            studysets
+        );
+    });
+
+    it.each([
+        ['another status', new HttpError(400, '', body())],
+        ['another 409', new HttpError(409, '', body({ code: 'OTHER' }))],
+        ['no sets', new HttpError(409, '', body({ studysets: [] }))],
+        ['a body that is not JSON', new HttpError(409, '', '<html>')],
+        ['another error', new Error('offline')],
+    ])('ignores %s', (_label, error) => {
+        expect(assignedStudysetsIn(error)).toBeUndefined();
     });
 });
 
@@ -463,8 +535,25 @@ describe('useUpdateStudyset failures', () => {
     });
 
     afterEach(() => {
+        onlineManager.setOnline(true);
         vi.unstubAllGlobals();
         vi.restoreAllMocks();
+    });
+
+    // Only the editor opts out (#667).
+    it('waits for the connection by default', async () => {
+        const fetchMock = vi.fn(() => Promise.resolve(ok()));
+        vi.stubGlobal('fetch', fetchMock);
+        const { result } = renderUpdate();
+        onlineManager.setOnline(false);
+
+        result.current.mutate(request);
+        await waitFor(() => expect(result.current.isPaused).toBe(true));
+        expect(fetchMock).not.toHaveBeenCalled();
+        expect(toastMock.error).not.toHaveBeenCalled();
+
+        onlineManager.setOnline(true);
+        await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
     });
 
     it('shows a save-failed toast', async () => {
@@ -490,12 +579,12 @@ describe('useUpdateStudyset failures', () => {
             'fetch',
             vi.fn(() => Promise.resolve(failed()))
         );
-        const { result } = renderUpdate({ errorToast: 'create.errorUpdate' });
+        const { result } = renderUpdate({ errorToast: 'create.saveFailed' });
 
         await result.current.mutateAsync(request).catch(() => {});
 
         expect(toastMock.error).toHaveBeenCalledWith(
-            'create.errorUpdate',
+            'create.saveFailed',
             expect.anything()
         );
     });
@@ -823,6 +912,706 @@ describe('useUpdateStudyset overlapping saves', () => {
     });
 });
 
+// #610: a save built from an old copy must not undo what was saved since.
+describe('useUpdateStudyset with a stale copy', () => {
+    const card = (n: number) => ({
+        ...EMPTY_CARD,
+        cardUUID: `cccccccc-cccc-4ccc-8ccc-${String(n).padStart(12, '0')}`,
+        term: `term ${n}`,
+        definition: `definition ${n}`,
+    });
+    const loaded = {
+        ...validSet,
+        revision: 1,
+        cards: [card(1), card(2), card(3)],
+    } as Studyset;
+    const [a, b, c] = loaded.cards as [Card, Card, Card];
+    const starred = [{ ...a, important: true }, b, c];
+    const added = Array.from({ length: 9 }, (_, i) => card(10 + i));
+    const newer = { ...loaded, revision: 2, cards: [a, b, c, ...added] };
+
+    type Body = {
+        updates: Partial<Studyset>;
+        baseRevision?: number;
+    };
+
+    // Answers like the server: 409 with the stored set unless the revision fits.
+    const stubServer = (stored: Studyset) => {
+        const server = { stored, sent: [] as Body[] };
+        vi.stubGlobal(
+            'fetch',
+            vi.fn(async (_url: string, init: RequestInit) => {
+                const body = JSON.parse(String(init.body)) as Body;
+                server.sent.push(body);
+                const { baseRevision, updates } = body;
+                const stale =
+                    baseRevision !== undefined &&
+                    baseRevision !== server.stored.revision;
+                if (!stale) {
+                    server.stored = {
+                        ...server.stored,
+                        ...updates,
+                        revision: (server.stored.revision ?? 0) + 1,
+                    };
+                }
+                return new Response(
+                    JSON.stringify({ message: '', studyset: server.stored }),
+                    { status: stale ? 409 : 200 }
+                );
+            })
+        );
+        return server;
+    };
+
+    const respondAlways = (body: string) => {
+        const fetchMock = vi.fn(async () => new Response(body, { status: 409 }));
+        vi.stubGlobal('fetch', fetchMock);
+        return fetchMock;
+    };
+
+    const render = (options?: Parameters<typeof useUpdateStudyset>[0]) => {
+        const qc = new QueryClient();
+        qc.setQueryData(['studysets', ID], { studyset: loaded });
+        const wrapper = ({ children }: { children: React.ReactNode }) => (
+            <QueryClientProvider client={qc}>{children}</QueryClientProvider>
+        );
+        const { result } = renderHook(() => useUpdateStudyset(options), {
+            wrapper,
+        });
+        const save = (updates: object, base?: Studyset) =>
+            result.current.mutateAsync({ studysetUUID: ID, updates, base });
+        const cached = () =>
+            qc.getQueryData<{ studyset: Studyset }>(['studysets', ID])?.studyset;
+        return { result, save, cached };
+    };
+
+    beforeEach(() => vi.clearAllMocks());
+    afterEach(() => vi.unstubAllGlobals());
+
+    it('names the revision a content save was built from', async () => {
+        const server = stubServer(loaded);
+        const { save } = render();
+        await save({ cards: starred }, loaded);
+        expect(server.sent).toEqual([
+            { studysetUUID: ID, updates: { cards: starred }, baseRevision: 1 },
+        ]);
+    });
+
+    it('sends no revision for view state or display settings', async () => {
+        const server = stubServer(newer);
+        const { result, save } = render();
+        await save({ lastViewed: NOW }, loaded);
+        await result.current.mutateAsync({
+            studysetUUID: ID,
+            updates: { terminology: 'Q/A' },
+            isMetadataUpdate: true,
+        });
+        expect(server.sent.map((body) => body.baseRevision)).toEqual([
+            undefined,
+            undefined,
+        ]);
+    });
+
+    it('sends -1 when it does not know the revision', async () => {
+        const server = stubServer(newer);
+        const { save } = render();
+        await save({ cards: starred }, { ...loaded, revision: undefined });
+        expect(server.sent.map((body) => body.baseRevision)).toEqual([-1, 2]);
+        expect(server.stored.cards).toHaveLength(12);
+
+        await expect(save({ title: 'No base' })).rejects.toThrow();
+        expect(server.sent.at(-1)?.baseRevision).toBe(-1);
+    });
+
+    it('merges a star into the cards added on another device', async () => {
+        const server = stubServer(newer);
+        const { save, cached } = render();
+        await save({ cards: starred }, loaded);
+        expect(server.sent.map((body) => body.baseRevision)).toEqual([1, 2]);
+        expect(server.stored.cards).toEqual([...starred, ...added]);
+        await waitFor(() => expect(cached()?.cards).toHaveLength(12));
+        expect(cached()?.cards[0]?.important).toBe(true);
+        expect(toastMock.error).not.toHaveBeenCalled();
+    });
+
+    it("builds a queued save on the previous one's response", async () => {
+        const server = stubServer(newer);
+        const { save, cached } = render();
+        const first = save({ cards: starred }, loaded);
+        // Built from the optimistic cards, as a second click would be.
+        const both = [starred[0]!, { ...b, important: true }, c];
+        const second = save({ cards: both }, { ...loaded, cards: starred });
+        await Promise.all([first, second]);
+        expect(server.sent.map((body) => body.baseRevision)).toEqual([1, 2, 3]);
+        expect(server.stored.cards).toEqual([...both, ...added]);
+        await waitFor(() => expect(cached()?.cards).toHaveLength(12));
+    });
+
+    it('keeps an order changed elsewhere when only a star changed here', async () => {
+        const server = stubServer({ ...newer, cards: [c, b, a] });
+        await render().save({ cards: starred }, loaded);
+        expect(server.stored.cards).toEqual([c, b, starred[0]]);
+    });
+
+    it('lets a drag on the set page win over an order changed elsewhere', async () => {
+        const server = stubServer({ ...newer, cards: [c, b, a] });
+        await render().save({ cards: [b, a, c] }, loaded);
+        expect(server.stored.cards).toEqual([b, a, c]);
+        expect(toastMock.error).not.toHaveBeenCalled();
+    });
+
+    it('gives up after 3 merges', async () => {
+        const fetchMock = respondAlways(JSON.stringify({ studyset: newer }));
+        await expect(
+            render().save({ cards: starred }, loaded)
+        ).rejects.toMatchObject({ status: 409 });
+        expect(fetchMock).toHaveBeenCalledTimes(4);
+        expect(toastMock.error).toHaveBeenCalledTimes(1);
+    });
+
+    it.each([
+        ['is not JSON', '<html>conflict</html>'],
+        [
+            'holds a malformed set',
+            JSON.stringify({
+                studyset: { ...newer, cards: [{ ...a, files: undefined }] },
+            }),
+        ],
+    ])('fails when the 409 body %s', async (_name, body) => {
+        const fetchMock = respondAlways(body);
+        await expect(
+            render().save({ cards: starred }, loaded)
+        ).rejects.toMatchObject({ name: 'HttpError', status: 409 });
+        expect(fetchMock).toHaveBeenCalledTimes(1);
+    });
+
+    describe('for an editor that asks', () => {
+        const editor = { optimistic: false, askOnConflict: true };
+
+        it.each([
+            [
+                'the same card',
+                [{ ...a, term: 'theirs' }, b, c],
+                [{ ...a, term: 'mine' }, b, c],
+                'card',
+            ],
+            ['the order', [c, b, a], [b, a, c], 'order'],
+        ])('stops when both sides changed %s', async (_n, theirs, mine, kind) => {
+            const server = stubServer({ ...newer, cards: theirs });
+            const { save, cached } = render(editor);
+            const error = await save({ cards: mine }, loaded).catch((e) => e);
+            expect(error).toBeInstanceOf(StudysetConflictError);
+            expect(error.current).toEqual({ ...newer, cards: theirs });
+            expect(error.conflicts).toMatchObject([{ kind }]);
+            expect(server.sent).toHaveLength(1);
+            expect(toastMock.error).not.toHaveBeenCalled();
+            expect(cached()).toEqual(loaded);
+        });
+
+        it('merges without asking when nothing overlaps', async () => {
+            const server = stubServer(newer);
+            await render(editor).save({ title: 'Mine', cards: starred }, loaded);
+            expect(server.stored).toMatchObject({
+                title: 'Mine',
+                cards: [...starred, ...added],
+            });
+        });
+    });
+});
+
+// #611: a star clicked right after a note change must build on that change.
+describe('note saves and card saves of one set', () => {
+    const NOTE = '44444444-4444-4444-8444-444444444444';
+    const ADDED = '55555555-5555-4555-8555-555555555555';
+    const card = {
+        ...EMPTY_CARD,
+        cardUUID: 'cccccccc-cccc-4ccc-8ccc-cccccccccccc',
+        term: 'T',
+        definition: 'D',
+        notes: [{ noteUUID: NOTE, text: 'old' }],
+    };
+    const loaded = {
+        ...validSet,
+        revision: 1,
+        cards: [card],
+    } as unknown as Studyset;
+    const at = { studysetUUID: ID, cardUUID: card.cardUUID };
+    const star = {
+        studysetUUID: ID,
+        updates: { cards: [{ ...card, important: true }] },
+        base: loaded,
+    } as Parameters<ReturnType<typeof useUpdateStudyset>['mutate']>[0];
+
+    type Notes = { noteUUID: string; text: string }[];
+    type Sent = {
+        path: string;
+        body: {
+            noteUUID?: string;
+            text?: string;
+            updates?: Partial<Studyset>;
+            baseRevision?: number;
+        };
+    };
+
+    const changeNotes = (notes: Notes, { path, body }: Sent): Notes => {
+        if (path === 'create-note') {
+            return [...notes, { noteUUID: ADDED, text: '' }];
+        }
+        if (path === 'delete-note') {
+            return notes.filter((note) => note.noteUUID !== body.noteUUID);
+        }
+        return notes.map((note) =>
+            note.noteUUID === body.noteUUID
+                ? { ...note, text: body.text ?? '' }
+                : note
+        );
+    };
+
+    // Handles a request only when the test answers it, oldest first.
+    const holdServer = () => {
+        const server = { stored: loaded, sent: [] as Sent[] };
+        const pending: ((fail: boolean) => void)[] = [];
+        const respond = (request: Sent): Response => {
+            const { path, body } = request;
+            const { stored } = server;
+            const reply = (status = 200) =>
+                new Response(
+                    JSON.stringify({
+                        message: '',
+                        studyset: server.stored,
+                        ...(path === 'create-note' && { noteUUID: ADDED }),
+                    }),
+                    { status }
+                );
+            if (path === 'get-studyset') return reply();
+            const { baseRevision, updates } = body;
+            if (
+                baseRevision !== undefined &&
+                baseRevision !== stored.revision
+            ) {
+                return reply(409);
+            }
+            server.stored = {
+                ...stored,
+                ...(updates ?? {
+                    cards: stored.cards.map((c) => ({
+                        ...c,
+                        notes: changeNotes(c.notes as Notes, request),
+                    })) as Card[],
+                }),
+                revision: (stored.revision ?? 0) + 1,
+            };
+            return reply();
+        };
+        vi.stubGlobal(
+            'fetch',
+            vi.fn((url: string, init: RequestInit) => {
+                const request = {
+                    path: url.split('/').at(-1)!,
+                    body: JSON.parse(String(init.body)),
+                };
+                server.sent.push(request);
+                return new Promise<Response>((resolve) =>
+                    pending.push((fail) =>
+                        resolve(
+                            fail
+                                ? new Response('{}', { status: 500 })
+                                : respond(request)
+                        )
+                    )
+                );
+            })
+        );
+        const answer = async (fail = false) => {
+            await waitFor(() => expect(pending).not.toHaveLength(0));
+            pending.shift()!(fail);
+        };
+        const paths = () => server.sent.map(({ path }) => path);
+        return { server, answer, paths };
+    };
+
+    const render = (options?: Parameters<typeof useUpdateStudyset>[0]) => {
+        const qc = new QueryClient({
+            defaultOptions: { queries: { staleTime: Infinity, retry: false } },
+        });
+        qc.setQueryData(['studysets', ID], { studyset: loaded });
+        const cached = () =>
+            qc.getQueryData<{ studyset: Studyset }>(['studysets', ID])!.studyset;
+        const stars: boolean[] = [];
+        qc.getQueryCache().subscribe(() => {
+            const { important } = cached().cards[0]!;
+            if (stars.at(-1) !== important) stars.push(important);
+        });
+        const wrapper = ({ children }: { children: React.ReactNode }) => (
+            <QueryClientProvider client={qc}>{children}</QueryClientProvider>
+        );
+        const { result } = renderHook(
+            () => ({
+                // On screen, so an invalidation refetches it.
+                set: useGetStudyset({ studysetUUID: ID }),
+                update: useUpdateStudyset(options),
+                create: useCreateNote(),
+                edit: useEditNote(),
+                remove: useDeleteNote(),
+            }),
+            { wrapper }
+        );
+        return { qc, result, cached, stars };
+    };
+    type Hooks = ReturnType<typeof render>['result']['current'];
+
+    // Long enough for a request that shouldn't go out to go out.
+    const settle = () => new Promise((resolve) => setTimeout(resolve, 20));
+
+    const CHANGES: [string, (hooks: Hooks) => void, Notes][] = [
+        [
+            'edit-note',
+            (hooks) =>
+                hooks.edit.mutate({ ...at, noteUUID: NOTE, text: 'new' }),
+            [{ noteUUID: NOTE, text: 'new' }],
+        ],
+        [
+            'create-note',
+            (hooks) => hooks.create.mutate(at),
+            [
+                { noteUUID: NOTE, text: 'old' },
+                { noteUUID: ADDED, text: '' },
+            ],
+        ],
+        [
+            'delete-note',
+            (hooks) => hooks.remove.mutate({ ...at, noteUUID: NOTE }),
+            [],
+        ],
+    ];
+
+    const edit = (text: string) => ({ ...at, noteUUID: NOTE, text });
+    const textIn = (set: Studyset) => set.cards[0]?.notes[0]?.text;
+
+    beforeEach(() => vi.clearAllMocks());
+    afterEach(() => {
+        vi.unstubAllGlobals();
+        vi.restoreAllMocks();
+    });
+
+    it.each(CHANGES)(
+        '%s then a star: the star waits and builds on the note',
+        async (path, change, notes) => {
+            const { server, answer, paths } = holdServer();
+            const { result, cached, stars } = render();
+
+            change(result.current);
+            result.current.update.mutate(star);
+            await settle();
+            expect(paths()).toEqual([path]);
+
+            await answer();
+            await answer();
+            await waitFor(() => expect(cached().revision).toBe(3));
+            await settle();
+
+            expect(paths()).toEqual([path, 'update-studyset']);
+            expect(server.sent[1]?.body).toMatchObject({
+                baseRevision: 2,
+                updates: { cards: [{ important: true, notes }] },
+            });
+            expect(server.stored.cards).toMatchObject([
+                { important: true, notes },
+            ]);
+            expect(cached().cards).toEqual(server.stored.cards);
+            expect(stars).toEqual([false, true]);
+        }
+    );
+
+    it.each(CHANGES)(
+        'a star then %s: the note waits for the star',
+        async (path, change, notes) => {
+            const { answer, paths } = holdServer();
+            const { result, cached, stars } = render();
+
+            result.current.update.mutate(star);
+            change(result.current);
+            await settle();
+            expect(paths()).toEqual(['update-studyset']);
+
+            await answer();
+            await answer();
+            await waitFor(() => expect(cached().revision).toBe(3));
+            await settle();
+
+            expect(paths()).toEqual(['update-studyset', path]);
+            expect(cached().cards).toMatchObject([{ important: true, notes }]);
+            expect(stars).toEqual([false, true]);
+        }
+    );
+
+    it.each(CHANGES)(
+        'a failed %s then a star: the star is still saved',
+        async (path, change) => {
+            const { answer, paths } = holdServer();
+            const { result, cached } = render();
+
+            change(result.current);
+            result.current.update.mutate(star);
+            await settle();
+            expect(paths()).toEqual([path]);
+
+            await answer(true);
+            await answer();
+            await waitFor(() => expect(cached().revision).toBe(2));
+            await settle();
+
+            expect(paths()).toEqual([path, 'update-studyset']);
+            expect(cached().cards).toMatchObject([
+                { important: true, notes: card.notes },
+            ]);
+        }
+    );
+
+    it.each(CHANGES)('a failed %s reloads the set', async (path, change) => {
+        const { answer, paths } = holdServer();
+        const { result } = render();
+
+        change(result.current);
+        await answer(true);
+
+        await waitFor(() => expect(paths()).toEqual([path, 'get-studyset']));
+        await answer();
+    });
+
+    it('shows a saved note when the editor save after it fails', async () => {
+        const { answer, paths } = holdServer();
+        const { result, cached } = render({
+            optimistic: false,
+            errorToast: false,
+        });
+
+        result.current.edit.mutate({ ...at, noteUUID: NOTE, text: 'new' });
+        result.current.update.mutate({
+            studysetUUID: ID,
+            updates: { title: 'Mine' },
+            base: loaded,
+        });
+        await answer();
+        await answer(true);
+
+        await waitFor(() => expect(cached().revision).toBe(2));
+        expect(textIn(cached())).toBe('new');
+        expect(cached().title).toBe(loaded.title);
+        await settle();
+        // A refetch would reload the editor's form over its unsaved edits.
+        expect(paths()).toEqual(['edit-note', 'update-studyset']);
+    });
+
+    it('shows an edited note before it is saved', async () => {
+        const { answer } = holdServer();
+        const { result, cached } = render();
+
+        result.current.edit.mutate(edit('new'));
+        await waitFor(() => expect(textIn(cached())).toBe('new'));
+        expect(cached().revision).toBe(1);
+
+        await answer();
+        await waitFor(() => expect(cached().revision).toBe(2));
+        expect(textIn(cached())).toBe('new');
+    });
+
+    // The tests below check the cache before the reload is answered, since
+    // the reload can fail too.
+    it('keeps a saved note when the star after it fails', async () => {
+        const { answer, paths } = holdServer();
+        const { result, cached } = render();
+
+        result.current.edit.mutate(edit('new'));
+        result.current.update.mutate(star);
+        await answer();
+        await answer(true);
+
+        await waitFor(() => expect(paths().at(-1)).toBe('get-studyset'));
+        expect(cached().revision).toBe(2);
+        expect(cached().cards).toMatchObject([
+            { important: false, notes: [{ text: 'new' }] },
+        ]);
+        await answer();
+    });
+
+    it('puts the old text back when every edit fails', async () => {
+        const { answer, paths } = holdServer();
+        const { result, cached } = render();
+
+        result.current.edit.mutate(edit('B'));
+        result.current.edit.mutate(edit('C'));
+        await waitFor(() => expect(textIn(cached())).toBe('C'));
+        await answer(true);
+        await answer(true);
+
+        await waitFor(() => expect(paths().at(-1)).toBe('get-studyset'));
+        expect(textIn(cached())).toBe('old');
+        await answer();
+    });
+
+    it('keeps a reloaded set as it is when an edit fails', async () => {
+        const { answer, paths } = holdServer();
+        const { qc, result, cached } = render();
+
+        result.current.edit.mutate(edit('new'));
+        await waitFor(() => expect(textIn(cached())).toBe('new'));
+        // The server saved the edit and a reload brought it in, but the
+        // edit's own answer is lost.
+        const newer = { ...cached(), revision: 5, title: 'Renamed' };
+        qc.setQueryData(['studysets', ID], { studyset: newer });
+        await answer(true);
+
+        await waitFor(() => expect(paths().at(-1)).toBe('get-studyset'));
+        expect(cached()).toEqual(newer);
+        await answer();
+    });
+
+    it('saves the edited text with a star made on an edit that fails', async () => {
+        const { server, answer, paths } = holdServer();
+        const { result, cached } = render();
+
+        result.current.edit.mutate(edit('new'));
+        await waitFor(() => expect(textIn(cached())).toBe('new'));
+        const base = cached();
+        result.current.update.mutate({
+            studysetUUID: ID,
+            updates: { cards: [{ ...base.cards[0]!, important: true }] },
+            base,
+        });
+        await answer(true);
+        await answer();
+
+        await waitFor(() => expect(cached().revision).toBe(2));
+        await settle();
+        expect(paths()).toEqual(['edit-note', 'update-studyset']);
+        expect(cached().cards).toEqual(server.stored.cards);
+        expect(cached().cards).toMatchObject([
+            { important: true, notes: [{ text: 'new' }] },
+        ]);
+    });
+
+    it('puts the old text back without a reload when an editor save fails too', async () => {
+        const { answer, paths } = holdServer();
+        const { result, cached } = render({
+            optimistic: false,
+            errorToast: false,
+        });
+
+        result.current.edit.mutate(edit('new'));
+        result.current.update.mutate({
+            studysetUUID: ID,
+            updates: { title: 'Mine' },
+            base: loaded,
+        });
+        await waitFor(() => expect(textIn(cached())).toBe('new'));
+        await answer(true);
+        await answer(true);
+
+        await waitFor(() => expect(textIn(cached())).toBe('old'));
+        await settle();
+        expect(paths()).toEqual(['edit-note', 'update-studyset']);
+    });
+});
+
+describe('card data across a load and a save', () => {
+    const card = {
+        ...EMPTY_CARD,
+        cardUUID: 'cccccccc-cccc-4ccc-8ccc-000000000001',
+        term: 'cell',
+        definition: 'unit of life',
+        files: [
+            {
+                association: 'term',
+                key: 'k1',
+                name: 'dated.png',
+                signedURL: '/api/files/k1',
+                size: 1,
+                uploadedAt: NOW,
+            },
+            {
+                association: 'term',
+                key: 'k2',
+                name: 'bad date.png',
+                signedURL: '/api/files/k2',
+                size: 1,
+                uploadedAt: 'yesterday',
+            },
+        ],
+        notes: [
+            {
+                noteUUID: 'dddddddd-dddd-4ddd-8ddd-000000000001',
+                text: 'dated',
+                createdAt: NOW,
+            },
+            {
+                noteUUID: 'dddddddd-dddd-4ddd-8ddd-000000000002',
+                text: 'undated',
+            },
+            {
+                noteUUID: 'dddddddd-dddd-4ddd-8ddd-000000000003',
+                text: 'bad date',
+                createdAt: 'yesterday',
+            },
+        ],
+    };
+    const stored = { ...validSet, revision: 1, cards: [card] };
+
+    afterEach(() => vi.unstubAllGlobals());
+
+    it('keeps note and file dates when a loaded set is saved', async () => {
+        const saves: { updates: Partial<Studyset> }[] = [];
+        vi.stubGlobal(
+            'fetch',
+            vi.fn(async (url: string, init: RequestInit) => {
+                if (url.endsWith('/update-studyset')) {
+                    saves.push(JSON.parse(String(init.body)));
+                }
+                return new Response(
+                    JSON.stringify({ message: '', studyset: stored })
+                );
+            })
+        );
+        const qc = new QueryClient();
+        const { result } = renderHook(
+            () => ({
+                load: useGetStudyset({ studysetUUID: ID }),
+                save: useUpdateStudyset(),
+            }),
+            {
+                wrapper: ({ children }: { children: React.ReactNode }) => (
+                    <QueryClientProvider client={qc}>
+                        {children}
+                    </QueryClientProvider>
+                ),
+            }
+        );
+        await waitFor(() => expect(result.current.load.data).toBeDefined());
+        const loaded = result.current.load.data!.studyset;
+
+        await result.current.save.mutateAsync({
+            studysetUUID: ID,
+            updates: {
+                cards: loaded.cards.map((c) => ({ ...c, important: true })),
+            },
+            base: loaded,
+        });
+
+        expect(saves).toHaveLength(1);
+        const [sent] = saves[0]!.updates.cards!;
+        expect(sent!.important).toBe(true);
+        expect(sent!.notes.map((n) => [n.text, n.createdAt])).toEqual([
+            ['dated', NOW],
+            ['undated', undefined],
+            ['bad date', undefined],
+        ]);
+        expect(sent!.files.map((f) => [f.key, f.uploadedAt])).toEqual([
+            ['k1', NOW],
+            ['k2', undefined],
+        ]);
+    });
+});
+
 describe('useCopyPublicStudyset', () => {
     const respond = (status: number, body: unknown) =>
         Promise.resolve(
@@ -986,6 +1775,7 @@ describe('duplicating sets', () => {
 
 describe('useCreateStudyset', () => {
     afterEach(() => {
+        onlineManager.setOnline(true);
         vi.unstubAllGlobals();
         vi.restoreAllMocks();
     });
@@ -1018,6 +1808,19 @@ describe('useCreateStudyset', () => {
         );
         return renderHook(() => useCreateStudyset(source), { wrapper }).result;
     };
+
+    it('waits for the connection by default', async () => {
+        const fetchMock = stubCreate();
+        const result = renderCreate();
+        onlineManager.setOnline(false);
+
+        result.current.mutate();
+        await waitFor(() => expect(result.current.isPaused).toBe(true));
+        expect(fetchMock).not.toHaveBeenCalled();
+
+        onlineManager.setOnline(true);
+        await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+    });
 
     it('tracks set-created with its source on success', async () => {
         const track = vi.fn();
@@ -1227,6 +2030,26 @@ describe('offline set copies', () => {
         await result.current.mutateAsync({ studysetUUID: ID });
         await settleOfflineSetWrites();
         expect(await offlineSetRepository.get(ID)).toBeUndefined();
+    });
+
+    it('a refused delete keeps the device copy', async () => {
+        await seedCopy();
+        vi.stubGlobal(
+            'fetch',
+            vi.fn(() => Promise.resolve(json({ message: 'assigned' }, 409)))
+        );
+        const { result } = renderHook(
+            () => [useDeleteStudyset(), useBatchDeleteStudysets()] as const,
+            { wrapper: wrapperFor(client()) }
+        );
+
+        const [one, many] = result.current;
+        await expect(one.mutateAsync({ studysetUUID: ID })).rejects.toThrow();
+        await expect(
+            many.mutateAsync({ studysetUUIDs: [ID] })
+        ).rejects.toThrow();
+        await settleOfflineSetWrites();
+        expect(await offlineSetRepository.get(ID)).toEqual(validSet);
     });
 
     it('batch-deleting sets drops their device copies', async () => {

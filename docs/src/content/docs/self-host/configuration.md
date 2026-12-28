@@ -58,11 +58,37 @@ Flag: `--open-browser <bool>`. Open the app in a browser once the server starts.
 
 Flag: `--ai-chat <bool>`. Default `true`. Let signed-in users chat with an AI provider through this server, using their own API key.
 
+### `QZ_IMAGE_SEARCH`
+
+Flag: `--image-search <bool>`. Default `false`. Let signed-in users search Wikimedia Commons for free images and add them to cards. Still in development.
+
+Searches go through this server, so Wikimedia sees the server's address and the search terms. Results aren't filtered for age.
+
+### `QZ_TEXTBOOKS`
+
+Flag: `--textbooks <bool>`. Default `false`. Let signed-in users make study sets from the key terms of free [OpenStax](https://openstax.org/) textbooks. See [Sets from textbooks](/guide/textbooks/).
+
+The server gets the books' key terms from `textbooks.quizaroni.com` and keeps a copy in memory. It sends nothing about your users there.
+
+Most of the books are licensed [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/), which doesn't allow commercial use. If you charge for your server or run it for a business, check that license before you turn this on.
+
+### `QZ_DRIVE_BACKUP`
+
+Flag: `--drive-backup <bool>`. Default `false`. Let signed-in users back up their study sets to their own Google Drive every week. Needs `QZ_GOOGLE_CLIENT_ID` and `QZ_GOOGLE_CLIENT_SECRET`, and some setup at Google: see [Google Drive backup](/self-host/sign-in-providers/#google-drive-backup).
+
 ### `QZ_PUBLISH`
 
 Flag: `--publish <bool>`. Default `true`. Let people publish their sets to **Explore**, where anyone can find, open and save them, and share them by public link.
 
 When `false`, **Publish to Explore** is gone, sets already published drop out of **Explore** and search engines, and their public links say **This set isn't available**. Turning it off unpublishes nothing: turn it back on and they're listed again. A set whose owner edits it below the publishing minimum while it's off still comes off **Explore**, as it would with publishing on. The [moderation commands](/self-host/admin/#command-line-tools) work either way.
+
+### `QZ_MIN_AGE`
+
+Flag: `--min-age <number>`. Default `0` (off). A whole number up to 99. **Create an account** first asks for birth month and year, and refuses anyone younger than this. That browser can't try again for a day.
+
+It covers sign-up by email, by invite link, and with Google or GitHub. It doesn't ask the first admin, imported accounts, accounts a teacher creates for students, or anyone who already has an account.
+
+The birth month and year aren't stored or logged; the account keeps only the time the check passed. Because the day isn't asked, someone counts as old enough from the month after their birthday month. People give their own answer, and nothing verifies it.
 
 ### `QZ_CLASSES`
 
@@ -71,6 +97,40 @@ Flag: `--classes <bool>`. Default `false`. Turn on classes: teacher roles, teach
 ### `QZ_STREAM`
 
 Flag: `--stream <bool>`. Default `false`. Turn on the class stream: posts, comments and live updates. Needs `QZ_CLASSES`. Still in development.
+
+### `QZ_LEADERBOARDS`
+
+Flag: `--leaderboards <bool>`. Default `false`. Turn on class leaderboards, which rank students by days studied, study time, sessions finished or cards answered. Needs `QZ_CLASSES`. Still in development.
+
+Nobody is on a leaderboard until they join it. From then on, the server stores which of the class's sets they study, on which days, for how long and how many cards. Leaving the leaderboard or the class deletes that. A class's teachers can turn its leaderboard off.
+
+Turning this setting off hides leaderboards but deletes nothing: turn it back on and the scores are there again. Study made while it's off isn't counted.
+
+Scores come from each student's device. The server limits them, but can't prove them, so use leaderboards for motivation, not for grades.
+
+## Limits
+
+These limits apply to each account, admins included. They cap how much of the server's disk it uses and how many sets it has on **Explore**. When someone reaches a limit, the app tells them what to delete or unpublish. Lowering a limit deletes and unpublishes nothing: an account already over it keeps everything, and can't add more until it's back under.
+
+### `QZ_STORAGE_QUOTA_MB`
+
+Flag: `--storage-quota-mb <number>`. Default `1000`. How many MB of card images and audio each account can store. `0` means no limit.
+
+An image or audio file counts at its full size in every set that has it, including duplicated, combined and saved sets. Removing it from a card and saving the set frees its space, and so does deleting the set. One exception: a file added to a new card and removed before the card was first saved counts until the set is deleted. Profile pictures and the text of sets don't count.
+
+### `QZ_MAX_SETS`
+
+Flag: `--max-sets <number>`. Default `1000`. How many study sets each account can have. `0` means no limit.
+
+Created, duplicated and saved sets all count. The text of one set is at most 400 KB, so this also limits how much text an account can store.
+
+### `QZ_MAX_PUBLISHED_SETS`
+
+Flag: `--max-published-sets <number>`. Default `100`. How many study sets each account can have on **Explore** at once. `0` means no limit.
+
+Only sets that are on **Explore** now count. Editing a published set or changing its subject is always allowed.
+
+Each account can also publish at most 20 sets an hour. That limit is fixed, and `0` doesn't turn it off. Unpublishing a set and publishing it again counts as a new publish.
 
 ## Setup without a browser
 
