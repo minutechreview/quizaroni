@@ -36,7 +36,7 @@ import {
 } from "styles/AppStyles";
 import CloseDialogButton from "components/StandardDialogTitle/StandardDialogTitle";
 import useCustomMutation from "hooks/useCustomMutation";
-import { Card, OpenCardNotes, Studyset, UUID } from "shared/types";
+import { OpenCardNotes, Studyset, UUID } from "shared/types";
 import { useMemo, useState } from "react";
 import {
   useCreateNote,
@@ -102,8 +102,8 @@ const NotesDrawer = (props: Props) => {
     isError: isCreateNoteError,
   } = useCustomMutation({
     mutation: useCreateNote,
-    successMessage: "Successfully created note",
-    errorMessage: "Error creating note",
+    successMessage: t("notesDrawer.addSuccess"),
+    errorMessage: false,
   });
 
   const {
@@ -113,8 +113,8 @@ const NotesDrawer = (props: Props) => {
     isError: isEditNoteError,
   } = useCustomMutation({
     mutation: useEditNote,
-    successMessage: "Successfully edited note",
-    errorMessage: "Error editing note",
+    successMessage: t("notesDrawer.editSuccess"),
+    errorMessage: false,
   });
 
   const { mutate: updateStudyset } = useUpdateStudyset();
@@ -129,7 +129,7 @@ const NotesDrawer = (props: Props) => {
   const sortedCards = useMemo(() => {
     if (!selectedStudyset?.cards) return [];
 
-    return selectedStudyset.cards.map((card) => {
+    return selectedStudyset.cards.map((card, index) => {
       const sortedNotes = [...card.notes];
 
       if (notesSortBy === "alphabetical") {
@@ -147,14 +147,14 @@ const NotesDrawer = (props: Props) => {
       }
       // cardOrder doesn't need sorting (preserves original order)
 
-      return { ...card, notes: sortedNotes };
+      return { card: { ...card, notes: sortedNotes }, cardNumber: index + 1 };
     });
   }, [selectedStudyset, notesSortBy, notesSortDirection]);
 
   const filteredCards = useMemo(() => {
     if (!searchQuery.trim()) return sortedCards;
     const query = searchQuery.toLowerCase();
-    return sortedCards.filter((card) =>
+    return sortedCards.filter(({ card }) =>
       card.notes.some((note) => note.text?.toLowerCase().includes(query)),
     );
   }, [sortedCards, searchQuery]);
@@ -162,7 +162,7 @@ const NotesDrawer = (props: Props) => {
   // Auto-expand cards that match search (only when search query changes)
   useEffect(() => {
     if (searchQuery.trim() && searchQuery !== lastSearchQueryRef.current) {
-      const matchingUUIDs = new Set(filteredCards.map((c) => c.cardUUID));
+      const matchingUUIDs = new Set(filteredCards.map(({ card }) => card.cardUUID));
       setOpenNotes(matchingUUIDs);
       lastSearchQueryRef.current = searchQuery;
     }
@@ -279,7 +279,9 @@ const NotesDrawer = (props: Props) => {
           }}
         >
           <NoteIcon sx={{ color: "primary.main" }} />
-          <BoldTypography variant="h5">{t("notesDrawer.title")}</BoldTypography>
+          <BoldTypography variant="h5" component="h2">
+            {t("notesDrawer.title")}
+          </BoldTypography>
         </Box>
         <Box
           sx={{
@@ -292,10 +294,6 @@ const NotesDrawer = (props: Props) => {
             <IconButton
               onClick={handleSortMenuOpen}
               size="small"
-              sx={{
-                color: "white",
-                "&:hover": { color: "primary.main" },
-              }}
             >
               <SortIcon fontSize="small" />
             </IconButton>
@@ -309,7 +307,10 @@ const NotesDrawer = (props: Props) => {
         <TextField
           fullWidth
           size="small"
-          placeholder="Search notes..."
+          placeholder={t("notesDrawer.searchPlaceholder")}
+          inputProps={{
+            "aria-label": t("notesDrawer.searchLabel"),
+          }}
           value={searchQuery}
           onChange={(e) => setSearchQuery(e.target.value)}
           sx={{
@@ -327,6 +328,7 @@ const NotesDrawer = (props: Props) => {
             endAdornment: searchQuery ? (
               <InputAdornment position="end">
                 <IconButton
+                  aria-label={t("notesDrawer.clearSearch")}
                   size="small"
                   onClick={() => setSearchQuery("")}
                   sx={{ p: 0 }}
@@ -372,7 +374,7 @@ const NotesDrawer = (props: Props) => {
 
       {filteredCards && filteredCards.length > 0 ? (
         <Box sx={{ pl: "0.5rem", pr: "1.5rem", pb: "1rem" }}>
-          {filteredCards.map((card: Card, index: number) => {
+          {filteredCards.map(({ card, cardNumber }) => {
             const { cardUUID, term, definition, notes = [] } = card;
             const noteCount = notes.length;
 
@@ -399,7 +401,7 @@ const NotesDrawer = (props: Props) => {
               >
                 <AccordionSummary
                   expandIcon={<ExpandMoreIcon />}
-                  aria-controls={`Card ${index + 1} content`}
+                  aria-controls={`Card ${cardNumber} content`}
                   sx={{
                     minHeight: "4rem !important",
                     "& .MuiAccordionSummary-content": {
@@ -424,13 +426,14 @@ const NotesDrawer = (props: Props) => {
                   >
                     <BoldTypography
                       variant="subtitle1"
+                      component="h3"
                       sx={{
                         fontSize: "0.875rem",
                         whiteSpace: "nowrap",
                       }}
                     >
                       {t("notesDrawer.card", {
-                        index: index + 1,
+                        index: cardNumber,
                       })}
                     </BoldTypography>
                     {noteCount > 0 && (
@@ -455,7 +458,6 @@ const NotesDrawer = (props: Props) => {
                     variant="caption"
                     sx={{
                       fontStyle: "italic",
-                      opacity: 0.7,
                     }}
                   >
                     {definition || t("notesDrawer.noDefinition")}
@@ -516,7 +518,7 @@ const NotesDrawer = (props: Props) => {
       ) : searchQuery ? (
         <EmptyStateBox sx={{ mt: "2rem" }}>
           <SearchIcon sx={{ fontSize: "3rem", opacity: 0.2, mb: "1rem" }} />
-          <Typography variant="h6" color="text.secondary">
+          <Typography variant="h6" component="p" color="text.secondary">
             No notes found
           </Typography>
           <Typography
@@ -530,7 +532,7 @@ const NotesDrawer = (props: Props) => {
       ) : (
         <EmptyStateBox sx={{ mt: "2rem" }}>
           <NoteIcon sx={{ fontSize: "3rem", opacity: 0.2, mb: "1rem" }} />
-          <Typography variant="h6" color="text.secondary">
+          <Typography variant="h6" component="p" color="text.secondary">
             {t("notesDrawer.noCardsInSet")}
           </Typography>
         </EmptyStateBox>
