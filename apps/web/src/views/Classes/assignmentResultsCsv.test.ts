@@ -53,6 +53,12 @@ describe('assignmentResultsCsv', () => {
     });
 });
 
+it('keeps 100 for a perfect score', () => {
+    const student = students[0]!;
+    const csv = assignmentResultsCsv([{ ...student, bestAccuracy: 99.6 }], t);
+    expect(csv).toContain('.completed,99,');
+});
+
 describe('csvDateTime', () => {
     it('is local time to the minute, blank when missing', () => {
         expect(csvDateTime(new Date(2026, 0, 2, 3, 4, 59).toISOString())).toBe(

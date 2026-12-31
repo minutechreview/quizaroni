@@ -8,9 +8,12 @@ import {
     vi,
 } from 'vite-plus/test';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { DEFAULT_ASSIGNMENT_SETTINGS } from '@quizaroni/shared-types';
+import type { ContextType } from 'react';
 import { fireConfetti } from 'shared/utilities/confetti';
 import type { StudySessionResult } from 'shared/types';
 import type { NextChapter } from 'views/Textbooks/useSetChapter';
+import { AssignmentSessionContext } from './AssignmentSessionContext';
 import StudyResults, { type ReviewLeft } from './StudyResults';
 
 const navigate = vi.hoisted(() => vi.fn());
@@ -108,7 +111,46 @@ describe('StudyResults', () => {
         });
         expect(screen.getByText('99%')).toBeTruthy();
         expect(screen.queryByText('100%')).toBeNull();
+        expect(
+            screen
+                .getByRole('progressbar', { name: 'results.accuracy' })
+                .getAttribute('aria-valuenow')
+        ).toBe('99');
         expect(screen.getByText('2m 0s')).toBeTruthy();
+    });
+
+    it('judges a 100% target by the score it shows', () => {
+        render(
+            <AssignmentSessionContext.Provider
+                value={
+                    {
+                        settings: {
+                            ...DEFAULT_ASSIGNMENT_SETTINGS,
+                            targetAccuracy: 100,
+                        },
+                    } as ContextType<typeof AssignmentSessionContext>
+                }
+            >
+                <StudyResults
+                    open
+                    result={{ ...result, assignmentAccuracy: 99.5 }}
+                    credits={undefined}
+                    onStudyAgain={onStudyAgain}
+                />
+            </AssignmentSessionContext.Provider>
+        );
+        expect(screen.getByText('results.targetNotYet 100 99')).toBeTruthy();
+    });
+
+    it('picks the headline from the score it shows', () => {
+        show(undefined, undefined, {
+            ...result,
+            totalCards: 40,
+            accuracy: 79.6,
+        });
+        expect(screen.getByText('80%')).toBeTruthy();
+        expect(screen.getByText('results.greatJob')).toBeTruthy();
+        expect(fireConfetti).toHaveBeenCalled();
     });
 
     it('celebrates a perfect session with all cards rated', () => {

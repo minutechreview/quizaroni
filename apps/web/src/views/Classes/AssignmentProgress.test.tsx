@@ -247,6 +247,28 @@ describe('AssignmentProgress', () => {
         expect(cells('Cy')[1]).toBe('—');
     });
 
+    it('shows 100% and a met 100% target only for a perfect score', () => {
+        mocks.progress = done({
+            assignment: {
+                ...ASSIGNMENT,
+                settings: {
+                    ...DEFAULT_ASSIGNMENT_SETTINGS,
+                    targetAccuracy: 100,
+                },
+            },
+            students: [
+                student({ userId: 's1', name: 'Ada', bestAccuracy: 99.6 }),
+                student({ userId: 's2', name: 'Bo', bestAccuracy: 100 }),
+            ],
+            missedCards: [],
+        });
+        renderPage();
+        expect(cells('Ada')[1]).toBe('99%');
+        expect(cells('Bo')[1]).toBe(
+            '100%classes.assignments.settings.metTarget'
+        );
+    });
+
     it('says when the class has no students', () => {
         mocks.progress = done({
             assignment: ASSIGNMENT,

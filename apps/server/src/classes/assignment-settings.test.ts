@@ -128,6 +128,7 @@ describe('meetsTarget', () => {
     test('compares the rounded percentage', () => {
         expect(meetsTarget(79.4, 80)).toBe(false);
         expect(meetsTarget(79.5, 80)).toBe(true);
+        expect(meetsTarget(99.5, 100)).toBe(false);
         expect(meetsTarget(100, 100)).toBe(true);
     });
 });

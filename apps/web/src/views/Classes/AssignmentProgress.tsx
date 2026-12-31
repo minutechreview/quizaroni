@@ -17,7 +17,7 @@ import {
     ArrowBack as ArrowBackIcon,
     Download as DownloadIcon,
 } from '@mui/icons-material';
-import { meetsTarget } from '@quizaroni/shared-types';
+import { meetsTarget, wholePercent } from '@quizaroni/shared-types';
 import { useTranslation } from 'react-i18next';
 import { Link as RouterLink, useParams } from 'react-router-dom';
 import { LoadingIndicator } from 'shared/components';
@@ -185,7 +185,7 @@ const AssignmentProgress = () => {
                                         <TableCell align="right">
                                             {s.bestAccuracy === null
                                                 ? '—'
-                                                : `${Math.round(s.bestAccuracy)}%`}
+                                                : `${wholePercent(s.bestAccuracy)}%`}
                                             {meetsTarget(
                                                 s.bestAccuracy,
                                                 targetAccuracy

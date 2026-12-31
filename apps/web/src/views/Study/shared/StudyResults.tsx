@@ -19,7 +19,7 @@ import { skippedCardCount } from 'shared/utilities/gamification';
 import type { Studyset, StudySessionResult } from 'shared/types';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
-import { meetsTarget } from '@quizaroni/shared-types';
+import { meetsTarget, wholePercent } from '@quizaroni/shared-types';
 import { PRESET_ACHIEVEMENTS } from 'shared/constants';
 import { useGamificationStore } from 'state/stores/gamification';
 import type { NextChapter } from 'views/Textbooks/useSetChapter';
@@ -100,7 +100,7 @@ const StudyResults = ({
             result &&
             !hideResults &&
             skipped === 0 &&
-            result.accuracy >= 80
+            wholePercent(result.accuracy) >= 80
         ) {
             // Trigger confetti for high scores
             fireConfetti({
@@ -123,10 +123,10 @@ const StudyResults = ({
         correctAnswers,
         score,
         timeSpent,
-        accuracy,
         streak,
         achievements,
     } = result;
+    const accuracy = wholePercent(result.accuracy);
     const missedCount = result.missedCardUUIDs?.length ?? 0;
     const firstTry = result.assignmentAccuracy;
     const showTarget =
@@ -162,11 +162,6 @@ const StudyResults = ({
             : t('review.caughtUp');
     };
     const canStudyAgain = !lastAttempt && reviewLeft !== 'loading';
-
-    // Whole percentages only, and 100% is reserved for a perfect score:
-    // 99.6% must not round up to it (#781).
-    const formatAccuracy = (value: number) =>
-        value >= 100 ? 100 : Math.min(99, Math.round(value));
 
     const formatTime = (seconds: number) => {
         // Round first so 119.6s reads as 2m 0s, never 1m 60s (#781).
@@ -333,7 +328,7 @@ const StudyResults = ({
                                     component="p"
                                     sx={{ fontWeight: 600 }}
                                 >
-                                    {formatAccuracy(accuracy)}%
+                                    {accuracy}%
                                 </Typography>
                                 <LinearProgress
                                     variant="determinate"
@@ -367,7 +362,11 @@ const StudyResults = ({
                             <Timer
                                 sx={{ fontSize: '2rem', color: 'info.main' }}
                             />
-                            <Typography variant="h6" component="p" sx={{ fontWeight: 600 }}>
+                            <Typography
+                                variant="h6"
+                                component="p"
+                                sx={{ fontWeight: 600 }}
+                            >
                                 {formatTime(timeSpent)}
                             </Typography>
                             <Typography variant="body2">
@@ -416,7 +415,7 @@ const StudyResults = ({
                                 meetsTarget(firstTry, target)
                                     ? 'results.targetReached'
                                     : 'results.targetNotYet',
-                                { target, score: formatAccuracy(firstTry) }
+                                { target, score: wholePercent(firstTry) }
                             )}
                         </Typography>
                     )}

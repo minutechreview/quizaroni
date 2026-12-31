@@ -1,3 +1,4 @@
+import { wholePercent } from '@quizaroni/shared-types';
 import type { TFunction } from 'i18next';
 import { type CsvValue, toCsv } from 'shared/utilities/csv';
 import { getDateKey } from 'shared/utilities/gamification';
@@ -39,7 +40,7 @@ export function assignmentResultsCsv(
         s.name,
         s.email,
         t(STATUS_KEYS[s.status]),
-        s.bestAccuracy === null ? null : Math.round(s.bestAccuracy),
+        s.bestAccuracy === null ? null : wholePercent(s.bestAccuracy),
         Math.round(s.timeSpentSeconds / 60),
         s.late
             ? t('classes.assignments.progress.csv.yes')

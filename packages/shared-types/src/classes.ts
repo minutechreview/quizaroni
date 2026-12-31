@@ -147,13 +147,17 @@ export const isValidAssignmentSettingsInput = (
         ([key, value]) => isSettingKey(key) && SETTING_CHECKS[key](value)
     );
 
+// The whole percentage the UI shows. Only a perfect score reads as 100%.
+export const wholePercent = (accuracy: number): number =>
+    accuracy >= 100 ? 100 : Math.min(99, Math.round(accuracy));
+
 // Compares the rounded percentage the UI shows, so "80%" never reads as
 // short of an 80% target.
 export const meetsTarget = (
     accuracy: number | null | undefined,
     target: number | null
 ): boolean =>
-    accuracy != null && target !== null && Math.round(accuracy) >= target;
+    accuracy != null && target !== null && wholePercent(accuracy) >= target;
 
 // randomBytes(32) in base64url.
 export const INVITE_TOKEN_PATTERN = /^[A-Za-z0-9_-]{43}$/;
