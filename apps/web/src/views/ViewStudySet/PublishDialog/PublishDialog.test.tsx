@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi, beforeEach } from 'vite-plus/test';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { cleanup, render, screen, fireEvent } from '@testing-library/react';
 import { ThemeProvider, createTheme } from '@mui/material/styles';
+import { toast } from 'react-toastify';
 import { SUBJECT_IDS } from '@quizaroni/shared-types';
 import { PublishStudysetError } from 'state/api/studysetsAPI';
 import { Studyset } from 'shared/types';
@@ -105,6 +106,30 @@ describe('PublishDialog', () => {
         expect(onClose).not.toHaveBeenCalled();
     });
 
+    it.each([
+        [
+            400,
+            { code: 'tooManyPublished', max: 100 },
+            'publish.errors.tooManyPublished {"max":100}',
+        ],
+        [
+            429,
+            { code: 'publishRateLimited' },
+            'publish.errors.publishRateLimited',
+        ],
+    ] as const)('shows a publish limit (%i) and stays open', (status, error, text) => {
+        publishMock.mockImplementation((_vars, options) =>
+            options.onError(new PublishStudysetError(status, [error]))
+        );
+        const { onClose } = renderDialog();
+
+        fireEvent.change(subjectSelect(), { target: { value: 'math' } });
+        fireEvent.click(screen.getByRole('button', { name: 'publish.publish' }));
+
+        expect(screen.getByText(text)).toBeTruthy();
+        expect(onClose).not.toHaveBeenCalled();
+    });
+
     it('offers Unpublish for a published set', () => {
         renderDialog(
             makeStudyset({
@@ -121,6 +146,23 @@ describe('PublishDialog', () => {
         );
     });
 
+    it.each([
+        ['publish.unpublishSuccess', undefined],
+        ['publish.unpublishSuccessLinkOn', 'ab'.repeat(16)],
+    ])('says %s after unpublishing', (text, shareToken) => {
+        unpublishMock.mockImplementation((_vars, options) =>
+            options.onSuccess()
+        );
+        renderDialog(
+            makeStudyset({
+                shareToken,
+                metadata: { publiclyViewable: true } as Studyset['metadata'],
+            })
+        );
+        fireEvent.click(screen.getByRole('button', { name: 'publish.unpublish' }));
+        expect(toast.success).toHaveBeenCalledWith(text, expect.anything());
+    });
+
     it('disables both actions while a request is pending', () => {
         publishPending = true;
         renderDialog(
@@ -134,5 +176,33 @@ describe('PublishDialog', () => {
         const unpublish = screen.getByRole('button', { name: 'publish.unpublish' });
         expect((update as HTMLButtonElement).disabled).toBe(true);
         expect((unpublish as HTMLButtonElement).disabled).toBe(true);
+    });
+
+    it('says which license a set with textbook credits is shared under', () => {
+        const by = { license: 'CC BY 4.0' };
+        const shareAlike = { license: 'CC BY-NC-SA 4.0' };
+        const note = (credits?: object[]) => {
+            cleanup();
+            renderDialog(makeStudyset({ credits } as Partial<Studyset>));
+            return screen.queryByText(/publish.licenseNote/)?.textContent;
+        };
+        expect(note()).toBeUndefined();
+        expect(note([by])).toContain('"CC BY 4.0"');
+        expect(note([by, shareAlike])).toContain('"CC BY-NC-SA 4.0"');
+    });
+
+    it("can't publish under two licenses that can't be combined", () => {
+        renderDialog(
+            makeStudyset({
+                subject: 'languages',
+                credits: [
+                    { license: 'CC BY-SA 4.0' },
+                    { license: 'CC BY-NC-SA 4.0' },
+                ],
+            } as Partial<Studyset>)
+        );
+        expect(screen.getByText('publish.errors.licenseConflict')).toBeTruthy();
+        const button = screen.getByRole('button', { name: 'publish.publish' });
+        expect((button as HTMLButtonElement).disabled).toBe(true);
     });
 });

@@ -4,6 +4,8 @@ import { AuthRequestError } from 'shared/auth/session/sessionClient';
 const BY_CODE: Record<string, ParseKeys<'auth'>> = {
     REGISTRATION_CLOSED: 'errors.registrationClosed',
     INVITE_INVALID: 'errors.inviteInvalid',
+    AGE_CHECK_REQUIRED: 'errors.birthDate',
+    INVALID_BIRTH_DATE: 'errors.birthDate',
     INVALID_TOKEN: 'errors.resetLinkInvalid',
     USER_ALREADY_EXISTS_USE_ANOTHER_EMAIL: 'errors.emailTaken',
     INVALID_EMAIL: 'errors.invalidEmail',
@@ -12,6 +14,9 @@ const BY_CODE: Record<string, ParseKeys<'auth'>> = {
     PASSWORD_TOO_LONG: 'errors.passwordLength',
     PASSWORD_UNCHANGED: 'changePassword.unchanged',
     INVALID_PASSWORD: 'changePassword.wrongCurrent',
+    ACCOUNT_BANNED: 'errors.accountBanned',
+    // The server hasn't reached its OIDC provider.
+    PROVIDER_NOT_FOUND: 'errors.socialFailed',
 };
 
 // Codes the OAuth callback puts in ?error=: Better Auth's own (lowercase) and
@@ -21,9 +26,13 @@ const OAUTH_BY_CODE: Record<string, ParseKeys<'auth'>> = {
     account_not_linked: 'errors.accountNotLinked',
     signup_disabled: 'errors.noLinkedAccount',
     SOCIAL_EMAIL_UNVERIFIED: 'errors.socialEmailUnverified',
+    SOCIAL_EMAIL_INVALID: 'errors.socialNoEmail',
+    email_not_found: 'errors.socialNoEmail',
     access_denied: 'errors.socialCancelled',
+    ACCOUNT_BANNED: 'errors.accountBanned',
     REGISTRATION_CLOSED: 'errors.registrationClosed',
     INVITE_INVALID: 'errors.inviteInvalid',
+    AGE_CHECK_REQUIRED: 'errors.birthDate',
 };
 
 const lookup = (

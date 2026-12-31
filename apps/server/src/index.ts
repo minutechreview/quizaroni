@@ -4,6 +4,7 @@ import { homedir } from 'node:os';
 import { join } from 'node:path';
 import pkg from '../package.json';
 import { createApp } from './app';
+import { AgeCheck } from './auth/age-check';
 import { createAuth, lazyAuth, scrubAuthEnv } from './auth/auth';
 import { StreamHub } from './classes/stream-hub';
 import {
@@ -30,8 +31,16 @@ import {
     type DataDirLock,
     DataDirLockedError,
 } from './data-dir-lock';
-import { closeDatabase, type Db, openDatabase } from './db';
+import {
+    closeDatabase,
+    DatabaseStateError,
+    type Db,
+    openDatabase,
+} from './db';
+import { CALLBACK_PATH, DriveBackups } from './drive-backup/backups';
+import { driveBackupClient } from './drive-backup/config';
 import { embeddedBundle } from './embedded';
+import { runCleanPhotos } from './files/clean-photos';
 import { FileStore } from './files/store';
 import { runHealthcheck } from './healthcheck';
 import { runClaimLinks } from './import/claim-links';
@@ -106,6 +115,14 @@ if (argv[0] === 'import') {
     );
 }
 
+if (argv[0] === 'clean-photos') {
+    process.exit(
+        await runCleanPhotos(argv.slice(1), process.env, process.cwd(), {
+            defaults,
+        })
+    );
+}
+
 if (argv[0] === 'claim-links') {
     process.exit(
         runClaimLinks(argv.slice(1), process.env, process.cwd(), {
@@ -148,13 +165,15 @@ process.on('uncaughtException', onStartupCrash);
 let config: ServerConfig;
 let smtp: SmtpConfig | undefined;
 let social: SocialConfig;
+let driveClient: ReturnType<typeof driveBackupClient>;
 let signupNotifyTo: string | undefined;
 let feedbackTo: string | undefined;
 let reportNotifyTo: string | undefined;
 try {
     config = loadConfig(argv, process.env, process.cwd(), defaults);
     smtp = parseSmtpConfig(process.env);
-    social = parseSocialConfig(process.env);
+    social = parseSocialConfig(process.env, config.minAge);
+    driveClient = driveBackupClient(config.driveBackup, social);
     signupNotifyTo = parseSignupNotifyEmail(process.env, smtp);
     feedbackTo = parseFeedbackEmail(process.env, smtp);
     reportNotifyTo = parseReportNotifyEmail(process.env, smtp);
@@ -182,7 +201,9 @@ try {
     ({ sqlite, db } = openDatabase(config.dataDir, bundle?.migrations));
 } catch (err) {
     failStartup(
-        `Could not open the database in ${config.dataDir}: ${(err as Error).message}`
+        err instanceof DatabaseStateError
+            ? err.message
+            : `Could not open the database in ${config.dataDir}: ${(err as Error).message}`
     );
 }
 startupCleanup.push(() => closeDatabase(sqlite));
@@ -239,6 +260,12 @@ for (const name of scrubAuthEnv(process.env)) {
     );
 }
 
+const ageCheck = new AgeCheck({
+    minAge: config.minAge,
+    secret: authSecret,
+    insecureCookies: config.insecureCookies,
+});
+
 const files = new FileStore(config.dataDir);
 files.resetStaging();
 
@@ -277,6 +304,7 @@ const auth = lazyAuth(() => {
     });
     return {
         publicUrl: authPublicUrl,
+        ageCheck,
         auth: createAuth({
             db,
             publicUrl: authPublicUrl,
@@ -285,6 +313,9 @@ const auth = lazyAuth(() => {
             mailer,
             files,
             social,
+            ageCheck,
+            onPasswordChanged: (userId) => driveBackups.suspend(userId),
+            onAccountDeleted: (userId) => driveBackups.cancel(userId),
             onSignUp: signupNotifyTo
                 ? createSignupNotifier({
                       mailer,
@@ -295,6 +326,13 @@ const auth = lazyAuth(() => {
                 : undefined,
         }),
     };
+});
+
+const driveBackups = new DriveBackups({
+    db,
+    mailer,
+    publicUrl: () => auth().publicUrl,
+    google: driveClient,
 });
 
 const streamHub = new StreamHub();
@@ -313,12 +351,22 @@ const app = createApp({
     trustProxy: config.trustProxy,
     mailer,
     social: socialProviderIds(social),
+    oidc: social.oidc,
     ai: { enabled: config.aiChat },
+    images: { enabled: config.imageSearch },
+    textbooks: { enabled: config.textbooks },
+    driveBackups,
     feedback: { to: feedbackTo },
     reports: { notifyTo: reportNotifyTo },
+    limits: {
+        storageBytes: config.storageQuotaBytes,
+        maxSets: config.maxSets,
+        maxPublishedSets: config.maxPublishedSets,
+    },
     publish: config.publish,
     classes: config.classes,
     stream: config.stream,
+    leaderboards: config.leaderboards,
     streamHub,
 });
 
@@ -350,6 +398,11 @@ process.off('uncaughtException', onStartupCrash);
 console.log(`Data directory: ${config.dataDir}`);
 console.log(describeSmtp(smtp));
 console.log(describeSocial(social, config.publicUrl));
+if (ageCheck.on) {
+    console.log(
+        `Sign-up asks for birth month and year: minimum age ${config.minAge} (QZ_MIN_AGE).`
+    );
+}
 if (signupNotifyTo) {
     console.log('New sign-up notices are on (QZ_SIGNUP_NOTIFY_EMAIL).');
 }
@@ -365,20 +418,61 @@ console.log(
         ? 'AI chat is on: users can chat with their own provider key (QZ_AI_CHAT).'
         : 'AI chat is off (QZ_AI_CHAT=false).'
 );
+if (config.imageSearch) {
+    console.log(
+        'Image search is on (QZ_IMAGE_SEARCH): searches go to Wikimedia Commons.'
+    );
+}
+if (config.textbooks) {
+    console.log(
+        'Open textbooks are on (QZ_TEXTBOOKS): book data comes from textbooks.quizaroni.com.'
+    );
+}
+if (driveBackups.enabled) {
+    console.log(
+        `Google Drive backup is on (QZ_DRIVE_BACKUP). Redirect URI to register: ${publicUrl}${CALLBACK_PATH}`
+    );
+    driveBackups.start();
+}
 console.log(
     config.publish
         ? 'Publishing to Explore is on (QZ_PUBLISH).'
         : 'Publishing to Explore is off (QZ_PUBLISH=false): published sets stay hidden until it is on again.'
+);
+const quotaText =
+    config.storageQuotaBytes === 0
+        ? 'no storage limit'
+        : `${config.storageQuotaBytes / 1_000_000} MB of card images and audio`;
+const setCapText =
+    config.maxSets === 0 ? 'no set limit' : `${config.maxSets} study sets`;
+const publishedCapText =
+    config.maxPublishedSets === 0
+        ? 'no limit on published sets'
+        : `${config.maxPublishedSets} published sets`;
+console.log(
+    `Limits per account: ${quotaText} (QZ_STORAGE_QUOTA_MB), ${setCapText} (QZ_MAX_SETS), ${publishedCapText} (QZ_MAX_PUBLISHED_SETS).`
 );
 if (config.classes) {
     console.log('Classrooms are on (QZ_CLASSES): still in development.');
     if (config.stream) {
         console.log('Class stream is on (QZ_STREAM): still in development.');
     }
-} else if (config.stream) {
-    console.warn(
-        'QZ_STREAM is on but classrooms are off (QZ_CLASSES), so the class stream stays off.'
-    );
+    if (config.leaderboards) {
+        console.log(
+            'Class leaderboards are on (QZ_LEADERBOARDS): still in development.'
+        );
+    }
+} else {
+    if (config.stream) {
+        console.warn(
+            'QZ_STREAM is on but classrooms are off (QZ_CLASSES), so the class stream stays off.'
+        );
+    }
+    if (config.leaderboards) {
+        console.warn(
+            'QZ_LEADERBOARDS is on but classrooms are off (QZ_CLASSES), so leaderboards stay off.'
+        );
+    }
 }
 const warning = cookieWarning(publicUrl, config.insecureCookies);
 if (warning) console.warn(warning);
@@ -415,7 +509,10 @@ async function shutdown(): Promise<void> {
         // Open streams would otherwise hold server.stop() for the whole grace.
         streamHub.closeAll();
         await Promise.race([
-            Promise.all([server.stop(), mailer.flush()]),
+            Promise.all([
+                server.stop(),
+                driveBackups.stop().then(() => mailer.flush()),
+            ]),
             Bun.sleep(SHUTDOWN_GRACE_MS),
         ]);
         void server.stop(true);

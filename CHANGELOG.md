@@ -1,5 +1,116 @@
 # Changelog
 
+## [0.12.0](https://github.com/yusufaf/quizaroni/compare/v0.11.0...v0.12.0) (2026-12-26)
+
+
+### Features
+
+* keep textbook credits with study sets ([#710](https://github.com/yusufaf/quizaroni/issues/710)) ([@yusufaf](https://github.com/yusufaf)) ([cfd28a1](https://github.com/yusufaf/quizaroni/commit/cfd28a1cc55795f920653af898a52a93595a4f40))
+* **server:** add class leaderboards behind QZ_LEADERBOARDS ([#703](https://github.com/yusufaf/quizaroni/issues/703)) ([@yusufaf](https://github.com/yusufaf)) ([b335435](https://github.com/yusufaf/quizaroni/commit/b335435af889323bf7faf176a301c463675452f2))
+* **server:** record each card file's type ([#709](https://github.com/yusufaf/quizaroni/issues/709)) ([@yusufaf](https://github.com/yusufaf)) ([58f2d04](https://github.com/yusufaf/quizaroni/commit/58f2d04089fd11570ccfa402ebfe1e8a31cfbf06))
+* **server:** serve open textbook key terms ([#718](https://github.com/yusufaf/quizaroni/issues/718)) ([@yusufaf](https://github.com/yusufaf)) ([00328b2](https://github.com/yusufaf/quizaroni/commit/00328b296dac16d441ef06292c86aa5f31f91147))
+* show textbook credits and turn AI off on their sets ([#715](https://github.com/yusufaf/quizaroni/issues/715)) ([@yusufaf](https://github.com/yusufaf)) ([8ca7962](https://github.com/yusufaf/quizaroni/commit/8ca79621236033ce5af605511e7a885c398803c4))
+* **web:** add a leaderboard tab to class pages ([#706](https://github.com/yusufaf/quizaroni/issues/706)) ([@yusufaf](https://github.com/yusufaf)) ([ad0ee01](https://github.com/yusufaf/quizaroni/commit/ad0ee01d09ddff3ef5c6f862ca0b588790a50bf9))
+* **web:** keep textbook credits in downloads and PDFs ([#716](https://github.com/yusufaf/quizaroni/issues/716)) ([@yusufaf](https://github.com/yusufaf)) ([773a424](https://github.com/yusufaf/quizaroni/commit/773a4244ce5a2cbdb0314a68b2ad9a018c5ff0dd))
+* **web:** link to the privacy policy in quizaroni.com's footer ([#702](https://github.com/yusufaf/quizaroni/issues/702)) ([@yusufaf](https://github.com/yusufaf)) ([937bd39](https://github.com/yusufaf/quizaroni/commit/937bd399a2a5d85f975ec9d07f42d90aabf5aacd))
+* **web:** make study sets from textbook chapters ([#719](https://github.com/yusufaf/quizaroni/issues/719)) ([@yusufaf](https://github.com/yusufaf)) ([ca2accd](https://github.com/yusufaf/quizaroni/commit/ca2accd713de9fa0982fee19caceb96f693f41f6))
+* **web:** open a class set's leaderboard from its page ([#707](https://github.com/yusufaf/quizaroni/issues/707)) ([@yusufaf](https://github.com/yusufaf)) ([f190bb9](https://github.com/yusufaf/quizaroni/commit/f190bb9e5abcb6a66843e975de204ec7e3d2efc0))
+* **web:** play audio clips on cards ([#711](https://github.com/yusufaf/quizaroni/issues/711)) ([@yusufaf](https://github.com/yusufaf)) ([d9b2c7e](https://github.com/yusufaf/quizaroni/commit/d9b2c7e286dd3f6082b657908914f07eb4d41832))
+* **web:** record and upload study for class leaderboards ([#704](https://github.com/yusufaf/quizaroni/issues/704)) ([@yusufaf](https://github.com/yusufaf)) ([b4dcf4d](https://github.com/yusufaf/quizaroni/commit/b4dcf4dc1314b1908bbe9c060e486400d1d312c1))
+* **web:** record or upload audio for a card ([#712](https://github.com/yusufaf/quizaroni/issues/712)) ([@yusufaf](https://github.com/yusufaf)) ([5f4fdac](https://github.com/yusufaf/quizaroni/commit/5f4fdacdab0b0264d7b06fae82c104ccc283baab))
+
+
+### Bug Fixes
+
+* **web:** keep card images on the right side when cards are swapped ([#708](https://github.com/yusufaf/quizaroni/issues/708)) ([@yusufaf](https://github.com/yusufaf)) ([30ac149](https://github.com/yusufaf/quizaroni/commit/30ac1498968586765fb89c59ed8c4428b7b62638))
+* **web:** keep every card when a CSV download is imported again ([#615](https://github.com/yusufaf/quizaroni/issues/615)) ([#694](https://github.com/yusufaf/quizaroni/issues/694)) ([@yusufaf](https://github.com/yusufaf)) ([b38f605](https://github.com/yusufaf/quizaroni/commit/b38f6057a851b5e9fafa7fe6ca0558fd49ada98d))
+* **web:** print every character in PDF downloads ([#695](https://github.com/yusufaf/quizaroni/issues/695)) ([@yusufaf](https://github.com/yusufaf)) ([7e49d63](https://github.com/yusufaf/quizaroni/commit/7e49d637defddd3932106a4941e455a338aa9655))
+* **web:** show the card fields on phones in the set editor ([#717](https://github.com/yusufaf/quizaroni/issues/717)) ([@yusufaf](https://github.com/yusufaf)) ([c9d02c6](https://github.com/yusufaf/quizaroni/commit/c9d02c69127102f10d1bc2d3ab85104f8a74db7f))
+
+## [0.11.0](https://github.com/yusufaf/quizaroni/compare/v0.10.0...v0.11.0) (2026-12-26)
+
+
+### Features
+
+* **auth:** ask for birth month and year at sign-up, with a minimum age setting ([#693](https://github.com/yusufaf/quizaroni/issues/693)) ([@yusufaf](https://github.com/yusufaf)) ([0ecd9ec](https://github.com/yusufaf/quizaroni/commit/0ecd9ec8ee1ef43f5fc4be2d13552655990deb94))
+
+
+### Bug Fixes
+
+* **web:** keep set titles, searches and cookies out of analytics ([#690](https://github.com/yusufaf/quizaroni/issues/690)) ([@yusufaf](https://github.com/yusufaf)) ([09a853b](https://github.com/yusufaf/quizaroni/commit/09a853b8ea4ecaddb1c2040265c320acd9f69e2a))
+
+## [0.10.0](https://github.com/yusufaf/quizaroni/compare/v0.9.0...v0.10.0) (2026-12-26)
+
+
+### Features
+
+* browse study sets by label in a folder view ([#648](https://github.com/yusufaf/quizaroni/issues/648)) ([@yusufaf](https://github.com/yusufaf)) ([b986d7d](https://github.com/yusufaf/quizaroni/commit/b986d7d7a9e989d8fa5e29c55912a3ea9e4c5dc6))
+* download a study set as a PowerPoint presentation ([#686](https://github.com/yusufaf/quizaroni/issues/686)) ([@yusufaf](https://github.com/yusufaf)) ([5257f93](https://github.com/yusufaf/quizaroni/commit/5257f93e44614989d6273d2b0661f93c4077409b))
+* download a study set as a Word document ([#684](https://github.com/yusufaf/quizaroni/issues/684)) ([@yusufaf](https://github.com/yusufaf)) ([683cb5f](https://github.com/yusufaf/quizaroni/commit/683cb5f2a325161509ec05068e5ad6a8a8deb1d8))
+* download a study set as an Excel workbook ([#680](https://github.com/yusufaf/quizaroni/issues/680)) ([@yusufaf](https://github.com/yusufaf)) ([4517f0e](https://github.com/yusufaf/quizaroni/commit/4517f0efcf3001263a91e88bcf7912c4de0a787e))
+* limit how many sets one account can publish to Explore ([#607](https://github.com/yusufaf/quizaroni/issues/607)) ([#672](https://github.com/yusufaf/quizaroni/issues/672)) ([@yusufaf](https://github.com/yusufaf)) ([d258a6a](https://github.com/yusufaf/quizaroni/commit/d258a6aec1080025523740a7c9f7fdce5b1ca94a))
+* limit image storage and study sets per account ([#608](https://github.com/yusufaf/quizaroni/issues/608), [#191](https://github.com/yusufaf/quizaroni/issues/191)) ([#661](https://github.com/yusufaf/quizaroni/issues/661)) ([@yusufaf](https://github.com/yusufaf)) ([f7d8b53](https://github.com/yusufaf/quizaroni/commit/f7d8b5382f62967f08aecfc2348c63a6870a0740))
+* **server:** back up study sets to Google Drive every week ([#677](https://github.com/yusufaf/quizaroni/issues/677)) ([#679](https://github.com/yusufaf/quizaroni/issues/679)) ([@yusufaf](https://github.com/yusufaf)) ([21a5776](https://github.com/yusufaf/quizaroni/commit/21a577601469ee4a9defed6701d3c29a6c14e76a))
+* **server:** search Wikimedia Commons and import images to cards ([#651](https://github.com/yusufaf/quizaroni/issues/651)) ([@yusufaf](https://github.com/yusufaf)) ([0be55e2](https://github.com/yusufaf/quizaroni/commit/0be55e2adc51404da163de911c72258ed165f097))
+* show who made a card image and its licence ([#649](https://github.com/yusufaf/quizaroni/issues/649)) ([@yusufaf](https://github.com/yusufaf)) ([6e042f8](https://github.com/yusufaf/quizaroni/commit/6e042f8a4100b7691b70fb61dbd0373652e2b818))
+* **web:** add a show/hide button to password fields ([#604](https://github.com/yusufaf/quizaroni/issues/604)) ([@yusufaf](https://github.com/yusufaf)) ([8c324b4](https://github.com/yusufaf/quizaroni/commit/8c324b49a5c56a808e0babbed18e16d3eac73f92))
+* **web:** add Google Drive backup settings and a Home notice ([#677](https://github.com/yusufaf/quizaroni/issues/677)) ([#682](https://github.com/yusufaf/quizaroni/issues/682)) ([@yusufaf](https://github.com/yusufaf)) ([1f5b4c9](https://github.com/yusufaf/quizaroni/commit/1f5b4c964b64777c963906464e626b47687ea2c2))
+* **web:** add Quizlet and Anki comparison pages ([#683](https://github.com/yusufaf/quizaroni/issues/683)) ([@yusufaf](https://github.com/yusufaf)) ([f164406](https://github.com/yusufaf/quizaroni/commit/f164406ea988f098a9ae47c1fa65da578ab110ba))
+* **web:** import Anki notes by note type, with cloze cards and extra fields ([#601](https://github.com/yusufaf/quizaroni/issues/601)) ([@yusufaf](https://github.com/yusufaf)) ([dc63cfc](https://github.com/yusufaf/quizaroni/commit/dc63cfc012be91dc9ab558656609cb7b05ad8cb1))
+* **web:** restore study sets from an account download ([#575](https://github.com/yusufaf/quizaroni/issues/575)) ([#670](https://github.com/yusufaf/quizaroni/issues/670)) ([@yusufaf](https://github.com/yusufaf)) ([f144548](https://github.com/yusufaf/quizaroni/commit/f144548204010a7645d91314aedfe072e1ec5c4d))
+* **web:** search free images from the card editor ([#653](https://github.com/yusufaf/quizaroni/issues/653)) ([@yusufaf](https://github.com/yusufaf)) ([2c4cbfe](https://github.com/yusufaf/quizaroni/commit/2c4cbfedbb4b4a04cd73b14ea0c7fa23cb3c537c))
+
+
+### Bug Fixes
+
+* keep cards added on another device when saving from a stale page ([#625](https://github.com/yusufaf/quizaroni/issues/625)) ([@yusufaf](https://github.com/yusufaf)) ([a7102b7](https://github.com/yusufaf/quizaroni/commit/a7102b70bd7ad415770a0439a4d8ba5b5687b4a3))
+* keep note changes and card saves of a set in order ([#635](https://github.com/yusufaf/quizaroni/issues/635)) ([@yusufaf](https://github.com/yusufaf)) ([b8d85ed](https://github.com/yusufaf/quizaroni/commit/b8d85edf6288b1d17660d1f591b2f505007ed019))
+* **labels:** trim labels on save and catch padded copies in rename and delete ([#647](https://github.com/yusufaf/quizaroni/issues/647)) ([#681](https://github.com/yusufaf/quizaroni/issues/681)) ([@minutechreview](https://github.com/minutechreview)) ([6542408](https://github.com/yusufaf/quizaroni/commit/65424087ba841af2c90255065f05ada417230cd2))
+* refuse to delete a study set while it's assigned ([#639](https://github.com/yusufaf/quizaroni/issues/639)) ([@yusufaf](https://github.com/yusufaf)) ([10aab78](https://github.com/yusufaf/quizaroni/commit/10aab78d3d6a7907d58a60e9c53ca308382b04e9))
+* **server:** index listed sets so public pages skip private ones ([#659](https://github.com/yusufaf/quizaroni/issues/659)) ([@yusufaf](https://github.com/yusufaf)) ([d97794a](https://github.com/yusufaf/quizaroni/commit/d97794a6d0553e113abcb8203ffd7c88bf789701))
+* **server:** try a busy image search up to six times ([#652](https://github.com/yusufaf/quizaroni/issues/652)) ([@yusufaf](https://github.com/yusufaf)) ([6bb3b98](https://github.com/yusufaf/quizaroni/commit/6bb3b9843590bb34ced3a55a167258ebe89c146b))
+* **web:** accept either identical tile in Matching ([#616](https://github.com/yusufaf/quizaroni/issues/616)) ([#662](https://github.com/yusufaf/quizaroni/issues/662)) ([@yusufaf](https://github.com/yusufaf)) ([072498b](https://github.com/yusufaf/quizaroni/commit/072498b69556d24319e43ffd3a898c5efdbd5ac9))
+* **web:** add a skip link, page landmarks and headings, and move focus on navigation ([#499](https://github.com/yusufaf/quizaroni/issues/499), [#500](https://github.com/yusufaf/quizaroni/issues/500)) ([#673](https://github.com/yusufaf/quizaroni/issues/673)) ([@yusufaf](https://github.com/yusufaf)) ([2df4ae8](https://github.com/yusufaf/quizaroni/commit/2df4ae82fd5e1b6d74a1703a7b4c26586351a81d))
+* **web:** always report a failed note save ([#636](https://github.com/yusufaf/quizaroni/issues/636)) ([#674](https://github.com/yusufaf/quizaroni/issues/674)) ([@yusufaf](https://github.com/yusufaf)) ([63eea27](https://github.com/yusufaf/quizaroni/commit/63eea27883c4ee38866165185542cdba94936876))
+* **web:** ask before leaving the set editor and keep edits across refetches ([#630](https://github.com/yusufaf/quizaroni/issues/630)) ([@yusufaf](https://github.com/yusufaf)) ([ea5cd16](https://github.com/yusufaf/quizaroni/commit/ea5cd166905eedf59a52a589d11735e4d7c7f556))
+* **web:** confirm before deleting an assignment and its results ([#640](https://github.com/yusufaf/quizaroni/issues/640)) ([@yusufaf](https://github.com/yusufaf)) ([95ebec9](https://github.com/yusufaf/quizaroni/commit/95ebec9ebe5e83c242ae1f77f3dfe7d8987a6ec4))
+* **web:** don't show a blank editor for a set that can't be loaded ([#175](https://github.com/yusufaf/quizaroni/issues/175)) ([#666](https://github.com/yusufaf/quizaroni/issues/666)) ([@yusufaf](https://github.com/yusufaf)) ([7b4d5b2](https://github.com/yusufaf/quizaroni/commit/7b4d5b24f15846813f65f3df59fdd6a57dc88314))
+* **web:** give Create and Type inputs persistent labels ([#656](https://github.com/yusufaf/quizaroni/issues/656)) ([@minutechreview](https://github.com/minutechreview)) ([7ccbaeb](https://github.com/yusufaf/quizaroni/commit/7ccbaebe4dbb3c4c339a5b906686a025b021f5d4))
+* **web:** keep a grade when the app closes before it is saved ([#657](https://github.com/yusufaf/quizaroni/issues/657)) ([@yusufaf](https://github.com/yusufaf)) ([21b3811](https://github.com/yusufaf/quizaroni/commit/21b3811d3073c84ef3b13146eec739e04f704490))
+* **web:** keep a set's layout, card index and print options ([#197](https://github.com/yusufaf/quizaroni/issues/197)) ([#671](https://github.com/yusufaf/quizaroni/issues/671)) ([@yusufaf](https://github.com/yusufaf)) ([9a825c5](https://github.com/yusufaf/quizaroni/commit/9a825c5a38cc62739f827b3ffa5c7c42023c098d))
+* **web:** keep Explore results on screen while a new search loads ([#675](https://github.com/yusufaf/quizaroni/issues/675)) ([#676](https://github.com/yusufaf/quizaroni/issues/676)) ([@yusufaf](https://github.com/yusufaf)) ([a790999](https://github.com/yusufaf/quizaroni/commit/a790999f38ae526a78eee863c77eee5720c525a5))
+* **web:** keep lists, tables and special characters in Anki imports ([#617](https://github.com/yusufaf/quizaroni/issues/617)) ([#663](https://github.com/yusufaf/quizaroni/issues/663)) ([@yusufaf](https://github.com/yusufaf)) ([cc26b2a](https://github.com/yusufaf/quizaroni/commit/cc26b2a221b295ca3e7ceb02ded031de0dfe95be))
+* **web:** keep note dates when saving a set and make notes sorting work ([#631](https://github.com/yusufaf/quizaroni/issues/631)) ([@yusufaf](https://github.com/yusufaf)) ([2dbd375](https://github.com/yusufaf/quizaroni/commit/2dbd3754ba4cbcfaf478d7a268234da6142591f5))
+* **web:** localize browser tab titles on every page ([#623](https://github.com/yusufaf/quizaroni/issues/623)) ([@minutechreview](https://github.com/minutechreview)) ([1d16ed8](https://github.com/yusufaf/quizaroni/commit/1d16ed8c3b34e90acc77c50d9cafbf2e134fa382))
+* **web:** make buttons, text and icons readable in every theme ([#645](https://github.com/yusufaf/quizaroni/issues/645)) ([@yusufaf](https://github.com/yusufaf)) ([1747675](https://github.com/yusufaf/quizaroni/commit/1747675396baf59a85a0f2bd670cd6ca6c7593e7))
+* **web:** make card images usable by keyboard and readable when transparent ([#646](https://github.com/yusufaf/quizaroni/issues/646)) ([@yusufaf](https://github.com/yusufaf)) ([eb5888e](https://github.com/yusufaf/quizaroni/commit/eb5888e956aad894d4aaccc47ffe876d0d011a97))
+* **web:** make study set deletes and sync queue writes atomic ([#628](https://github.com/yusufaf/quizaroni/issues/628)) (@Mahdere2) ([b0007cf](https://github.com/yusufaf/quizaroni/commit/b0007cf512e295e36bf7a52dfbe63b360679d6af))
+* **web:** open the blank editor from Create Study Set instead of creating a set first ([#687](https://github.com/yusufaf/quizaroni/issues/687)) ([@yusufaf](https://github.com/yusufaf)) ([0c4380b](https://github.com/yusufaf/quizaroni/commit/0c4380b627633411144a777fd78569196200f109))
+* **web:** pull reviews from other devices while the page is open ([#642](https://github.com/yusufaf/quizaroni/issues/642)) ([@yusufaf](https://github.com/yusufaf)) ([c31fa18](https://github.com/yusufaf/quizaroni/commit/c31fa181a1520b0b35ae96742338276a10626d8b))
+* **web:** say when the set editor can't reach the server ([#667](https://github.com/yusufaf/quizaroni/issues/667)) ([#668](https://github.com/yusufaf/quizaroni/issues/668)) ([@yusufaf](https://github.com/yusufaf)) ([36e0789](https://github.com/yusufaf/quizaroni/commit/36e0789b7c5b308772d654735e00476ddfb2672e))
+* **web:** time out sync requests that hang ([#658](https://github.com/yusufaf/quizaroni/issues/658)) ([@yusufaf](https://github.com/yusufaf)) ([ff07dd3](https://github.com/yusufaf/quizaroni/commit/ff07dd386373c7b204d37995d4767d73a8893502))
+
+## [0.9.0](https://github.com/yusufaf/quizaroni/compare/v0.8.0...v0.9.0) (2026-12-21)
+
+
+### Features
+
+* move the hosted instance to quizaroni.com ([#600](https://github.com/yusufaf/quizaroni/issues/600)) ([@yusufaf](https://github.com/yusufaf)) ([d60184e](https://github.com/yusufaf/quizaroni/commit/d60184e793e870972fc9a11e7f01606e814e9e13))
+* report a public study set, with a reports queue for the admin ([#590](https://github.com/yusufaf/quizaroni/issues/590)) ([@yusufaf](https://github.com/yusufaf)) ([56fa936](https://github.com/yusufaf/quizaroni/commit/56fa936d93223d36693c422d8937c383f3f0f9eb))
+* send feedback from the app to the instance operator by email ([#585](https://github.com/yusufaf/quizaroni/issues/585)) ([@yusufaf](https://github.com/yusufaf)) ([8ee1fdf](https://github.com/yusufaf/quizaroni/commit/8ee1fdf8a8f10e148efa08981e49206c86166101))
+* **web:** add an import page that turns files into new study sets ([#597](https://github.com/yusufaf/quizaroni/issues/597)) ([@yusufaf](https://github.com/yusufaf)) ([cc198e4](https://github.com/yusufaf/quizaroni/commit/cc198e42280401f3d1ee08efc777ec6abda3bc62))
+* **web:** import Anki decks as separate sets and accept .colpkg ([#599](https://github.com/yusufaf/quizaroni/issues/599)) ([@yusufaf](https://github.com/yusufaf)) ([3f296e8](https://github.com/yusufaf/quizaroni/commit/3f296e8079164906bb530ff94e233cdfb18efdfe)), refs [#576](https://github.com/yusufaf/quizaroni/issues/576)
+* **web:** point new and returning users at the import page ([#598](https://github.com/yusufaf/quizaroni/issues/598)) ([@yusufaf](https://github.com/yusufaf)) ([811b96e](https://github.com/yusufaf/quizaroni/commit/811b96e7a4fbe57edb1de6ac0834ceb8a46be7f3))
+* **web:** track sign-ups, set creation, imports and study starts in Umami ([#583](https://github.com/yusufaf/quizaroni/issues/583)) ([@yusufaf](https://github.com/yusufaf)) ([d7446a1](https://github.com/yusufaf/quizaroni/commit/d7446a1d6b54dee06598f421f1c214a606d3220b))
+
+
+### Bug Fixes
+
+* **web:** import a set downloaded as JSON ([#587](https://github.com/yusufaf/quizaroni/issues/587)) ([@yusufaf](https://github.com/yusufaf)) ([a1e3c8e](https://github.com/yusufaf/quizaroni/commit/a1e3c8e3dcc25ea6d3e91af2d27f00a07b6bb419))
+* **web:** label icon buttons and search fields ([#595](https://github.com/yusufaf/quizaroni/issues/595)) ([@minutechreview](https://github.com/minutechreview)) ([4f2aaa7](https://github.com/yusufaf/quizaroni/commit/4f2aaa753f196290b585efb6f7102194cf217dba)), refs [#405](https://github.com/yusufaf/quizaroni/issues/405)
+* **web:** make the import steps work with keyboards and screen readers ([#592](https://github.com/yusufaf/quizaroni/issues/592)) ([@yusufaf](https://github.com/yusufaf)) ([a0033f2](https://github.com/yusufaf/quizaroni/commit/a0033f23957d7c5d312618dff1a3bc1a63f24506))
+* **web:** wait for an import file to load and ignore the case of its extension ([#596](https://github.com/yusufaf/quizaroni/issues/596)) ([@yusufaf](https://github.com/yusufaf)) ([da20b6c](https://github.com/yusufaf/quizaroni/commit/da20b6cb8914c1582305d3814d26774205919d5f))
+
 ## [0.8.0](https://github.com/yusufaf/quizaroni/compare/v0.7.0...v0.8.0) (2026-12-17)
 
 

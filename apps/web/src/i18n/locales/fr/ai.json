@@ -1,7 +1,6 @@
 {
     "aiChat": {
         "title": "Assistant d'étude IA",
-        "openPanel": "Ouvrir l'assistant IA",
         "closePanel": "Fermer l'assistant IA",
         "modes": {
             "chat": "Discussion",
@@ -66,6 +65,9 @@
         "apiKeyMasked": "Clé configurée",
         "saveKey": "Enregistrer la clé",
         "deleteKey": "Supprimer la clé",
+        "deleteKeyConfirm": "Supprimer de ce navigateur la clé API enregistrée pour ce fournisseur ?",
+        "deleteKeySuccess": "Clé API supprimée.",
+        "deleteKeyError": "Impossible de supprimer la clé API. Réessayez.",
         "testConnection": "Tester la connexion",
         "testSuccess": "Connexion réussie !",
         "testError": "Échec de la connexion. Veuillez vérifier votre clé API.",

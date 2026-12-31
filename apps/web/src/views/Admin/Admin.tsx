@@ -19,7 +19,6 @@ import {
     TextField,
     Typography,
 } from '@mui/material';
-import { PAGE_TITLES } from 'shared/constants';
 import {
     docsLinkProps,
     docsUrl,
@@ -40,7 +39,9 @@ import {
     useTeacherRequests,
 } from 'state/api/adminAPI';
 import { useTeacherStatus } from 'state/api/teacherAPI';
+import BrandingSection from './BrandingSection';
 import ReportsSection from './ReportsSection';
+import UsersSection from './UsersSection';
 
 const EXPIRY_DAYS = [1, 7, 30] as const;
 const USES_MAX = 100;
@@ -431,8 +432,8 @@ const Outbox = () => {
 
 // Self-host only. The server also checks the admin role on every call.
 const Admin = () => {
-    const { t } = useTranslation('admin');
-    useBrowserTitle(PAGE_TITLES.ADMIN);
+    const { t } = useTranslation(['admin', 'common']);
+    useBrowserTitle(t('common:pageTitles.admin'));
     const { user } = useSession();
 
     if (user?.role !== 'admin') {
@@ -473,6 +474,8 @@ const Admin = () => {
                     </Typography>
                     <Outbox />
                 </Stack>
+                <BrandingSection />
+                <UsersSection />
             </Stack>
         </Container>
     );

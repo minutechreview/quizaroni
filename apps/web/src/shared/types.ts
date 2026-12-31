@@ -7,6 +7,7 @@ import type {
     UnpublishedOnSave,
     UUID,
 } from '@quizaroni/shared-types';
+import type { SocialProvider } from 'shared/auth/session/providers';
 import type {
     DarkThemeId,
     LightThemeId,
@@ -46,6 +47,12 @@ export type {
  * key pair; `updatedAt` comes back in responses. */
 export type Studyset = StudysetBase & { updatedAt?: Timestamp };
 
+/** What the study modes read of a set. All a logged-out visitor's has. */
+export type StudiedSet = Pick<
+    Studyset,
+    'studysetUUID' | 'title' | 'cards' | 'credits'
+> & { metadata?: Partial<Studyset['metadata']> };
+
 // #endregion
 
 // #region User
@@ -84,7 +91,7 @@ export type User = {
 };
 
 export type AppTheme = 'light' | 'dark';
-export type HomeView = 'table' | 'grid' | 'html';
+export type HomeView = 'table' | 'grid' | 'html' | 'folders';
 export type { ViewSetLayout } from '@quizaroni/shared-types';
 export type NamedColor = { color: string; name: string };
 
@@ -160,6 +167,9 @@ export type StudySessionState = {
     settings: StudySessionSettings;
     // Set when the session was started from a class assignment.
     assignmentId?: UUID;
+    // A logged-out visitor's session on a public set: the store saves none
+    // of it.
+    guest?: boolean;
     // Made at start, so queued answers can name their session (#278).
     sessionId?: UUID;
     // Which of the set's cards it studies (#424): 'all', 'starred' or
@@ -179,6 +189,8 @@ export type StudyAnswer = {
     hintsUsed: number;
     answer?: string;
     selectedOption?: number;
+    // Set by the store when it records the answer.
+    answeredAt?: Timestamp;
 };
 
 // Which side of a card the student answers with (#426); the other side is
@@ -204,6 +216,8 @@ export type StudySessionResult = {
     studysetUUID: UUID;
     mode: StudyMode;
     totalCards: number;
+    // Different cards answered: cards can be passed over without an answer.
+    answeredCards?: number;
     correctAnswers: number;
     score: number;
     timeSpent: number;
@@ -212,6 +226,7 @@ export type StudySessionResult = {
     completedAt: Timestamp;
     achievements: string[];
     assignmentId?: UUID;
+    guest?: boolean;
     // Cards whose first answer was wrong, in the order they were answered.
     missedCardUUIDs?: UUID[];
     // Assignment sessions: accuracy by the teacher's rule (first answer per
@@ -352,6 +367,12 @@ export type UpdateStudysetRequest = {
     studysetUUID: string;
     updates: Updates;
     isMetadataUpdate?: boolean;
+    /**
+     * The copy `updates` was built from. A save of cards or other content
+     * needs it to merge with changes made elsewhere; without it, the save is
+     * refused.
+     */
+    base?: Studyset;
 };
 
 export type UpdateStudysetResponse = BaseResponse & {
@@ -381,10 +402,11 @@ export type AccountDeletionInfo = {
     email: string;
     reauth: 'password' | 'recent-sign-in';
     recentSignInSecondsLeft: number;
-    providers: ('google' | 'github')[];
+    providers: SocialProvider[];
     lastAdmin: boolean;
     studysets: number;
     publishedStudysets: number;
+    handedOverStudysets: number;
 };
 
 export type UpdateNotificationPreferencesRequest = {
@@ -406,7 +428,8 @@ export type DownloadUserDataRequest = {
     includeStudysets: boolean;
 };
 
-export type CreateNoteResponse = {
+export type CreateNoteResponse = BaseResponse & {
+    studyset: Studyset;
     noteUUID: string;
 };
 
@@ -453,6 +476,7 @@ export type UpdateStudysetLabelsRequest = {
 
 export type BatchUpdateStudysetLabelsRequest = {
     studysetUpdates: [UUID, string[]][]; // [studysetUUID, labels[]]
+    mode?: 'add'; // Keep each set's labels; without it they are replaced
 };
 
 export type { FileMetadata } from '@quizaroni/shared-types';
@@ -518,6 +542,10 @@ export type ConfirmDialogProps = {
     title: string;
     type: string;
     props?: any;
+    /** Gives the confirm button the theme's `error` color. */
+    destructive?: boolean;
+    /** For actions the dialog has no `type` for. */
+    onConfirm?: () => void;
 };
 
 export type LabelsDialogProps = {

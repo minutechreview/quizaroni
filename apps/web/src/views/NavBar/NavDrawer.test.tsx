@@ -7,6 +7,10 @@ import NavDrawer from './NavDrawer';
 
 const theme = createTheme();
 
+vi.mock('state/api/brandingAPI', () => ({
+    useBranding: () => ({ name: null, logo: null }),
+}));
+
 vi.mock('react-i18next', () => ({
     useTranslation: () => ({ t: (k: string) => k }),
 }));
@@ -19,6 +23,7 @@ vi.mock('react-i18next', () => ({
 const navigateSpy = vi.fn();
 vi.mock('react-router-dom', () => ({
     useNavigate: () => navigateSpy,
+    useLocation: () => ({ pathname: '/', state: null }),
     NavLink: ({
         to,
         children,
@@ -51,6 +56,18 @@ vi.mock('react-router-dom', () => ({
 let isAuthenticated = true;
 vi.mock('shared/auth/useAuth', () => ({
     useAuth: () => ({ isAuthenticated, signOut: vi.fn() }),
+}));
+
+const PICTURE = '/api/files/avatars/u1/picture';
+vi.mock('state/api/usersAPI', () => ({
+    useGetUser: () => ({
+        data: {
+            user: {
+                username: 'yara',
+                metadata: { avatar: { type: 'upload', value: PICTURE } },
+            },
+        },
+    }),
 }));
 
 let classesEnabled = false;
@@ -142,6 +159,21 @@ describe('NavDrawer', () => {
         ).toBe('/classes');
     });
 
+    it('links to the import page when signed in', () => {
+        setup();
+        openDrawer();
+        expect(
+            screen.getByText('nav.import').closest('a')?.getAttribute('href')
+        ).toBe('/import');
+    });
+
+    it('hides Import when signed out', () => {
+        isAuthenticated = false;
+        setup();
+        openDrawer();
+        expect(screen.queryByText('nav.import')).toBeNull();
+    });
+
     it('hides Feedback while the server takes none', () => {
         setup();
         openDrawer();
@@ -162,5 +194,33 @@ describe('NavDrawer', () => {
         openDrawer();
         fireEvent.click(screen.getByText('nav.feedback'));
         expect(useGlobalStore.getState().feedbackDialogOpen).toBe(true);
+    });
+
+    it('shows the picture only when signed in', () => {
+        const { unmount } = setup();
+        openDrawer();
+        const picture = () => document.querySelector(`img[src="${PICTURE}"]`);
+        expect(picture()).toBeTruthy();
+        unmount();
+
+        isAuthenticated = false;
+        setup();
+        openDrawer();
+        expect(picture()).toBeNull();
+    });
+
+    it('links to what is new in a new tab, announced as such', () => {
+        isAuthenticated = false;
+        setup();
+        openDrawer();
+        const link = screen.getByRole('link', {
+            name: /nav\.whatsNew.*nav\.opensInNewTab/,
+        });
+        expect(link.getAttribute('href')).toBe(
+            'https://docs.quizaroni.com/whats-new/'
+        );
+        expect(link.getAttribute('target')).toBe('_blank');
+        expect(link.getAttribute('rel')).toBe('noopener noreferrer');
+        expect(link.getAttribute('hreflang')).toBe('en');
     });
 });

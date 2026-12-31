@@ -74,6 +74,9 @@ const gate = vi.hoisted(() => ({
     route: { studysetId: '', mode: 'flashcards' },
 }));
 
+vi.mock('views/Textbooks/useSetChapter', () => ({
+    useNextChapter: () => undefined,
+}));
 vi.mock('react-i18next', () => ({
     useTranslation: () => ({ t: (k: string) => k }),
 }));
@@ -127,7 +130,8 @@ vi.mock('state/local/repositories', () => ({
             due: new Set(),
             studied: new Set(),
         })),
-        upsert: vi.fn(async () => undefined),
+        addPendingGrade: vi.fn(async () => 1),
+        applyPendingGrades: vi.fn(async () => undefined),
     },
 }));
 vi.mock('components/ImageGallery/ImageGallery', () => ({
@@ -391,6 +395,19 @@ describe('assignment attempts', () => {
         expect(studyAgain()).toBeTruthy();
     });
 
+    it('with attempts left, Back to Set opens the set', async () => {
+        withSettings({ maxAttempts: 2 });
+        open('multiple-choice');
+        await act(async () => {});
+        playMultipleChoice();
+        fireEvent.click(
+            within(resultsDialog()).getByRole('button', {
+                name: 'results.backToSet',
+            })
+        );
+        expect(gate.navigate).toHaveBeenLastCalledWith(`/view/${SET_A}`);
+    });
+
     it('the last attempt has no Study again; Close, Escape and a backdrop click go home', async () => {
         withSettings({ maxAttempts: 1 });
         open('multiple-choice');
@@ -625,8 +642,8 @@ describe('assignment hidden results and target', () => {
                 <StudyResults
                     open
                     result={result}
-                    onClose={vi.fn()}
                     onStudyAgain={vi.fn()}
+                    credits={undefined}
                 />
             </AssignmentSessionContext.Provider>
         );

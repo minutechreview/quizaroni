@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import type { Studyset } from 'shared/types';
 import { cardProgressRepository } from 'state/local/repositories';
 import { useCardProgressVersion } from './useCardProgressVersion';
+import { usePageReturns } from './usePageReturns';
 
 // Cards due per set across the given library, or undefined until the first
 // lookup finishes. A failed lookup counts as nothing due, so callers waiting
@@ -12,6 +13,7 @@ export function useDueCountsBySet(
     const [counts, setCounts] = useState<ReadonlyMap<string, number>>();
     // Reload after a grade, a reset or a pull from the server (#289).
     const version = useCardProgressVersion();
+    const returns = usePageReturns();
 
     useEffect(() => {
         if (studysets === undefined) return;
@@ -28,7 +30,7 @@ export function useDueCountsBySet(
         return () => {
             cancelled = true;
         };
-    }, [studysets, version]);
+    }, [studysets, version, returns]);
 
     return counts;
 }

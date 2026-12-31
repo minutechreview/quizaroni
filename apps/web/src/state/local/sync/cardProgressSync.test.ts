@@ -20,6 +20,7 @@ import { getDatabase, hasPendingSync, type LocalCardProgress } from '../db';
 import { clearLocalData } from '../localData';
 import {
     LOCAL_DATA_OWNER_KEY,
+    rememberOwnerAtLoad,
     setClaimedOwner,
     writeStoredOwner,
 } from '../owner';
@@ -30,7 +31,9 @@ import {
     cardProgressCursorKey,
     ensureCardProgressPulled,
     flushCardProgress,
-    isCardProgressPulled,
+    isCardProgressFresh,
+    loadCardProgress,
+    markCardProgressStale,
     pullCardProgress,
     pushPendingCardProgress,
 } from './cardProgressSync';
@@ -343,6 +346,31 @@ describe('pushPendingCardProgress', () => {
         expect(await db().cardProgressResets.count()).toBe(0);
     });
 
+    it('drops a reset queued for another account without sending it', async () => {
+        await db().cardProgressResets.put({
+            studysetUUID: 'S',
+            resetAt: iso(0),
+            userId: 'someone-else',
+        });
+        const { api, pushes } = fakeApi();
+        await pushPendingCardProgress(api.push);
+        expect(pushes).toEqual([]);
+        expect(await db().cardProgressResets.count()).toBe(0);
+    });
+
+    it("sends its own reset next to another account's", async () => {
+        await db().cardProgressResets.bulkPut([
+            { studysetUUID: 'S', resetAt: iso(0), userId: user },
+            { studysetUUID: 'S2', resetAt: iso(0), userId: 'someone-else' },
+        ]);
+        const { api, pushes } = fakeApi();
+        await pushPendingCardProgress(api.push);
+        expect(pushes.map((p) => p.resets)).toEqual([
+            [{ studysetUUID: 'S', resetAt: iso(0) }],
+        ]);
+        expect(await db().cardProgressResets.count()).toBe(0);
+    });
+
     it('drops a refused reset with a warning', async () => {
         const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
         await db().cardProgressResets.put({
@@ -443,6 +471,33 @@ describe('pullCardProgress', () => {
         const fake = fakeApi();
         await pullCardProgress(fake.api);
         expect(fake.calls).toEqual(['push', 'changes']);
+    });
+
+    it('sends a reset made before the claim once the account is confirmed (#621)', async () => {
+        const old = wire('c1', 'S', iso(0));
+        await db().cardProgress.put(local(old, 'synced'));
+        // An offline reload: the device's data has an owner, but no claim yet.
+        setClaimedOwner(null);
+        rememberOwnerAtLoad();
+        await cardProgressRepository.deleteForStudyset('S');
+
+        const fake = fakeApi({
+            changes: async () =>
+                fake.pushes.some((p) => p.resets.length > 0)
+                    ? page()
+                    : page({ rows: [{ ...old, seq: 1 }], next: 1, latest: 1 }),
+        });
+        await pullCardProgress(fake.api);
+        expect(fake.calls).toEqual([]);
+
+        claim();
+        await pullCardProgress(fake.api);
+        expect(fake.calls).toEqual(['push', 'changes']);
+        expect(fake.pushes[0]!.resets).toEqual([
+            { studysetUUID: 'S', resetAt: expect.any(String) },
+        ]);
+        expect(await allRows()).toEqual([]);
+        expect(await db().cardProgressResets.count()).toBe(0);
     });
 
     it('does not pull when the push fails', async () => {
@@ -592,6 +647,12 @@ describe('pullCardProgress', () => {
     });
 
     it('writes nothing when the data is wiped during a page', async () => {
+        await cardProgressRepository.addPendingGrade({
+            cardUUID: 'c2',
+            studysetUUID: 'S',
+            grade: 'good',
+            gradedAt: iso(0),
+        });
         const fake = fakeApi({
             changes: async () => {
                 await clearLocalData();
@@ -713,6 +774,158 @@ describe('pullCardProgress', () => {
     });
 });
 
+describe('stored grades (#643)', () => {
+    const store = (cardUUID: string, ms: number, studysetUUID = 'S') =>
+        cardProgressRepository.addPendingGrade({
+            cardUUID,
+            studysetUUID,
+            grade: 'good',
+            gradedAt: iso(ms),
+        });
+    const waiting = async () =>
+        (await db().pendingGrades.toArray()).map((g) => g.cardUUID);
+    // The server has c1, reviewed on another device before the stored grade.
+    const withC1 = (since: number) =>
+        page({
+            rows:
+                since < 1
+                    ? [{ ...wire('c1', 'S', iso(0), { reps: 7 }), seq: 1 }]
+                    : [],
+            next: 1,
+            latest: 1,
+        });
+
+    it('applies a grade left from an earlier page load, once, on the pulled row', async () => {
+        await store('c1', MIN);
+        // A grade made before the claim saves without a pull.
+        await cardProgressRepository.applyPendingGrades(
+            await store('c2', 2 * MIN),
+            'c2'
+        );
+        const fake = fakeApi({ changes: async (since) => withC1(since) });
+
+        await pullCardProgress(fake.api);
+        await pullCardProgress(fake.api);
+
+        expect(await db().cardProgress.get('c1')).toMatchObject({
+            reps: 8,
+            lastStudied: iso(MIN),
+        });
+        expect(await waiting()).toEqual([]);
+    });
+
+    it('keeps the grade when the pull fails, and applies it after the next one', async () => {
+        await store('c1', MIN);
+        let fail = true;
+        const fake = fakeApi({
+            changes: async (since) => {
+                if (fail) throw new TypeError('Failed to fetch');
+                return withC1(since);
+            },
+        });
+
+        await expect(pullCardProgress(fake.api)).rejects.toThrow();
+        expect(await waiting()).toEqual(['c1']);
+        expect(await db().cardProgress.count()).toBe(0);
+
+        fail = false;
+        await pullCardProgress(fake.api);
+        expect((await db().cardProgress.get('c1'))?.reps).toBe(8);
+        expect(await waiting()).toEqual([]);
+    });
+
+    it('leaves a grade made during the pull for its own save', async () => {
+        await store('c1', MIN);
+        const fake = fakeApi({
+            changes: async (since) => {
+                await store('c2', 2 * MIN);
+                return withC1(since);
+            },
+        });
+        await pullCardProgress(fake.api);
+        expect(await waiting()).toEqual(['c2']);
+        expect(await db().cardProgress.get('c2')).toBeUndefined();
+    });
+
+    it('a reset from another device drops older stored grades only', async () => {
+        await store('old', 0);
+        await store('new', 2 * MIN);
+        await store('other', 0, 'T');
+        const fake = fakeApi({
+            changes: async () =>
+                page({
+                    resets: [{ studysetUUID: 'S', resetAt: iso(MIN), seq: 1 }],
+                    next: 1,
+                    latest: 1,
+                }),
+        });
+        await pullCardProgress(fake.api);
+        expect((await allRows()).map((r) => r.cardUUID).sort()).toEqual([
+            'new',
+            'other',
+        ]);
+        expect(await waiting()).toEqual([]);
+    });
+
+    it('still finishes the pull when the grades cannot be applied', async () => {
+        const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+        await store('c1', MIN);
+        vi.spyOn(
+            cardProgressRepository,
+            'applyPendingGrades'
+        ).mockRejectedValueOnce(new Error('disk full'));
+        await pullCardProgress(fakeApi().api);
+        expect(isCardProgressFresh()).toBe(true);
+        expect(await waiting()).toEqual(['c1']);
+        expect(error).toHaveBeenCalledTimes(1);
+    });
+});
+
+describe('loadCardProgress', () => {
+    it('waits for the account to claim the data, then pulls', async () => {
+        const fake = fakeApi();
+        setClaimedOwner(null);
+        const loading = loadCardProgress({ api: fake.api });
+        await new Promise((r) => setTimeout(r, 5));
+        expect(fake.calls).toEqual([]);
+        claim();
+        expect(await loading).toBe(true);
+        expect(fake.sinces).toEqual([0]);
+    });
+
+    it('says when the progress could not be loaded', async () => {
+        const failing = fakeApi({
+            changes: () => Promise.reject(new TypeError('Failed to fetch')),
+        });
+        expect(await loadCardProgress({ api: failing.api })).toBe(false);
+        setClaimedOwner(null);
+        expect(await loadCardProgress({ timeoutMs: 20 })).toBe(false);
+    });
+
+    it('pulls again when the page was returned to during the pull', async () => {
+        const gate = deferred<CardProgressChanges>();
+        let first = true;
+        const fake = fakeApi({
+            changes: () => {
+                if (!first) return Promise.resolve(page());
+                first = false;
+                return gate.promise;
+            },
+        });
+        const loading = loadCardProgress({ api: fake.api });
+        await vi.waitFor(() => expect(fake.sinces).toHaveLength(1));
+        markCardProgressStale();
+        gate.resolve(page());
+        expect(await loading).toBe(true);
+        expect(fake.sinces).toHaveLength(2);
+    });
+
+    it("settles for this device's progress offline", async () => {
+        vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+        expect(await loadCardProgress({ api: fakeApi().api })).toBe(true);
+    });
+});
+
 describe('ensureCardProgressPulled', () => {
     it('does nothing unclaimed or offline', async () => {
         const fake = fakeApi();
@@ -755,12 +968,12 @@ describe('ensureCardProgressPulled', () => {
             changes: () => Promise.reject(new TypeError('Failed to fetch')),
         });
         await expect(pullCardProgress(failing.api)).rejects.toThrow();
-        expect(isCardProgressPulled()).toBe(false);
+        expect(isCardProgressFresh()).toBe(false);
 
         const fake = fakeApi();
         await ensureCardProgressPulled({ api: fake.api });
         expect(fake.sinces).toEqual([0]);
-        expect(isCardProgressPulled()).toBe(true);
+        expect(isCardProgressFresh()).toBe(true);
 
         await ensureCardProgressPulled({ api: fake.api });
         expect(fake.sinces).toEqual([0]);
@@ -772,14 +985,14 @@ describe('ensureCardProgressPulled', () => {
         await expect(
             ensureCardProgressPulled({ api: fake.api, timeoutMs: 20 })
         ).resolves.toBeUndefined();
-        expect(isCardProgressPulled()).toBe(false);
+        expect(isCardProgressFresh()).toBe(false);
         // The next grade saves at once instead of waiting on the hung pull.
         const started = Date.now();
         await ensureCardProgressPulled({ api: fake.api, timeoutMs: 5000 });
         expect(Date.now() - started).toBeLessThan(1000);
         // Lets the pull end, so the next test's runs aren't queued behind it.
         gate.resolve(page());
-        await vi.waitFor(() => expect(isCardProgressPulled()).toBe(true));
+        await vi.waitFor(() => expect(isCardProgressFresh()).toBe(true));
     });
 
     it('saves without waiting for a while after a wait fails', async () => {
@@ -799,17 +1012,65 @@ describe('ensureCardProgressPulled', () => {
             const fake = fakeApi();
             await ensureCardProgressPulled({ api: fake.api });
             expect(fake.sinces).toEqual([0]);
-            expect(isCardProgressPulled()).toBe(true);
+            expect(isCardProgressFresh()).toBe(true);
         } finally {
             vi.useRealTimers();
         }
     });
 
+    it('two grades waiting at once share one pull', async () => {
+        const fake = fakeApi();
+        await Promise.all([
+            ensureCardProgressPulled({ api: fake.api }),
+            ensureCardProgressPulled({ api: fake.api }),
+        ]);
+        expect(fake.sinces).toEqual([0]);
+    });
+
+    it('waits again once a pull it gave up on finished', async () => {
+        vi.useFakeTimers({ toFake: ['Date'] });
+        vi.setSystemTime(T);
+        try {
+            const gate = deferred<CardProgressChanges>();
+            const fake = fakeApi({ changes: () => gate.promise });
+            const pulling = pullCardProgress(fake.api);
+            await vi.waitFor(() => expect(fake.sinces).toHaveLength(1));
+
+            vi.setSystemTime(at(10_000));
+            await ensureCardProgressPulled({ api: fake.api, timeoutMs: 20 });
+            gate.resolve(page());
+            await pulling;
+
+            // The pull has expired, but the give-up would still apply.
+            vi.setSystemTime(at(65_000));
+            await ensureCardProgressPulled({ api: fake.api });
+            expect(fake.sinces).toHaveLength(2);
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+
+    it("tells this tab's counts about rows another tab pulled", async () => {
+        const fake = fakeApi({
+            changes: () => Promise.resolve(page({ next: 5, latest: 5 })),
+        });
+        await pullCardProgress(fake.api);
+        await pullCardProgress(fake.api);
+        const version = getCardProgressVersion();
+
+        await db().syncMeta.put({
+            key: cardProgressCursorKey(user),
+            value: 4,
+        });
+        await pullCardProgress(fake.api);
+        expect(getCardProgressVersion()).toBe(version + 1);
+    });
+
     it('is not pulled for another account', async () => {
         await pullCardProgress(fakeApi().api);
-        expect(isCardProgressPulled()).toBe(true);
+        expect(isCardProgressFresh()).toBe(true);
         await clearLocalData();
         claim('u2');
-        expect(isCardProgressPulled()).toBe(false);
+        expect(isCardProgressFresh()).toBe(false);
     });
 });

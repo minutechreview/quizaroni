@@ -1,7 +1,9 @@
-import { Dispatch, SetStateAction, SyntheticEvent, useMemo } from 'react';
+import { Dispatch, memo, SetStateAction, SyntheticEvent, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
+    CardControls,
     CardFiltersContainer,
+    CardSearchField,
     CategoryTab,
     CategoryTabs,
     SortCardsDropdown,
@@ -13,10 +15,12 @@ import {
     VIEW_SET_DIALOGS,
     VIEWSET_LAYOUTS,
 } from 'shared/constants';
-import { Studyset, SortDirection } from 'shared/types';
+import { SortDirection } from 'shared/types';
+import type { CardSortKey } from 'hooks/useSortViewCards';
 import {
     Box,
     IconButton,
+    InputAdornment,
     InputLabel,
     MenuItem,
     Select,
@@ -31,7 +35,9 @@ import {
     ArrowUpward,
     ArrowDownward,
     Category,
+    Close,
     CreditCard,
+    Search,
     ViewList,
     ViewModule,
 } from '@mui/icons-material';
@@ -40,21 +46,23 @@ import { useViewSetsStore } from 'state/stores/viewSets';
 type Props = {
     selectedTab: string;
     setSelectedTab: Dispatch<SetStateAction<string>>;
-    selectedStudyset: Studyset | undefined;
+    categories: string[] | undefined;
     sortDirection: SortDirection;
     setSortDirection: Dispatch<SetStateAction<SortDirection>>;
-    selectedSort: string;
-    setSelectedSort: Dispatch<SetStateAction<string>>;
+    selectedSort: CardSortKey;
+    setSelectedSort: Dispatch<SetStateAction<CardSortKey>>;
     viewMode: string;
-    setViewMode: Dispatch<SetStateAction<string>>;
+    setViewMode: (viewMode: string) => void;
     cardCount?: number;
     cardCountVisible?: boolean;
+    searchTerm: string;
+    setSearchTerm: Dispatch<SetStateAction<string>>;
 };
 
 const ViewStudysetFilters = ({
     selectedTab,
     setSelectedTab,
-    selectedStudyset,
+    categories,
     sortDirection,
     setSortDirection,
     selectedSort,
@@ -63,6 +71,8 @@ const ViewStudysetFilters = ({
     setViewMode,
     cardCount,
     cardCountVisible,
+    searchTerm,
+    setSearchTerm,
 }: Props) => {
     const { t } = useTranslation();
     const { setSelectedDialog } = useViewSetsStore();
@@ -78,7 +88,7 @@ const ViewStudysetFilters = ({
     const categoryTabs = useMemo(() => {
         const jointCategories = [
             ...Object.values(DEFAULT_CATEGORIES),
-            ...(selectedStudyset?.categories ?? []),
+            ...(categories ?? []),
         ];
         return jointCategories.map((tab, index) => {
             return (
@@ -89,7 +99,7 @@ const ViewStudysetFilters = ({
                 />
             );
         });
-    }, [selectedStudyset, t]);
+    }, [categories, t]);
 
     const onTabChange = (_e: SyntheticEvent, newTab: string) => {
         setSelectedTab(newTab);
@@ -101,8 +111,8 @@ const ViewStudysetFilters = ({
         setSortDirection(newSortDirection);
     };
 
-    const onSortChange = (event: SelectChangeEvent<string>) => {
-        setSelectedSort(event.target.value);
+    const onSortChange = (event: SelectChangeEvent<CardSortKey>) => {
+        setSelectedSort(event.target.value as CardSortKey);
     };
 
     const handleShowCategoriesDialog = () => {
@@ -120,7 +130,9 @@ const ViewStudysetFilters = ({
 
     return (
         <CardFiltersContainer>
-            <SimpleFlexContainer style={{ gap: '1rem' }}>
+            <SimpleFlexContainer
+                style={{ gap: '0.5rem 1rem', flexWrap: 'wrap', minWidth: 0 }}
+            >
                 {cardCountVisible && (
                     <Box
                         sx={{
@@ -142,6 +154,7 @@ const ViewStudysetFilters = ({
                         />
                         <Typography
                             variant="subtitle1"
+                            component="p"
                             sx={{
                                 fontWeight: 600,
                                 color: 'text.primary',
@@ -151,86 +164,118 @@ const ViewStudysetFilters = ({
                         </Typography>
                     </Box>
                 )}
-                <CategoryTabs
-                    value={selectedTab}
-                    onChange={onTabChange}
-                    variant="scrollable"
-                    scrollButtons="auto"
+                {/* Where the row is too narrow, as on a phone, these get a
+                    line of their own. */}
+                <SimpleFlexContainer
+                    style={{ gap: '1rem', minWidth: 0, maxWidth: '100%' }}
                 >
-                    {categoryTabs}
-                </CategoryTabs>
-                <Tooltip title={t('viewStudySet.manageCategories')}>
+                    <CategoryTabs
+                        value={selectedTab}
+                        onChange={onTabChange}
+                        variant="scrollable"
+                        scrollButtons="auto"
+                    >
+                        {categoryTabs}
+                    </CategoryTabs>
+                    <Tooltip title={t('viewStudySet.manageCategories')}>
+                        <IconButton
+                            color="primary"
+                            onClick={handleShowCategoriesDialog}
+                            aria-label={t('viewStudySet.manageCategories')}
+                        >
+                            <Category />
+                        </IconButton>
+                    </Tooltip>
+                </SimpleFlexContainer>
+            </SimpleFlexContainer>
+            <CardControls>
+                <CardSearchField
+                    size="small"
+                    placeholder={t('viewStudySet.searchCards')}
+                    inputProps={{ 'aria-label': t('viewStudySet.searchCards') }}
+                    value={searchTerm}
+                    onChange={(event) => setSearchTerm(event.target.value)}
+                    InputProps={{
+                        startAdornment: (
+                            <InputAdornment position="start">
+                                <Search />
+                            </InputAdornment>
+                        ),
+                        endAdornment: searchTerm ? (
+                            <InputAdornment position="end">
+                                <IconButton
+                                    size="small"
+                                    aria-label={t('viewStudySet.clearSearch')}
+                                    onClick={() => setSearchTerm('')}
+                                >
+                                    <Close />
+                                </IconButton>
+                            </InputAdornment>
+                        ) : undefined,
+                    }}
+                />
+                <SimpleFlexContainer style={{ minWidth: 0 }}>
                     <IconButton
                         color="primary"
-                        onClick={handleShowCategoriesDialog}
-                        aria-label={t('viewStudySet.manageCategories')}
+                        onClick={toggleSortDirection}
+                        title={t('viewStudySet.sortDirection')}
                     >
-                        <Category />
+                        {sortDirection === SORT_DIRECTIONS.ASC ? (
+                            <ArrowUpward />
+                        ) : (
+                            <ArrowDownward />
+                        )}
                     </IconButton>
-                </Tooltip>
-            </SimpleFlexContainer>
-            <SimpleFlexContainer>
-                <IconButton
-                    color="primary"
-                    onClick={toggleSortDirection}
-                    title={t('viewStudySet.sortDirection')}
-                >
-                    {sortDirection === SORT_DIRECTIONS.ASC ? (
-                        <ArrowUpward />
-                    ) : (
-                        <ArrowDownward />
-                    )}
-                </IconButton>
-                <SortCardsDropdown>
-                    <InputLabel id="sort-label" size="small">
-                        {t('viewStudySet.sort')}
-                    </InputLabel>
-                    <Select
-                        labelId="sort-label"
-                        label={t('viewStudySet.sort')}
-                        value={selectedSort}
-                        onChange={onSortChange}
-                        autoWidth
+                    <SortCardsDropdown>
+                        <InputLabel id="sort-label" size="small">
+                            {t('viewStudySet.sort')}
+                        </InputLabel>
+                        <Select
+                            labelId="sort-label"
+                            label={t('viewStudySet.sort')}
+                            value={selectedSort}
+                            onChange={onSortChange}
+                            autoWidth
+                            size="small"
+                        >
+                            <MenuItem value="">
+                                <em>{t('viewStudySet.none')}</em>
+                            </MenuItem>
+                            <MenuItem value={'term'}>
+                                {t('viewStudySet.alphabeticalTerm')}
+                            </MenuItem>
+                            <MenuItem value={'definition'}>
+                                {t('viewStudySet.alphabeticalDefinition')}
+                            </MenuItem>
+                        </Select>
+                    </SortCardsDropdown>
+                    <ToggleButtonGroup
+                        aria-label="View mode toggle"
+                        exclusive
+                        onChange={handleViewModeChange}
+                        value={viewMode}
                         size="small"
+                        sx={{ marginLeft: '1rem' }}
                     >
-                        <MenuItem value="">
-                            <em>{t('viewStudySet.none')}</em>
-                        </MenuItem>
-                        <MenuItem value={'term'}>
-                            {t('viewStudySet.alphabeticalTerm')}
-                        </MenuItem>
-                        <MenuItem value={'definition'}>
-                            {t('viewStudySet.alphabeticalDefinition')}
-                        </MenuItem>
-                        <MenuItem value={'label'}>
-                            {t('viewStudySet.alphabeticalLabel')}
-                        </MenuItem>
-                    </Select>
-                </SortCardsDropdown>
-                <ToggleButtonGroup
-                    aria-label="View mode toggle"
-                    exclusive
-                    onChange={handleViewModeChange}
-                    value={viewMode}
-                    size="small"
-                    sx={{ marginLeft: '1rem' }}
-                >
-                    <ToggleButton
-                        value={VIEWSET_LAYOUTS.LIST}
-                        title={t('viewStudySet.listView')}
-                    >
-                        <ViewList />
-                    </ToggleButton>
-                    <ToggleButton
-                        value={VIEWSET_LAYOUTS.GRID}
-                        title={t('viewStudySet.gridView')}
-                    >
-                        <ViewModule />
-                    </ToggleButton>
-                </ToggleButtonGroup>
-            </SimpleFlexContainer>
+                        <ToggleButton
+                            value={VIEWSET_LAYOUTS.LIST}
+                            title={t('viewStudySet.listView')}
+                        >
+                            <ViewList />
+                        </ToggleButton>
+                        <ToggleButton
+                            value={VIEWSET_LAYOUTS.GRID}
+                            title={t('viewStudySet.gridView')}
+                        >
+                            <ViewModule />
+                        </ToggleButton>
+                    </ToggleButtonGroup>
+                </SimpleFlexContainer>
+            </CardControls>
         </CardFiltersContainer>
     );
 };
 
-export default ViewStudysetFilters;
+// The tabs measure themselves after every render, which makes the browser lay
+// out every card, so a save must not render them.
+export default memo(ViewStudysetFilters);

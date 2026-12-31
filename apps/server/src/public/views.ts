@@ -1,11 +1,16 @@
 import {
     buildTermPreviews,
     type ExploreSetSummary,
+    isShareToken,
     isSubjectId,
     normalizeText,
+    readSetLanguages,
+    type SetLanguages,
+    type TextbookCredit,
     truncateText,
 } from '@quizaroni/shared-types';
-import { fileURL, isCardFileKey } from '../files/keys';
+import { type FileInfo, fileInfoOf } from '../files/file-info';
+import { fileURL, isCardFileKey, sharedFileURL } from '../files/keys';
 import type { studyset } from '../db/schema';
 import { isPlainObject, type JsonObject } from '../users/metadata';
 
@@ -16,7 +21,7 @@ export type PublicCardFile = JsonObject & {
     association: 'term' | 'definition';
 };
 
-// The only files a public page shows: term and definition images stored
+// The only files a public page shows: term and definition files stored
 // under the set itself.
 export function publicCardFiles(
     card: JsonObject,
@@ -52,18 +57,38 @@ export type PublicStudyset = {
     subject: string | null;
     publishedAt: string | null;
     updatedAt: string | null;
+    credits?: TextbookCredit[];
+    languages?: SetLanguages;
     cards: {
         term: string;
         definition: string;
-        files: { association: 'term' | 'definition'; signedURL: string }[];
+        files: ({
+            association: 'term' | 'definition';
+            signedURL: string;
+        } & FileInfo)[];
     }[];
 };
+
+// Left out when the set names neither, as `credits` is.
+function languagesField(row: Pick<Row, 'metadata'>): {
+    languages?: SetLanguages;
+} {
+    const languages = readSetLanguages(row.metadata);
+    return Object.keys(languages).length > 0 ? { languages } : {};
+}
 
 const textOf = (value: unknown) => (typeof value === 'string' ? value : '');
 
 // Built field by field from an allowlist, never spread, so nothing new on the
 // stored row (owner id, notes, labels, file names) can reach a visitor.
-export function toPublicStudyset(row: Row): PublicStudyset {
+// `ref` is what the visitor opened the set by. Through a share link, image
+// URLs carry its token instead of the set's id, so they stop with the link.
+export function toPublicStudyset(
+    row: Row,
+    ref: string = row.studysetUUID
+): PublicStudyset {
+    const urlOf = (key: string) =>
+        isShareToken(ref) ? sharedFileURL(ref, key) : fileURL(key);
     return {
         title: row.title,
         description: row.description,
@@ -71,12 +96,15 @@ export function toPublicStudyset(row: Row): PublicStudyset {
         subject: row.subject ?? null,
         publishedAt: row.publishedAt?.toISOString() ?? null,
         updatedAt: row.updatedAt.toISOString(),
+        ...(row.credits && { credits: row.credits }),
+        ...languagesField(row),
         cards: row.cards.filter(isPlainObject).map((card) => ({
             term: textOf(card.term),
             definition: textOf(card.definition),
             files: publicCardFiles(card, row.studysetUUID).map((file) => ({
                 association: file.association,
-                signedURL: fileURL(file.key),
+                signedURL: urlOf(file.key),
+                ...fileInfoOf(file),
             })),
         })),
     };
@@ -102,6 +130,8 @@ export function toSummary(
         | 'username'
         | 'publishedAt'
         | 'updatedAt'
+        | 'credits'
+        | 'metadata'
     >
 ): ExploreSetSummary {
     return {
@@ -118,5 +148,7 @@ export function toSummary(
         username: row.username || null,
         publishedAt: row.publishedAt?.toISOString() ?? '',
         updatedAt: row.updatedAt.toISOString(),
+        ...(row.credits && { credits: row.credits }),
+        ...languagesField(row),
     };
 }

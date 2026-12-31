@@ -23,6 +23,7 @@ import {
 } from 'state/stores/gamification';
 import { DEFAULT_ASSIGNMENT_SETTINGS } from '@quizaroni/shared-types';
 import { useAssignmentSettingsCache } from 'state/stores/assignmentSettingsCache';
+import { useNamedColorUse } from 'state/stores/namedColorUse';
 import { useStudySessionStore } from 'state/stores/studySession';
 import {
     getDatabase,
@@ -33,24 +34,47 @@ import {
 import {
     claimLocalData,
     clearLocalData,
+    ensureOwnerStorageListener,
     hasUnsyncedLocalChanges,
 } from './localData';
 import {
     LOCAL_DATA_OWNER_KEY,
+    answerOwner,
     handleOwnerStorageEvent,
     isClaimCurrent,
+    isOwnerSuperseded,
     markStoredOwnerSignedOut,
     readStoredOwner,
+    reloadPage,
+    rememberOwnerAtLoad,
     setClaimedOwner,
     storedOwnerId,
     writeStoredOwner,
 } from './owner';
+import { leaveWithoutAsking } from 'shared/utilities/guardUnload';
+import { FILES_CACHE_NAME } from './pwa/cacheNames';
 import { cardProgressRepository } from './repositories';
 import { gamificationRepository } from './repositories/GamificationRepository';
 import { pushGamificationToServer } from './sync/gamificationSync';
+import { flushActivity } from './sync/activitySync';
 import { syncPendingAnswers } from './sync/answerSync';
-import { pushPendingCardProgress } from './sync/cardProgressSync';
+import {
+    ensureCardProgressPulled,
+    pushPendingCardProgress,
+} from './sync/cardProgressSync';
 
+vi.mock('./owner', async (importOriginal) => ({
+    ...(await importOriginal<object>()),
+    reloadPage: vi.fn(),
+}));
+vi.mock('shared/utilities/guardUnload', async (importOriginal) => ({
+    ...(await importOriginal<object>()),
+    leaveWithoutAsking: vi.fn(),
+}));
+
+vi.mock('./sync/activitySync', () => ({
+    flushActivity: vi.fn(() => Promise.resolve()),
+}));
 vi.mock('./sync/answerSync', () => ({
     syncPendingAnswers: vi.fn(() => Promise.resolve()),
     flushPendingAnswers: vi.fn(() => Promise.resolve()),
@@ -61,7 +85,7 @@ vi.mock('./sync/cardProgressSync', () => ({
     pullCardProgress: vi.fn(() => Promise.resolve()),
     flushCardProgress: vi.fn(() => Promise.resolve()),
     ensureCardProgressPulled: vi.fn(() => Promise.resolve()),
-    isCardProgressPulled: vi.fn(() => true),
+    isCardProgressFresh: vi.fn(() => true),
 }));
 
 const queueAnswer = async (userId: string) => {
@@ -252,6 +276,13 @@ describe('local data ownership', () => {
         });
         await clearLocalData();
         expect(useAssignmentSettingsCache.getState().byKey).toEqual({});
+    });
+
+    it('clearLocalData forgets which named colors were used', async () => {
+        useNamedColorUse.getState().recordUse('user-A', 'Verbs');
+        await clearLocalData();
+        expect(useNamedColorUse.getState().byUser).toEqual({});
+        expect(localStorage.getItem('named-color-use')).not.toContain('Verbs');
     });
 
     it('a different account signing in wipes data left by a session that never signed out', async () => {
@@ -464,6 +495,7 @@ describe('local data ownership', () => {
 
     it('a failed gamification push still lets card progress upload', async () => {
         await claimLocalData('user-A');
+        await cardProgressRepository.upsert(newProgress('card-A'), 'set-A');
         vi.mocked(pushPendingCardProgress).mockClear();
         vi.spyOn(
             useGamificationStore.getState(),
@@ -488,6 +520,58 @@ describe('local data ownership', () => {
         expect(await hasUnsyncedLocalChanges({ timeoutMs: 2000 })).toBe(false);
     });
 
+    it('a slow pull does not count as unsynced when nothing is pending', async () => {
+        await claimLocalData('user-A');
+        // Uploads queue behind a running pull.
+        vi.mocked(pushPendingCardProgress).mockReturnValue(
+            new Promise<void>(() => {})
+        );
+        try {
+            expect(await hasUnsyncedLocalChanges({ timeoutMs: 500 })).toBe(
+                false
+            );
+        } finally {
+            vi.mocked(pushPendingCardProgress).mockResolvedValue(undefined);
+        }
+    });
+
+    it('a hung leaderboard upload neither blocks nor questions sign-out', async () => {
+        await claimLocalData('user-A');
+        vi.mocked(flushActivity).mockReturnValueOnce(
+            new Promise<void>(() => {})
+        );
+        expect(await hasUnsyncedLocalChanges({ timeoutMs: 2000 })).toBe(false);
+    });
+
+    const storeGrade = () =>
+        cardProgressRepository.addPendingGrade({
+            cardUUID: 'card-A',
+            studysetUUID: 'set-A',
+            grade: 'good',
+            gradedAt: '2026-06-05T12:00:00.000Z',
+        });
+
+    it('a grade still waiting for a pull counts as unsynced', async () => {
+        await claimLocalData('user-A');
+        let release!: () => void;
+        vi.mocked(ensureCardProgressPulled).mockReturnValueOnce(
+            new Promise<void>((resolve) => {
+                release = resolve;
+            })
+        );
+        useStudySessionStore.getState().startSession({
+            studysetUUID: 'set-A',
+            mode: 'flashcards',
+            cards: [],
+        });
+        useStudySessionStore.getState().updateCardProgress('card-A', 4);
+
+        const unsynced = hasUnsyncedLocalChanges({ timeoutMs: 2000 });
+        setTimeout(release, 50);
+
+        expect(await unsynced).toBe(true);
+    });
+
     it('a queued set reset counts as unsynced until sign-out clears it', async () => {
         await claimLocalData('user-A');
         await getDatabase().cardProgressResets.put({
@@ -504,6 +588,42 @@ describe('local data ownership', () => {
         await clearLocalData();
         expect(await getDatabase().cardProgressResets.count()).toBe(0);
         expect(await getDatabase().syncMeta.count()).toBe(0);
+    });
+
+    it('a stored grade counts as unsynced until sign-out clears it (#643)', async () => {
+        await claimLocalData('user-A');
+        await storeGrade();
+        expect(await hasUnsyncedLocalChanges({ timeoutMs: 2000 })).toBe(true);
+
+        await clearLocalData();
+        expect(await getDatabase().pendingGrades.count()).toBe(0);
+    });
+
+    it("a different account signing in never gets the previous account's stored grade (#643)", async () => {
+        await claimLocalData('user-A');
+        const id = await storeGrade();
+
+        setClaimedOwner(null);
+        await claimLocalData('user-B');
+        await cardProgressRepository.applyPendingGrades(id);
+        expect(await getDatabase().pendingGrades.count()).toBe(0);
+        expect(await getDatabase().cardProgress.count()).toBe(0);
+    });
+
+    it('a different account signing in never gets a reset queued before the claim (#621)', async () => {
+        await claimLocalData('user-A');
+        setClaimedOwner(null);
+        rememberOwnerAtLoad();
+        await cardProgressRepository.deleteForStudyset('set-A');
+        const queued = await getDatabase().cardProgressResets.toArray();
+        expect(queued).toHaveLength(1);
+        expect(queued[0]).toMatchObject({
+            studysetUUID: 'set-A',
+            userId: 'user-A',
+        });
+
+        await claimLocalData('user-B');
+        expect(await getDatabase().cardProgressResets.count()).toBe(0);
     });
 
     it('sign-out clears the offline set copies', async () => {
@@ -540,12 +660,121 @@ describe('clearLocalData and the files cache', () => {
         const del = vi.fn().mockResolvedValue(true);
         vi.stubGlobal('caches', { delete: del });
         await clearLocalData();
-        expect(del).toHaveBeenCalledWith('quizaroni-files');
+        expect(del).toHaveBeenCalledWith(FILES_CACHE_NAME);
     });
 
     it('copes without the Cache API', async () => {
         vi.stubGlobal('caches', undefined);
         Reflect.deleteProperty(globalThis, 'caches');
         await expect(clearLocalData()).resolves.toBeUndefined();
+    });
+});
+
+describe('another account claiming this device', () => {
+    afterEach(async () => {
+        await clearLocalData();
+        localStorage.clear();
+        setClaimedOwner(null);
+        rememberOwnerAtLoad();
+        vi.mocked(reloadPage).mockReset();
+        vi.mocked(leaveWithoutAsking).mockReset();
+    });
+
+    // The reload is how this tab drops the old account's state, so an
+    // unsaved-changes prompt must not hold it there (#613).
+    it('reloads without asking about unsaved changes', async () => {
+        await claimLocalData('user-A');
+        window.dispatchEvent(
+            new StorageEvent('storage', {
+                key: LOCAL_DATA_OWNER_KEY,
+                newValue: 'user-B',
+            })
+        );
+        expect(reloadPage).toHaveBeenCalledOnce();
+        expect(
+            vi.mocked(leaveWithoutAsking).mock.invocationCallOrder[0]
+        ).toBeLessThan(vi.mocked(reloadPage).mock.invocationCallOrder[0]!);
+    });
+
+    // A tab opened offline has not claimed yet, so it tracks the account that
+    // owned local data when it loaded (#802).
+    it('reloads an unclaimed tab without asking when another tab switches accounts (#802)', () => {
+        writeStoredOwner('user-A');
+        setClaimedOwner(null);
+        rememberOwnerAtLoad();
+        ensureOwnerStorageListener();
+
+        window.dispatchEvent(
+            new StorageEvent('storage', {
+                key: LOCAL_DATA_OWNER_KEY,
+                newValue: 'user-B',
+            })
+        );
+
+        expect(reloadPage).toHaveBeenCalledOnce();
+        expect(
+            vi.mocked(leaveWithoutAsking).mock.invocationCallOrder[0]
+        ).toBeLessThan(vi.mocked(reloadPage).mock.invocationCallOrder[0]!);
+    });
+
+    it('does not reload an unclaimed tab when the same account signs out and back in (#802)', () => {
+        writeStoredOwner('user-A');
+        setClaimedOwner(null);
+        rememberOwnerAtLoad();
+        const reload = vi.fn();
+
+        handleOwnerStorageEvent(
+            new StorageEvent('storage', {
+                key: LOCAL_DATA_OWNER_KEY,
+                newValue: 'user-A:signed-out',
+            }),
+            reload
+        );
+        handleOwnerStorageEvent(
+            new StorageEvent('storage', {
+                key: LOCAL_DATA_OWNER_KEY,
+                newValue: 'user-A',
+            }),
+            reload
+        );
+
+        expect(reload).not.toHaveBeenCalled();
+        expect(isOwnerSuperseded()).toBe(false);
+        expect(answerOwner()).toBe('user-A');
+    });
+
+    it('reloads instead of claiming or wiping when another tab switched accounts before reconnect (#802)', async () => {
+        writeStoredOwner('user-A');
+        setClaimedOwner(null);
+        rememberOwnerAtLoad();
+
+        // Another tab signs in as B and stores B's progress before this tab claims.
+        writeStoredOwner('user-B');
+        await cardProgressRepository.upsert(newProgress('card-B'), 'set-B');
+
+        expect(isOwnerSuperseded()).toBe(true);
+        expect(answerOwner()).toBeNull();
+        expect(await claimLocalData('user-B')).toBe(false);
+
+        expect(reloadPage).toHaveBeenCalledOnce();
+        expect(leaveWithoutAsking).toHaveBeenCalledOnce();
+        expect(isClaimCurrent()).toBe(false);
+        expect(readStoredOwner()).toBe('user-B');
+        expect(await cardProgressRepository.getByCard('card-B')).toBeDefined();
+    });
+
+    it('still allows a single-tab account switch without reloading', async () => {
+        writeStoredOwner('user-A');
+        setClaimedOwner(null);
+        rememberOwnerAtLoad();
+        await cardProgressRepository.upsert(newProgress('card-A'), 'set-A');
+
+        expect(await claimLocalData('user-B')).toBe(true);
+        expect(reloadPage).not.toHaveBeenCalled();
+        expect(isClaimCurrent()).toBe(true);
+        expect(readStoredOwner()).toBe('user-B');
+        expect(
+            await cardProgressRepository.getByCard('card-A')
+        ).toBeUndefined();
     });
 });

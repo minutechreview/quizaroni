@@ -115,6 +115,7 @@ describe('public study set', () => {
         ]);
         expect(Object.keys(set.cards[0].files[0]).sort()).toEqual([
             'association',
+            'contentType',
             'signedURL',
         ]);
         const owner = h.db.select().from(session).get()!.userId;
@@ -140,6 +141,18 @@ describe('public study set', () => {
         ]) {
             expect(text).not.toContain(secret);
         }
+    });
+
+    test('a set and its summary name the languages of its sides', async () => {
+        const h = await harness();
+        const a = await signUp(h);
+        const id = await publish(h, a.cookie);
+        const languages = { termLanguage: 'es', definitionLanguage: 'en' };
+        h.db.update(studyset).set({ metadata: languages }).run();
+        const res = await apiGet(h, `/api/public/studyset/${id}`);
+        expect(await res.json()).toMatchObject({ studyset: { languages } });
+        const { items } = await feed(h);
+        expect(items[0]).toMatchObject({ languages });
     });
 
     test('summaries have exactly the summary fields', async () => {

@@ -16,7 +16,9 @@ import { VisuallyHidden } from 'components/VisuallyHidden/VisuallyHidden';
 import { Card } from 'shared/types';
 import { useTranslation } from 'react-i18next';
 import type { TFunction } from 'i18next';
+import type { CardMedia, ImportMedia } from 'shared/utilities/ankiMedia';
 import { DuplicateMatch } from 'shared/utilities/duplicateCards';
+import { mathToPlain, plainLine } from '@quizaroni/shared-types';
 
 // Cap the rendered rows so a large .apkg import (thousands of notes) can't
 // stall the DOM with one row per card. Every card past the cap stays
@@ -28,8 +30,38 @@ type Props = {
     selected: boolean[];
     duplicateMatches: (DuplicateMatch | null)[];
     existingCards: Card[];
+    /** The images and audio each card will get. */
+    media?: ImportMedia['files'];
     onToggle: (index: number) => void;
     onToggleAll: (next: boolean) => void;
+    // On a page, where the flags' colours don't have enough contrast with the
+    // page's own background.
+    onPage?: boolean;
+};
+
+const MediaNames = ({
+    media,
+    side,
+}: {
+    media: CardMedia[];
+    side: CardMedia['side'];
+}) => {
+    const names = media
+        .filter((entry) => entry.side === side)
+        .map(({ file }) => file.name)
+        .join(', ');
+    if (!names) return null;
+    return (
+        <Typography
+            component="div"
+            variant="caption"
+            color="text.secondary"
+            noWrap
+            title={names}
+        >
+            {names}
+        </Typography>
+    );
 };
 
 const ImportPreviewTable = ({
@@ -37,8 +69,10 @@ const ImportPreviewTable = ({
     selected,
     duplicateMatches,
     existingCards,
+    media,
     onToggle,
     onToggleAll,
+    onPage,
 }: Props) => {
     const { t } = useTranslation();
     const baseId = useId();
@@ -58,6 +92,7 @@ const ImportPreviewTable = ({
                     border: '1px solid',
                     borderColor: 'divider',
                     borderRadius: '0.25rem',
+                    bgcolor: onPage ? 'background.paper' : undefined,
                 }}
             >
                 <Table size="small" stickyHeader>
@@ -87,6 +122,7 @@ const ImportPreviewTable = ({
                     <TableBody>
                         {visibleCards.map((card, index) => {
                             const match = duplicateMatches[index];
+                            const cardMedia = media?.get(card.cardUUID) ?? [];
                             const duplicateId = `${baseId}-duplicate-${index}`;
                             return (
                                 <TableRow
@@ -102,7 +138,17 @@ const ImportPreviewTable = ({
                                             inputProps={{
                                                 'aria-label': t(
                                                     'create.previewSelectCard',
-                                                    { term: card.term }
+                                                    {
+                                                        term:
+                                                            plainLine(
+                                                                card.term
+                                                            ) ||
+                                                            plainLine(
+                                                                card.definition
+                                                            ) ||
+                                                            cardMedia[0]?.file
+                                                                .name,
+                                                    }
                                                 ),
                                                 'aria-describedby': match
                                                     ? duplicateId
@@ -117,10 +163,14 @@ const ImportPreviewTable = ({
                                                 textOverflow: 'ellipsis',
                                                 whiteSpace: 'nowrap',
                                             }}
-                                            title={card.term}
+                                            title={mathToPlain(card.term)}
                                         >
-                                            {card.term}
+                                            {mathToPlain(card.term)}
                                         </Box>
+                                        <MediaNames
+                                            media={cardMedia}
+                                            side="term"
+                                        />
                                         {match && (
                                             <Box
                                                 id={duplicateId}
@@ -144,9 +194,13 @@ const ImportPreviewTable = ({
                                             textOverflow: 'ellipsis',
                                             whiteSpace: 'nowrap',
                                         }}
-                                        title={card.definition}
+                                        title={mathToPlain(card.definition)}
                                     >
-                                        {card.definition}
+                                        {mathToPlain(card.definition)}
+                                        <MediaNames
+                                            media={cardMedia}
+                                            side="definition"
+                                        />
                                     </TableCell>
                                 </TableRow>
                             );

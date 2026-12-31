@@ -25,10 +25,15 @@ const set = (o: Partial<PublicStudyset> = {}): PublicStudyset => ({
     ...o,
 });
 
-const render = (s: PublicStudyset | null, origin = ORIGIN) =>
+const render = (
+    s: PublicStudyset | null,
+    origin = ORIGIN,
+    noindex = false
+) =>
     renderSetShell(rebrandShell(SHELL, origin), s, {
         origin,
-        studysetUUID: ID,
+        ref: ID,
+        noindex,
     });
 
 const content = (html: string, attr: string): string | undefined =>
@@ -82,7 +87,7 @@ describe('renderSetShell', () => {
             'All about cells'
         );
         expect(content(html, 'property="og:image"')).toBe(
-            `${ORIGIN}/icon-512x512.png`
+            `${ORIGIN}/app-icon-512.png`
         );
         expect(content(html, 'name="twitter:card"')).toBe('summary');
         expect(html).not.toContain(HOSTED_ORIGIN);
@@ -120,6 +125,18 @@ describe('renderSetShell', () => {
         expect(content(many, 'name="description"')).toBe(
             '2 flashcards — study free on Quizaroni.'
         );
+    });
+
+    test('a share link keeps its preview tags but is marked noindex', () => {
+        const { html, indexable } = render(set(), ORIGIN, true);
+        expect(indexable).toBe(false);
+        expect(html).toContain('<meta name="robots" content="noindex" />');
+        expect(content(html, 'property="og:title"')).toBe('Cells · Quizaroni');
+        expect(content(html, 'property="og:url"')).toBe(`${ORIGIN}/view/${ID}`);
+
+        const untitled = render(set({ title: '' }), ORIGIN, true);
+        expect(untitled.indexable).toBe(false);
+        expect(untitled.html).toContain('name="robots" content="noindex"');
     });
 
     test('an unlisted set gets a noindex shell that names nothing', () => {

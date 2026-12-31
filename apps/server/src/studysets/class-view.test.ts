@@ -15,6 +15,8 @@ const T0 = new Date('2026-11-01T10:00:00.000Z');
 const T1 = new Date('2026-11-02T10:00:00.000Z');
 const T2 = new Date('2026-11-03T10:00:00.000Z');
 
+const TOKEN = '0123456789abcdef0123456789abcdef';
+
 function row(overrides: Partial<Row> = {}): Row {
     return {
         studysetUUID: SET,
@@ -79,8 +81,11 @@ function row(overrides: Partial<Row> = {}): Row {
         publishedAt: null,
         featuredAt: null,
         hiddenAt: null,
+        shareToken: TOKEN,
         saveCount: 4,
+        revision: 7,
         copiedFrom: 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee',
+        credits: null,
         ...overrides,
     };
 }
@@ -95,6 +100,10 @@ describe('toClassView', () => {
         expect(view.cards).toHaveLength(1);
         expect(view.cards[0]!.notes).toEqual([]);
         expect(view.cards[0]!.important).toBe(false);
+    });
+
+    test("never names the owner's share link", () => {
+        expect(JSON.stringify(toClassView(row(), ON))).not.toContain(TOKEN);
     });
 
     test('keeps only known card fields', () => {
@@ -138,6 +147,17 @@ describe('toClassView', () => {
                 signedURL: `/api/files/${SET}/${DEF_FILE}`,
             },
         ]);
+    });
+
+    test('keeps the languages, if valid', () => {
+        const { metadata } = toClassView(
+            row({
+                metadata: { termLanguage: 'es', definitionLanguage: '<b>' },
+            }),
+            ON
+        );
+        expect(metadata.termLanguage).toBe('es');
+        expect(metadata).not.toHaveProperty('definitionLanguage');
     });
 
     test('keeps only the default metadata keys', () => {

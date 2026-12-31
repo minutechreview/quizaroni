@@ -1,5 +1,9 @@
 import { create } from 'zustand';
-import { persist } from 'zustand/middleware';
+import {
+    createJSONStorage,
+    persist,
+    type PersistStorage,
+} from 'zustand/middleware';
 import type {
     Card,
     StudySessionState,
@@ -11,16 +15,20 @@ import type {
     StudySessionSettings,
     UUID,
 } from 'shared/types';
-import {
-    gradeFromQuality,
-    newProgress,
-    reviewCard,
-} from 'shared/utilities/srs';
+import { gradeFromQuality } from 'shared/utilities/srs';
 import { cardProgressRepository } from 'state/local/repositories';
+import { recordActivity } from 'state/local/activityQueue';
 import { completeAnswerSession, enqueueAnswer } from 'state/local/answerQueue';
+import {
+    getClaimedOwner,
+    isClaimCurrent,
+    isOwnerSuperseded,
+} from 'state/local/owner';
+import { flushActivity } from 'state/local/sync/activitySync';
 import { flushPendingAnswers } from 'state/local/sync/answerSync';
 import { ensureCardProgressPulled } from 'state/local/sync/cardProgressSync';
 import { useGamificationStore } from './gamification';
+import { guardUnload } from 'shared/utilities/guardUnload';
 import { randomUUID } from 'shared/utilities/uuid';
 import { shuffle } from 'shared/utilities/shuffle';
 import { trackEvent } from '../../analytics/events';
@@ -58,11 +66,15 @@ export const isSessionFor = (
     studysetUUID: string,
     mode: StudyMode,
     assignmentId?: string,
-    cardFilter = 'all'
+    cardFilter = 'all',
+    guest = false
 ): session is StudySessionState =>
     session?.studysetUUID === studysetUUID &&
     session.mode === mode &&
     session.assignmentId === assignmentId &&
+    // A guest session left open must not resume once its student signs in:
+    // the store would save none of their answers.
+    (session.guest ?? false) === guest &&
     (session.cardFilter ?? 'all') === cardFilter;
 
 // Shuffles a session's cards, keeping review's new cards after the due ones
@@ -175,11 +187,11 @@ const sameCard = (a: Card, b: Card) =>
  * card content when only content changed, and null when the cards changed,
  * so the caller starts a new session.
  *
- * `expectedCards` is what a new session would hold: the set's cards, or in
- * review the cards due today. Answered cards are left out on both sides:
- * grading a card in review moves its next review out, so it leaves the due
- * list by design. Unanswered cards that are no longer due, and cards that
- * became due, restart the session.
+ * `expectedCards` is what the session should still hold: the set's cards, or
+ * in review its own cards that are still due or new. Answered cards are left
+ * out on both sides: grading a card in review moves its next review out, so it
+ * leaves the due list by design. An unanswered card that is no longer due
+ * restarts the session; one that became due waits for the next.
  */
 export const reconcileSessionCards = (
     session: StudySessionState,
@@ -221,6 +233,40 @@ export const reconcileSessionCards = (
 // reloads its queue after a session (#526).
 let progressWrites: Promise<void> = Promise.resolve();
 export const whenProgressSaved = (): Promise<void> => progressWrites;
+
+const persistedState = (state: StudySessionStore) => ({
+    statistics: {
+        ...state.statistics,
+        progressByStudyset: Array.from(
+            state.statistics.progressByStudyset.entries()
+        ),
+    },
+});
+type PersistedState = ReturnType<typeof persistedState>;
+
+// The statistics as this tab last read or wrote them. persist writes after
+// every change to the store, answers included, so without this check a tab
+// left open logged out would put its old statistics over the ones a signed-in
+// tab has saved since.
+let lastPersisted: string | null = null;
+
+const sessionStorage: PersistStorage<PersistedState> | undefined = (() => {
+    const storage = createJSONStorage<PersistedState>(() => localStorage);
+    if (!storage) return undefined;
+    return {
+        getItem: storage.getItem,
+        setItem: (name, value) => {
+            const next = JSON.stringify(value.state);
+            if (next === lastPersisted) return;
+            storage.setItem(name, value);
+            lastPersisted = next;
+        },
+        removeItem: (name) => {
+            lastPersisted = null;
+            storage.removeItem(name);
+        },
+    };
+})();
 
 export const useStudySessionStore = create<StudySessionStore>()(
     persist(
@@ -275,18 +321,14 @@ export const useStudySessionStore = create<StudySessionStore>()(
                         ? (correctAnswers / session.answers.length) * 100
                         : 0;
 
-                // Assignment answers go to the teacher (#278).
-                if (session.assignmentId) {
-                    void completeAnswerSession(session, endTime).then(
-                        flushPendingAnswers
-                    );
-                }
-
                 let result: StudySessionResult = {
                     sessionUUID: session.sessionId ?? randomUUID(),
                     studysetUUID: session.studysetUUID,
                     mode: session.mode,
                     totalCards: session.cards.length,
+                    answeredCards: new Set(
+                        session.answers.map((a) => a.cardUUID)
+                    ).size,
                     correctAnswers,
                     score: session.score,
                     timeSpent,
@@ -294,6 +336,7 @@ export const useStudySessionStore = create<StudySessionStore>()(
                     streak: session.maxStreak,
                     completedAt: endTime.toISOString(),
                     achievements: [],
+                    ...(session.guest && { guest: true }),
                     ...(session.assignmentId
                         ? {
                               assignmentId: session.assignmentId,
@@ -306,6 +349,25 @@ export const useStudySessionStore = create<StudySessionStore>()(
                     missedCardUUIDs: missedCardUUIDs(session.answers),
                 };
 
+                // Before any write below: nothing a guest does is saved.
+                if (session.guest) {
+                    set({ activeSession: null });
+                    return result;
+                }
+
+                // Assignment answers go to the teacher (#278).
+                if (session.assignmentId) {
+                    void completeAnswerSession(session, endTime).then(
+                        flushPendingAnswers
+                    );
+                }
+
+                if (session.answers.length > 0) {
+                    void recordActivity(session, { completed: true }).then(() =>
+                        flushActivity()
+                    );
+                }
+
                 const statistics = get().statistics;
                 result = useGamificationStore
                     .getState()
@@ -314,10 +376,9 @@ export const useStudySessionStore = create<StudySessionStore>()(
                 get().recordSessionResult(result);
 
                 for (const achievementId of result.achievements) {
-                    const achievement =
-                        useGamificationStore
-                            .getState()
-                            .getAchievementById(achievementId);
+                    const achievement = useGamificationStore
+                        .getState()
+                        .getAchievementById(achievementId);
                     if (achievement) {
                         get().unlockAchievement(achievement);
                     }
@@ -336,20 +397,31 @@ export const useStudySessionStore = create<StudySessionStore>()(
 
             recordAnswer: (answer) => {
                 const session = get().activeSession;
-                if (session?.assignmentId) void enqueueAnswer(session, answer);
+                const guest = session?.guest === true;
+                if (session?.assignmentId && !guest) {
+                    void enqueueAnswer(session, answer);
+                }
                 // Counted at the first answer: the views also start a session
                 // behind the results screen (and on reload) that nobody may study.
                 if (session?.answers.length === 0 && session.mode) {
-                    trackEvent('study-started', { mode: session.mode });
+                    trackEvent('study-started', { mode: session.mode, guest });
                 }
                 set((state) => ({
                     activeSession: state.activeSession
                         ? {
                               ...state.activeSession,
-                              answers: [...state.activeSession.answers, answer],
+                              answers: [
+                                  ...state.activeSession.answers,
+                                  {
+                                      ...answer,
+                                      answeredAt: new Date().toISOString(),
+                                  },
+                              ],
                           }
                         : null,
                 }));
+                const updated = get().activeSession;
+                if (updated && !guest) void recordActivity(updated);
             },
 
             incrementScore: (points) =>
@@ -414,22 +486,56 @@ export const useStudySessionStore = create<StudySessionStore>()(
             // FSRS spaced repetition — pure math in shared/utilities/srs,
             // persisted to Dexie via cardProgressRepository (local-first).
             updateCardProgress: (cardUUID, quality) => {
-                const studysetUUID = get().activeSession?.studysetUUID;
-                if (!studysetUUID) return;
+                const session = get().activeSession;
+                if (session?.guest) return;
+                const studysetUUID = session?.studysetUUID;
+                if (!studysetUUID || isOwnerSuperseded()) return;
 
-                const write = (async () => {
-                    // Builds on the server's state for the card once it's
-                    // pulled, instead of starting the card over (#289).
-                    await ensureCardProgressPulled();
-                    const existing =
-                        await cardProgressRepository.getByCard(cardUUID);
-                    const prev = existing ?? newProgress(cardUUID);
-                    const updated = reviewCard(prev, gradeFromQuality(quality));
-                    await cardProgressRepository.upsert(updated, studysetUUID);
-                })().catch((error: unknown) => {
-                    console.error('Could not save card progress', error);
+                const owner = isClaimCurrent() ? getClaimedOwner() : null;
+                // Stored before the wait, so closing the app can't lose it (#643).
+                const stored = cardProgressRepository.addPendingGrade({
+                    cardUUID,
+                    studysetUUID,
+                    grade: gradeFromQuality(quality),
+                    gradedAt: new Date().toISOString(),
                 });
-                progressWrites = progressWrites.then(() => write);
+                // Builds on the server's state for the card once it's pulled,
+                // instead of starting the card over (#289).
+                const pulled = ensureCardProgressPulled();
+                const save = async () => {
+                    const id = await stored;
+                    if (id === 0 || isOwnerSuperseded()) return;
+                    await pulled;
+                    // Signing out while this waited wiped the card's row and
+                    // the stored grade. A grade stored just after the wipe
+                    // would start the card over, and that would replace its
+                    // history on the server at the next sign-in.
+                    if (
+                        isOwnerSuperseded() ||
+                        (owner !== null &&
+                            !(isClaimCurrent() && getClaimedOwner() === owner))
+                    ) {
+                        return;
+                    }
+                    // This card only: other cards' stored grades may still
+                    // need a pull.
+                    await cardProgressRepository.applyPendingGrades(
+                        id,
+                        cardUUID
+                    );
+                };
+                // The grade is only in memory until it's stored, so closing the
+                // page then would lose it.
+                const stopGuarding = guardUnload();
+                stored.then(stopGuarding, () => {});
+                // One at a time, so two grades of a card that waited for the
+                // same pull both count.
+                progressWrites = progressWrites
+                    .then(save)
+                    .catch((error: unknown) => {
+                        console.error('Could not save card progress', error);
+                    })
+                    .finally(stopGuarding);
             },
 
             recordSessionResult: (result) => {
@@ -478,16 +584,15 @@ export const useStudySessionStore = create<StudySessionStore>()(
         }),
         {
             name: 'study-session-storage',
-            partialize: (state) => ({
-                statistics: {
-                    ...state.statistics,
-                    progressByStudyset: Array.from(
-                        state.statistics.progressByStudyset.entries()
-                    ),
-                },
-            }),
+            storage: sessionStorage,
+            partialize: persistedState,
+            onRehydrateStorage: () => (state) => {
+                if (state)
+                    lastPersisted = JSON.stringify(persistedState(state));
+            },
             merge: (persistedState, currentState) => {
-                const persisted = persistedState as any;
+                // Undefined when nothing is saved yet.
+                const persisted = (persistedState ?? {}) as any;
                 return {
                     ...currentState,
                     statistics: {

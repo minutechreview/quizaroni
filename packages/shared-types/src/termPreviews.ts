@@ -1,7 +1,13 @@
+import { mathToPlain } from './mathText';
+
 export type TermPreview = { term: string; definition: string };
 
 export const normalizeText = (value: unknown) =>
     typeof value === 'string' ? value.replace(/\s+/g, ' ').trim() : '';
+
+/** Card text on one line, formulas included, so that it can be cut short. */
+export const plainLine = (value: unknown) =>
+    typeof value === 'string' ? normalizeText(mathToPlain(value)) : '';
 
 // Counts code points, not UTF-16 units, so an emoji isn't cut in half. The
 // ellipsis counts toward maxChars.
@@ -30,11 +36,11 @@ export const buildTermPreviews = (
         if (previews.length >= n) break;
         if (typeof card !== 'object' || card === null) continue;
         const { term, definition } = card as Record<string, unknown>;
-        const termText = normalizeText(term);
+        const termText = plainLine(term);
         if (!termText) continue;
         previews.push({
             term: truncateText(termText, maxChars),
-            definition: truncateText(normalizeText(definition), maxChars),
+            definition: truncateText(plainLine(definition), maxChars),
         });
     }
     return previews;

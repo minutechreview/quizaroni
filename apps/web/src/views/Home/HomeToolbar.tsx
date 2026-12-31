@@ -23,6 +23,7 @@ import {
     GridView as GridViewIcon,
     Search as SearchIcon,
     TableView as TableViewIcon,
+    FolderOutlined as FolderIcon,
     Html as HTMLIcon,
     ArrowDownward,
     ArrowUpward,
@@ -33,7 +34,9 @@ import {
     FavoriteBorderRounded,
     ContentCopyRounded,
     LabelRounded,
+    MenuBook,
     Tune,
+    UploadFile,
 } from '@mui/icons-material';
 import {
     HOME_LAYOUTS,
@@ -44,8 +47,9 @@ import { SimpleFlexContainer, SpacedFlexContainer } from 'styles/AppStyles';
 import { ChangeEvent, Dispatch, SetStateAction, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { SortDirection, Studyset } from 'shared/types';
-import { useNavigate } from 'react-router-dom';
+import { Link as RouterLink, useNavigate } from 'react-router-dom';
 import { useUpdateStudyset } from 'state/api/studysetsAPI';
+import { useTextbooksEnabled } from 'state/api/textbooksAPI';
 import { useGlobalStore } from 'state/stores/global';
 
 type Props = {
@@ -59,6 +63,7 @@ type Props = {
     setSortDirection: Dispatch<SetStateAction<SortDirection>>;
     selectedStudysetRows: Studyset[];
     selectedStudysetUUIDs: string[];
+    showSort: boolean;
 };
 
 const HomeToolbar = ({
@@ -72,8 +77,10 @@ const HomeToolbar = ({
     setSortDirection,
     selectedStudysetRows,
     selectedStudysetUUIDs,
+    showSort,
 }: Props) => {
     const { t } = useTranslation();
+    const textbooksEnabled = useTextbooksEnabled();
     const theme = useTheme();
     const isSmallScreen = useMediaQuery(theme.breakpoints.down('sm'));
     const [filtersOpen, setFiltersOpen] = useState(false);
@@ -152,7 +159,10 @@ const HomeToolbar = ({
         <TextField
             placeholder={t('home.toolbar.searchPlaceholder')}
             fullWidth={isSmallScreen}
-            inputProps={{ 'data-shortcut-search': 'true' }}
+            inputProps={{
+                'data-shortcut-search': 'true',
+                'aria-label': t('home.toolbar.searchLabel'),
+            }}
             InputProps={{
                 startAdornment: (
                     <InputAdornment position="start">
@@ -161,7 +171,11 @@ const HomeToolbar = ({
                 ),
                 endAdornment: searchText ? (
                     <InputAdornment position="end">
-                        <IconButton onClick={clearSearchText} size="small">
+                        <IconButton
+                            aria-label={t('home.toolbar.clearSearch')}
+                            onClick={clearSearchText}
+                            size="small"
+                        >
                             <CloseRounded />
                         </IconButton>
                     </InputAdornment>
@@ -180,7 +194,7 @@ const HomeToolbar = ({
         />
     );
 
-    const sortControls = (
+    const sortControls = showSort && (
         <SimpleFlexContainer>
             <IconButton
                 color="primary"
@@ -338,35 +352,66 @@ const HomeToolbar = ({
                     </Button>
                 </SimpleFlexContainer>
             )}
-            <ToggleButtonGroup
-                aria-label={t('home.toolbar.viewToggle')}
-                exclusive
-                onChange={handleViewChange}
-                value={selectedView}
-                sx={{ marginLeft: 'auto' }}
+            <SimpleFlexContainer
+                style={{
+                    marginLeft: 'auto',
+                    flexWrap: 'wrap',
+                    justifyContent: 'flex-end',
+                    gap: '0.75rem',
+                }}
             >
-                <ToggleButton
-                    value={HOME_LAYOUTS.TABLE}
-                    key="left"
-                    title={t('home.toolbar.tableView')}
+                {textbooksEnabled && (
+                    <Button
+                        component={RouterLink}
+                        to="/textbooks"
+                        startIcon={<MenuBook />}
+                    >
+                        {t('textbooks.title')}
+                    </Button>
+                )}
+                <Button
+                    component={RouterLink}
+                    to="/import"
+                    startIcon={<UploadFile />}
                 >
-                    <TableViewIcon />
-                </ToggleButton>
-                <ToggleButton
-                    value={HOME_LAYOUTS.GRID}
-                    key="center"
-                    title={t('home.toolbar.gridView')}
+                    {t('create.importCards')}
+                </Button>
+                <ToggleButtonGroup
+                    aria-label={t('home.toolbar.viewToggle')}
+                    exclusive
+                    onChange={handleViewChange}
+                    value={selectedView}
                 >
-                    <GridViewIcon />
-                </ToggleButton>
-                <ToggleButton
-                    value={HOME_LAYOUTS.HTML}
-                    key="right"
-                    title={t('home.toolbar.htmlView')}
-                >
-                    <HTMLIcon />
-                </ToggleButton>
-            </ToggleButtonGroup>
+                    <ToggleButton
+                        value={HOME_LAYOUTS.TABLE}
+                        key="left"
+                        title={t('home.toolbar.tableView')}
+                    >
+                        <TableViewIcon />
+                    </ToggleButton>
+                    <ToggleButton
+                        value={HOME_LAYOUTS.GRID}
+                        key="center"
+                        title={t('home.toolbar.gridView')}
+                    >
+                        <GridViewIcon />
+                    </ToggleButton>
+                    <ToggleButton
+                        value={HOME_LAYOUTS.HTML}
+                        key="right"
+                        title={t('home.toolbar.htmlView')}
+                    >
+                        <HTMLIcon />
+                    </ToggleButton>
+                    <ToggleButton
+                        value={HOME_LAYOUTS.FOLDERS}
+                        key="folders"
+                        title={t('home.toolbar.folderView')}
+                    >
+                        <FolderIcon />
+                    </ToggleButton>
+                </ToggleButtonGroup>
+            </SimpleFlexContainer>
         </SpacedFlexContainer>
     );
 };

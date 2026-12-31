@@ -3,7 +3,7 @@ import { describe, it, expect, beforeEach } from 'vite-plus/test';
 import { renderHook } from '@testing-library/react';
 import useCanonical from './useCanonical';
 
-const SHELL_ORIGIN = 'https://quizaroni.yusufaf.dev';
+const SHELL_ORIGIN = 'https://quizaroni.com';
 const ORIGIN = window.location.origin;
 const NOINDEX = '<meta name="robots" content="noindex" />';
 
@@ -30,11 +30,14 @@ describe('useCanonical', () => {
         expect(canonical()).toBe(`${ORIGIN}/explore`);
     });
 
-    it.each(['/', '/explore', '/view/abc'])('points %s at itself', (path) => {
-        renderHook(() => useCanonical(path));
+    it.each(['/', '/explore', '/view/abc', '/textbooks', '/textbooks/algae'])(
+        'points %s at itself',
+        (path) => {
+            renderHook(() => useCanonical(path));
 
-        expect(canonical()).toBe(`${ORIGIN}${path}`);
-    });
+            expect(canonical()).toBe(`${ORIGIN}${path}`);
+        }
+    );
 
     it.each([
         ['/explore/', '/explore'],
@@ -45,14 +48,30 @@ describe('useCanonical', () => {
         expect(canonical()).toBe(`${ORIGIN}${expected}`);
     });
 
-    it.each(['/profile', '/login', '/create/abc', '/view/abc/extra', '/nope'])(
-        'drops the tag on %s',
-        (path) => {
-            renderHook(() => useCanonical(path));
+    it.each([
+        '/profile',
+        '/login',
+        '/create/abc',
+        '/view/abc/extra',
+        '/textbooks/algae/4',
+        '/nope',
+    ])('drops the tag on %s', (path) => {
+        renderHook(() => useCanonical(path));
 
-            expect(canonical()).toBeNull();
-        }
-    );
+        expect(canonical()).toBeNull();
+    });
+
+    it('keeps the tag of a lesson the server lets search engines list', () => {
+        const path = '/textbooks/spanish/1';
+        document.head.innerHTML = `<link rel="canonical" href="${SHELL_ORIGIN}${path}" />`;
+        const { rerender } = renderHook((props) => useCanonical(props.path), {
+            initialProps: { path },
+        });
+        expect(canonical()).toBe(`${ORIGIN}${path}`);
+
+        rerender({ path: '/textbooks/algae/4' });
+        expect(canonical()).toBeNull();
+    });
 
     it('recreates the tag when navigating back to a public route', () => {
         navigate('/profile', '/explore');

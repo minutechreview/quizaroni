@@ -11,38 +11,52 @@ import {
     LinearProgress,
     Alert,
 } from '@mui/material';
+import { alpha } from '@mui/material/styles';
 import { CheckCircle, Cancel } from '@mui/icons-material';
 import { motion, AnimatePresence } from 'framer-motion';
 import { isSessionFor, useStudySessionStore } from 'state/stores/studySession';
 import {
     Card as CardType,
     CardSide,
-    Studyset,
+    StudiedSet,
     StudySessionResult,
     StudySessionState,
 } from 'shared/types';
 import { STUDY_MODES, SCORING } from 'shared/constants';
 import StudyHeader from './shared/StudyHeader';
+import { useGuestStudy } from './shared/GuestStudyContext';
+import StudyCredit from './shared/StudyCredit';
 import StudyResults from './shared/StudyResults';
 import SettingsDialog from './shared/SettingsDialog';
 import { useLastSessionSettings } from './shared/useLastSessionSettings';
 import { useChangeSettings } from './shared/useChangeSettings';
 import { useFrozenAnswerSide } from './shared/useFrozenAnswerSide';
+import ClipButtons from 'components/CardMedia/ClipButtons';
+import { usePromptAudio } from 'shared/audio/usePromptAudio';
+import { clipsOn } from 'shared/utilities/cardFiles';
 import { useScrollToTop } from './shared/useScrollToTop';
 import { sidesFor } from 'shared/utilities/studySettings';
 import { useResumeCheck } from './shared/useResumeCheck';
+import { shuffle } from 'shared/utilities/shuffle';
 import { pickCards } from 'shared/utilities/studyCardFilter';
 import { BasePage } from 'styles/AppStyles';
+import {
+    cardTextProps,
+    hasTwoLanguages,
+    listenTo,
+} from 'shared/utilities/cardLanguage';
+import { createMarker } from 'shared/utilities/checkAnswer';
 import { cardTextSx } from 'styles/cardText';
 import { useShortcuts } from 'shared/keyboard/useShortcuts';
 import useHaptics from 'shared/hooks/useHaptics';
 import useTimeout from 'shared/hooks/useTimeout';
 import { useTranslation } from 'react-i18next';
 import { StudyLoading } from './shared/StudyLoadState';
+import CardText from 'components/CardText/CardText';
 
 type Props = {
     studysetId: string;
-    studyset: Studyset;
+    studyset: StudiedSet;
     // The set's cards this session studies (#424), and their filter's key.
     cards: CardType[];
     cardFilter: string;
@@ -65,6 +79,7 @@ const MultipleChoiceStudy = ({
     assignmentId,
 }: Props) => {
     const { t } = useTranslation('study');
+    const guest = useGuestStudy();
 
     const {
         activeSession: storedSession,
@@ -76,18 +91,25 @@ const MultipleChoiceStudy = ({
         incrementScore,
         updateStreak,
     } = useStudySessionStore();
-    // Every session this view starts carries the assignment tag, if any.
+    // Every session this view starts carries the assignment and guest tags,
+    // if any.
     const startSession = useCallback(
         (config: Partial<StudySessionState>) =>
-            startStoredSession({ ...config, assignmentId, cardFilter }),
-        [startStoredSession, assignmentId, cardFilter]
+            startStoredSession({
+                ...config,
+                assignmentId,
+                cardFilter,
+                ...(guest && { guest }),
+            }),
+        [startStoredSession, assignmentId, cardFilter, guest]
     );
     const activeSession = isSessionFor(
         storedSession,
         studysetId,
         STUDY_MODES.MULTIPLE_CHOICE,
         assignmentId,
-        cardFilter
+        cardFilter,
+        guest
     )
         ? storedSession
         : null;
@@ -95,10 +117,13 @@ const MultipleChoiceStudy = ({
         STUDY_MODES.MULTIPLE_CHOICE,
         activeSession
     );
-    const changeSettings = useChangeSettings(STUDY_MODES.MULTIPLE_CHOICE, cards);
+    const changeSettings = useChangeSettings(
+        STUDY_MODES.MULTIPLE_CHOICE,
+        cards
+    );
 
     const { light: hapticLight, sessionComplete: hapticSessionComplete } =
-        useHaptics();
+        useHaptics({ guest });
     const { schedule: scheduleAdvance, clear: cancelAdvance } = useTimeout();
 
     const [selectedOption, setSelectedOption] = useState<number | null>(null);
@@ -138,6 +163,13 @@ const MultipleChoiceStudy = ({
     // A settings change keeps the key, so an answered card keeps its options
     // and feedback; the next card or session changes it.
     const { cardKey, side } = useFrozenAnswerSide(activeSession, currentCard);
+    const promptSide = side === 'term' ? 'definition' : 'term';
+    usePromptAudio({
+        card: currentCard,
+        cardKey,
+        side: promptSide,
+        enabled: !!activeSession?.settings.audioEnabled && !showResults,
+    });
     const pageRef = useScrollToTop(cardKey);
 
     // The feedback opens above the options, which can be off screen from Submit.
@@ -157,9 +189,7 @@ const MultipleChoiceStudy = ({
         [studyset.cards, activeSession?.cards]
     );
     const optionText = (option: QuizOption) =>
-        option.cardUUID
-            ? (cardsByUUID.get(option.cardUUID)?.[side] ?? '')
-            : '';
+        option.cardUUID ? (cardsByUUID.get(option.cardUUID)?.[side] ?? '') : '';
 
     const resetAnswerState = () => {
         setSelectedOption(null);
@@ -167,6 +197,14 @@ const MultipleChoiceStudy = ({
         setTimeRemaining(100);
         setAnswerStartTime(Date.now());
     };
+
+    const markTyped = useMemo(
+        () =>
+            studyset.metadata && hasTwoLanguages(studyset.metadata)
+                ? createMarker(studyset.cards, studyset.metadata)
+                : undefined,
+        [studyset.cards, studyset.metadata]
+    );
 
     // Generate quiz options when the card changes
     useEffect(() => {
@@ -198,7 +236,8 @@ const MultipleChoiceStudy = ({
     }, [activeSession?.settings, showFeedback, currentCard]);
 
     // Distractors come from the whole set, so a small subset or a retry
-    // still gets real ones. Repeated or empty texts are skipped before the
+    // still gets real ones. In a language set, another card can hold a second
+    // right answer, which would be marked wrong. Repeated or empty texts are skipped before the
     // three are picked, so no two options read the same.
     const generateOptions = (
         correctCard: CardType,
@@ -215,12 +254,20 @@ const MultipleChoiceStudy = ({
         const otherCards = pool.filter(
             (card) => card.cardUUID !== correctCard.cardUUID
         );
-        const shuffledOthers = [...otherCards].sort(() => Math.random() - 0.5);
+        const shuffledOthers = shuffle(otherCards);
+        const isAlsoRight = (card: CardType) => {
+            const verdict = markTyped?.(
+                card[answerSide],
+                correctCard.cardUUID,
+                answerSide
+            );
+            return verdict === 'correct' || verdict === 'note';
+        };
 
         for (const card of shuffledOthers) {
             if (options.length === 4) break;
             const text = normalize(card);
-            if (!text || seen.has(text)) continue;
+            if (!text || seen.has(text) || isAlsoRight(card)) continue;
             seen.add(text);
             options.push({
                 cardUUID: card.cardUUID,
@@ -236,7 +283,7 @@ const MultipleChoiceStudy = ({
             });
         }
 
-        return options.sort(() => Math.random() - 0.5);
+        return shuffle(options);
     };
 
     const handleSubmit = useCallback(
@@ -414,6 +461,7 @@ const MultipleChoiceStudy = ({
     return (
         <BasePage
             ref={pageRef}
+            data-study-page
             sx={{
                 mt: 0,
                 display: 'flex',
@@ -436,6 +484,7 @@ const MultipleChoiceStudy = ({
                 onToggleAudio={handleAudioToggle}
                 onSettings={() => setShowSettings(true)}
             />
+            <StudyCredit credits={studyset.credits} />
 
             {/* Top Spacer */}
             <Box sx={{ pt: '4rem' }} />
@@ -484,6 +533,11 @@ const MultipleChoiceStudy = ({
                         {/* Question */}
                         <Typography
                             variant="h5"
+                            component="p"
+                            {...cardTextProps(
+                                studyset.metadata,
+                                sides.promptSide
+                            )}
                             sx={{
                                 fontWeight: 600,
                                 mb: '2rem',
@@ -491,8 +545,17 @@ const MultipleChoiceStudy = ({
                                 ...cardTextSx,
                             }}
                         >
-                            {sides.prompt}
+                            <CardText text={sides.prompt} />
                         </Typography>
+                        <ClipButtons
+                            centered
+                            clips={clipsOn(currentCard.files, sides.promptSide)}
+                            listen={listenTo(
+                                studyset.metadata,
+                                sides.promptSide,
+                                sides.prompt
+                            )}
+                        />
 
                         {/* Feedback Alert */}
                         <AnimatePresence>
@@ -517,11 +580,20 @@ const MultipleChoiceStudy = ({
                                         }
                                         sx={{ mb: '2rem', ...cardTextSx }}
                                     >
-                                        {isCorrect
-                                            ? t('multipleChoice.correctFeedback')
-                                            : t('multipleChoice.incorrectFeedback', {
-                                                  answer: sides.answer,
-                                              })}
+                                        <CardText
+                                            text={
+                                                isCorrect
+                                                    ? t(
+                                                          'multipleChoice.correctFeedback'
+                                                      )
+                                                    : t(
+                                                          'multipleChoice.incorrectFeedback',
+                                                          {
+                                                              answer: sides.answer,
+                                                          }
+                                                      )
+                                            }
+                                        />
                                     </Alert>
                                 </motion.div>
                             )}
@@ -568,9 +640,22 @@ const MultipleChoiceStudy = ({
                                                 transition: 'all 0.2s ease',
                                                 backgroundColor:
                                                     showCorrectHighlight
-                                                        ? 'rgba(76, 175, 80, 0.1)'
+                                                        ? (theme) =>
+                                                              alpha(
+                                                                  theme.palette
+                                                                      .success
+                                                                      .main,
+                                                                  0.1
+                                                              )
                                                         : showWrongHighlight
-                                                          ? 'rgba(244, 67, 54, 0.1)'
+                                                          ? (theme) =>
+                                                                alpha(
+                                                                    theme
+                                                                        .palette
+                                                                        .error
+                                                                        .main,
+                                                                    0.1
+                                                                )
                                                           : 'background.paper',
                                                 borderColor:
                                                     showCorrectHighlight
@@ -616,6 +701,11 @@ const MultipleChoiceStudy = ({
                                                 }
                                                 label={
                                                     <Typography
+                                                        {...(!option.placeholderNumber &&
+                                                            cardTextProps(
+                                                                studyset.metadata,
+                                                                sides.answerSide
+                                                            ))}
                                                         sx={{
                                                             ...cardTextSx,
                                                             fontWeight:
@@ -624,16 +714,20 @@ const MultipleChoiceStudy = ({
                                                                     : 400,
                                                         }}
                                                     >
-                                                        {option.placeholderNumber
-                                                            ? t(
-                                                                  'multipleChoice.optionPlaceholder',
-                                                                  {
-                                                                      n: option.placeholderNumber,
-                                                                  },
-                                                              )
-                                                            : optionText(
-                                                                  option
-                                                              )}
+                                                        {option.placeholderNumber ? (
+                                                            t(
+                                                                'multipleChoice.optionPlaceholder',
+                                                                {
+                                                                    n: option.placeholderNumber,
+                                                                }
+                                                            )
+                                                        ) : (
+                                                            <CardText
+                                                                text={optionText(
+                                                                    option
+                                                                )}
+                                                            />
+                                                        )}
                                                     </Typography>
                                                 }
                                                 sx={{ width: '100%', m: 0 }}
@@ -672,7 +766,7 @@ const MultipleChoiceStudy = ({
             <StudyResults
                 open={showResults}
                 result={sessionResult}
-                onClose={() => setShowResults(false)}
+                credits={studyset.credits}
                 onStudyAgain={handleStudyAgain}
                 // Assignment accuracy is per session, so no partial retries.
                 onRetryMissed={assignmentId ? undefined : handleRetryMissed}

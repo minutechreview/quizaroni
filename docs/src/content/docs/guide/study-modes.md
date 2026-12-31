@@ -13,6 +13,16 @@ The tab you're on above the cards decides which cards you study. On **All** you 
 
 Every mode records how well you knew each card, which feeds [spaced repetition](/guide/spaced-repetition/).
 
+Without an account, you can use every mode except Review Due on [public sets](/guide/explore/#study-a-public-set). Your progress isn't saved, and the flashcard buttons don't show when you'll see a card again.
+
+## Listen to a word
+
+If a set names [two different languages](/guide/create-a-set/#set-the-languages), a speaker button (**Listen**) appears under the card's text in Flashcards and Review Due, and under the question in Multiple Choice and Type & Write. Type & Write also has one under the answer, once you've submitted yours. It reads the text in its own language. Select it again to stop.
+
+Text in parentheses isn't read. A side with its own [audio](/guide/create-a-set/#add-audio) has a play button instead.
+
+If Quizaroni says your device has no voice for the language, [add one](/guide/add-a-voice/).
+
 ## Flashcards
 
 Classic flip cards.
@@ -21,9 +31,13 @@ Classic flip cards.
 2. Under **How well did you recall this?**, pick **Again**, **Hard**, **Good** or **Easy**. Each button shows when you'll see the card again. You can also press 1 to 4.
 3. The next card appears. Use the arrows, or the arrow keys, to move back and forward.
 
+To skip a card, select **Next Card** or press the right arrow key without rating it. On the last card, select **Finish**. Skipping leaves the card’s review schedule unchanged.
+
 On a touch screen, swipe up to flip. After flipping, swipe left for **Again** or right for **Good**.
 
 ![A flipped flashcard reading "the dog", with the Again, Hard, Good and Easy buttons below it showing 1d, 2d, 3d and 8d.](../../../assets/guide/flashcards.png)
+
+If a side has [audio](/guide/create-a-set/#add-audio), select its play button to hear it. To play it without selecting anything, turn on **Audio** with the speaker button. The speaker is crossed out while audio is off. Audio on the front plays when the card appears, and audio on the back plays when you flip. Press R to hear the visible side again.
 
 ## Multiple Choice
 
@@ -33,30 +47,56 @@ Turn on **Enable Timed Mode** in the settings to get a countdown on each card.
 
 ## Matching Game
 
-Every term and every definition is on screen at once. Select a term, then the definition that goes with it. The timer counts up, so try to beat your time.
+The game deals up to eight pairs at a time. A bigger set is played in rounds: clear the board and the next one appears, until you've matched every card. Select a term, then the definition that goes with it. If two tiles say the same thing, either one counts. The exception is when that side of the cards has different images: those tiles don't count as the same, and the game doesn't show the images. The timer counts up, so try to beat your time. The timer and score run across all the rounds, and **Round 2 of 5** above the board shows where you are.
 
 ![The Matching Game with Terms on the left and Definitions on the right, Time 0:00 and Matched 0/6 above them.](../../../assets/guide/matching.png)
 
 ## Type & Write
 
-Type the answer and press Enter. Capital letters don't matter, and small typos are forgiven. How many depends on the difficulty in the settings: **Easy** forgives the most, **Hard** the fewest. Accents count as part of the spelling.
+Type the answer and press Enter. Capital letters don't matter, and small typos are forgiven. How many depends on the difficulty in the settings: **Easy** forgives the most, **Hard** the fewest. Accents count as part of the spelling. Sets in two languages are [checked differently](#sets-in-two-languages).
 
-Stuck? Select **Use Hint** for up to three hints: the first letter, then the first three letters, then the length. Each hint lowers your score for that card.
+Stuck? Select **Use Hint** for up to three hints: the first letter, then the first three letters, then the length. Each hint lowers your score for that card. If you'd rather see the answer, select **I don't know**. That counts as a wrong answer.
+
+After a wrong answer, the right one stays on screen until you press Enter or select **Next Card**. If yours meant the same thing, select **I was right**. It then counts as a right answer in your score, your accuracy and your review schedule. In a class assignment you can't change the mark.
+
+### Sets in two languages
+
+If a set names [two different languages](/guide/create-a-set/#set-the-languages), Type & Write works a little differently.
+
+**Direction.** The button above the card, such as **Spanish → English**, shows which language you answer in. Select it to switch. The switch starts with the next card, and each set remembers its own direction on this device. To mix both, open **Settings** and pick **Mixed** under **Answer in**.
+
+**Accented letters.** Buttons for the accented letters this set uses appear under the answer field.
+
+**Checking.** Your answer counts if it's any of the answers on the card. With "la cafetería / el café", either one is right. Text in parentheses is optional, and so are punctuation and hyphens. If another card has the same question, its answer counts too.
+
+| What you typed | Easy | Medium | Hard |
+| --- | --- | --- | --- |
+| Accents, an article or "to" are missing or different | Right, with a note | Right, with a note | Wrong |
+| A likely typo | Right, with a note | You decide | Wrong |
+| Only part of the answer | You decide | You decide | Wrong |
+
+When it's up to you, the card says **Close** and shows its answer. Select **Count as right** or **Count as wrong**, or press 1 or 2. Answers with a note, and answers you count as right, are graded **Good** at best.
+
+In a class assignment there's nothing to decide. A close answer is right on **Easy** and **Medium** if it's nearly the same as the card's, and wrong otherwise.
+
+### Answers with math
+
+When the answer has [math](/guide/create-a-set/#write-math), you mark it yourself, so you don't have to type LaTeX. Work it out on paper or type it, then select **Show answer**. Compare the two and select **I was right** or **I was wrong**. There are no hints for these cards.
 
 ## Review Due
 
-Shows the cards that are due today, then some cards you haven't studied yet. The tile shows how many of each are waiting. See [Spaced repetition](/guide/spaced-repetition/).
+Shows the cards that are due today, then some cards you haven't studied yet, up to 40 at a time. The tile shows how many of each are waiting. See [Spaced repetition](/guide/spaced-repetition/).
 
 ## Study settings
 
 Select **Settings** (the gear) while studying. Quizaroni remembers your settings for each mode.
 
-- **Answer with**: answer with the **Definition**, the **Term**, or **Mixed**.
+- **Answer with**: answer with the **Definition**, the **Term**, or **Mixed**. In Type & Write, a set in two languages shows **Answer in** and the languages instead.
 - **Shuffle Cards**.
-- **Auto-Advance to Next Card**: on by default.
-- **Hide Card Images**.
+- **Auto-Advance to Next Card**: on by default. In Type & Write, only a right answer without a note moves on by itself.
+- **Hide Card Images**: audio still plays.
 - **New cards per session**: Review Due only. 20 by default.
-- **Enable Text-to-Speech (TTS)**: reads cards aloud.
+- **Enable Text-to-Speech (TTS)**: reads cards aloud. A side with its own audio plays that instead. If the set names its [languages](/guide/create-a-set/#set-the-languages), each side is read with a voice for its language.
 - **Enable Timed Mode** and **Time per Card**.
 - **Difficulty Level**: how strictly Type & Write checks your answers.
 
@@ -64,4 +104,6 @@ Select **Save Settings** to keep them.
 
 ## When you finish
 
-The results show your score, how many you got right, your accuracy and your time. Select **Study Again** to go again, or study only the cards you missed.
+The results show your score, how many you got right, your accuracy and your time. Accuracy counts only the cards you answered. The results also show how many you skipped. To earn **Perfect Score**, answer every card correctly. Select **Study Again** to go again, or study only the cards you missed. **Back to Set** opens the set's page.
+
+**Review Due** shows how many cards are still to do instead of a score, and a button to study the next ones. When nothing is left in a [textbook chapter](/guide/textbooks/), **Next: …** opens the next chapter, or **Back to …** opens the book after the last one.

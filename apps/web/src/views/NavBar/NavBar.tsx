@@ -1,5 +1,4 @@
 import { Add, Logout as LogoutIcon } from '@mui/icons-material';
-import logoUrl from '../../resources/logo.webp';
 import {
     AppBar,
     Toolbar,
@@ -9,10 +8,15 @@ import {
 } from '@mui/material/';
 import { lazy, Suspense, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useNavigate } from 'react-router-dom';
+import { Link as RouterLink, useLocation, useNavigate } from 'react-router-dom';
 import ProfileDropdown from 'views/Profile/ProfileDropdown';
 import { useTheme } from 'theme/useTheme';
+import LogoMark from 'shared/components/LogoMark/LogoMark';
+import OrgBrand from 'shared/components/OrgBrand/OrgBrand';
+import UserAvatar from 'shared/components/UserAvatar/UserAvatar';
 import { ROUTES } from 'shared/constants';
+import { setReturnState } from 'shared/utilities/setReturnState';
+import { DISPLAY_FONT } from 'shared/theme/fonts';
 import NavDrawer from './NavDrawer';
 import {
     AuthenticationButton,
@@ -23,14 +27,12 @@ import {
     NavLinksContainer,
     NavRightActions,
     ProfileIconContainer,
-    StyledAccountIcon,
     StyledNavLink,
 } from './NavStyles';
 import DarkModeToggleButton from './DarkModeToggleButton';
 import { useAuth } from 'shared/auth/useAuth';
 import { useClassesEnabled } from 'state/api/teacherAPI';
 import { QUERY_PARAMS } from 'shared/constants';
-import { useCreateStudysetAction } from 'hooks/useCreateStudysetAction';
 import { useLogout } from 'hooks/useLogout';
 
 // Lazy: both read the local database (Dexie), which the landing page doesn't need.
@@ -52,14 +54,19 @@ const NavBar = (props: Props) => {
     // TODO: Verify that a medium breakpoint works to handle mobile cases, can always add more breakpoints
     const isMobile = useMediaQuery(muiTheme.breakpoints.down('md'));
 
+    // Below 1080 the longest labels already fill the bar. Up to 1280 there's
+    // room for the logo, or for a short name if there's none.
+    const showOrg = useMediaQuery(muiTheme.breakpoints.up(1080));
+    const showOrgName = useMediaQuery(muiTheme.breakpoints.up(1280));
+
     const { isAuthenticated: authenticated } = useAuth();
     const classesEnabled = useClassesEnabled();
 
     const navigate = useNavigate();
+    const location = useLocation();
 
     const [showDropdown, setShowDropdown] = useState(false);
     const dropdownRef = useRef(null);
-    const { createAndOpen: handleCreateStudyset } = useCreateStudysetAction();
     const handleLogout = useLogout();
 
     const displayDropdown = () => {
@@ -87,31 +94,43 @@ const NavBar = (props: Props) => {
                         display: 'flex',
                         alignItems: 'center',
                         gap: '12px',
+                        flexShrink: 0,
                     }}
                 >
-                    <img
-                        src={logoUrl}
-                        alt={t('nav.logoAlt')}
-                        style={{
-                            width: '40px',
-                            height: '40px',
-                            borderRadius: '8px',
-                        }}
-                    />
+                    <LogoMark label={t('nav.logoAlt')} size="2.75rem" />
                     <Typography
-                        color="primary"
                         sx={{
-                            fontSize: '2rem',
-                            fontWeight: 700,
+                            fontFamily: DISPLAY_FONT,
+                            fontSize: {
+                                xs: '1.75rem',
+                                md: '1.5rem',
+                                lg: '1.75rem',
+                            },
                         }}
                     >
                         Quizaroni
                     </Typography>
                 </div>
+                {showOrg && (
+                    <OrgBrand
+                        compact
+                        hideName={!showOrgName}
+                        sx={{
+                            ml: 1.5,
+                            pl: 1.5,
+                            borderLeft: 1,
+                            borderColor: 'divider',
+                            // Gives way before the nav does.
+                            flexShrink: 1000,
+                        }}
+                    />
+                )}
                 {isMobile && <NavDrawer />}
                 {!isMobile && (
                     <NavItemsContainer>
-                        <NavLinksContainer>
+                        <NavLinksContainer
+                            aria-label={t('nav.primaryNavigation')}
+                        >
                             <StyledNavLink to="/">
                                 {t('nav.home')}
                             </StyledNavLink>
@@ -125,11 +144,17 @@ const NavBar = (props: Props) => {
                             )}
                             <CreateStudySetButton
                                 variant="contained"
-                                onClick={handleCreateStudyset}
+                                component={RouterLink}
+                                to={ROUTES.CREATE}
                                 startIcon={<Add />}
                             >
                                 {t('nav.createStudySet')}
                             </CreateStudySetButton>
+                            {authenticated && (
+                                <StyledNavLink to="/import">
+                                    {t('nav.import')}
+                                </StyledNavLink>
+                            )}
                         </NavLinksContainer>
                         <NavRightActions>
                             <Suspense fallback={null}>
@@ -156,13 +181,21 @@ const NavBar = (props: Props) => {
                                 <LoginButtonsContainer>
                                     <AuthenticationButton
                                         variant="outlined"
-                                        onClick={() => navigate(ROUTES.LOGIN)}
+                                        onClick={() =>
+                                            navigate(ROUTES.LOGIN, {
+                                                state: setReturnState(location),
+                                            })
+                                        }
                                     >
                                         {t('nav.login')}
                                     </AuthenticationButton>
                                     <AuthenticationButton
                                         variant="contained"
-                                        onClick={() => navigate(ROUTES.SIGNUP)}
+                                        onClick={() =>
+                                            navigate(ROUTES.SIGNUP, {
+                                                state: setReturnState(location),
+                                            })
+                                        }
                                     >
                                         {t('nav.signup')}
                                     </AuthenticationButton>
@@ -175,7 +208,7 @@ const NavBar = (props: Props) => {
                                         onClick={displayDropdown}
                                         ref={dropdownRef}
                                     >
-                                        <StyledAccountIcon />
+                                        <UserAvatar size={2} />
                                     </ProfileIconContainer>
                                     <ProfileDropdown
                                         showDropdown={showDropdown}

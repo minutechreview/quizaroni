@@ -1,6 +1,8 @@
+import { imagesOn } from 'shared/utilities/cardFiles';
 import { useTranslation } from 'react-i18next';
 import { Card, Studyset, PrintConfig } from 'shared/types';
-import { FORMAT_TERMINOLOGIES, LABEL_TERMINOLOGIES } from 'shared/constants';
+import { LABEL_TERMINOLOGIES } from 'shared/constants';
+import { getTerminology } from 'shared/utilities/terminology';
 import {
     ListHeader,
     ListCard,
@@ -19,16 +21,8 @@ type Props = {
 
 const ListLayout = ({ studyset, cards, settings }: Props) => {
     const { t } = useTranslation();
-    const {
-        terminology,
-        customTerminology,
-        labelTerminology,
-        customLabelTerminology,
-    } = studyset.metadata;
-    const [term1, term2] = (terminology === FORMAT_TERMINOLOGIES.CUSTOM
-        ? customTerminology
-        : terminology
-    )?.split('/') ?? ['Term', 'Definition'];
+    const { labelTerminology, customLabelTerminology } = studyset.metadata;
+    const [term1, term2] = getTerminology(studyset);
     const labelText =
         labelTerminology === LABEL_TERMINOLOGIES.CUSTOM
             ? customLabelTerminology
@@ -94,12 +88,8 @@ const ListLayout = ({ studyset, cards, settings }: Props) => {
                                 {card.term}
                             </p>
                             {settings.includeFiles &&
-                                card.files
-                                    .filter(
-                                        (f) =>
-                                            f.association === 'term' &&
-                                            f.signedURL
-                                    )
+                                imagesOn(card.files, 'term')
+                                    .filter((f) => f.signedURL)
                                     .map((file, i) => (
                                         <FileImage
                                             key={i}
@@ -125,12 +115,8 @@ const ListLayout = ({ studyset, cards, settings }: Props) => {
                                 {card.definition}
                             </p>
                             {settings.includeFiles &&
-                                card.files
-                                    .filter(
-                                        (f) =>
-                                            f.association === 'definition' &&
-                                            f.signedURL
-                                    )
+                                imagesOn(card.files, 'definition')
+                                    .filter((f) => f.signedURL)
                                     .map((file, i) => (
                                         <FileImage
                                             key={i}

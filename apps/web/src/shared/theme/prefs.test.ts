@@ -11,6 +11,7 @@ import {
     markSentSynced,
     mergeServerPrefs,
     readStoredTheme,
+    RESET_THEME_PREFS,
     resetSyncState,
     resolveAccent,
     resolveMode,
@@ -24,6 +25,8 @@ import {
     type StoredTheme,
     type ThemePrefs,
 } from './prefs';
+import { THEMES } from './registry';
+import { DARK_THEME_IDS, LIGHT_THEME_IDS } from './themeIds';
 
 const ACCENT_KEY = 'themeAccents.quizaroni-dark' as const;
 
@@ -108,8 +111,8 @@ describe('storage', () => {
         writeStoredTheme(defaultStoredTheme());
         const raw = JSON.parse(localStorage.getItem(THEME_STORAGE_KEY) ?? '{}');
         expect(raw.paint).toEqual({
-            light: { bg: '#f5f5f7', bar: '#ffffff' },
-            dark: { bg: '#121212', bar: '#1e1e1e' },
+            light: { bg: '#f3f4f6', bar: '#ffffff' },
+            dark: { bg: '#1b1c21', bar: '#25262d' },
         });
     });
 });
@@ -130,7 +133,7 @@ describe('resolution', () => {
             ...DEFAULT_THEME_PREFS,
             themeAccents: { 'quizaroni-light': 'teal' },
         };
-        expect(resolveAccent(prefs, 'quizaroni-light')).toBe('orange');
+        expect(resolveAccent(prefs, 'quizaroni-light')).toBe('gold');
     });
 
     it('resolves mode, override and toggle', () => {
@@ -193,6 +196,34 @@ describe('applyPrefsPatch', () => {
         });
         expect(pendingChanged).toBe(true);
         expect(next.sync.pending).toEqual({ themeMode: 'dark' });
+    });
+});
+
+describe('RESET_THEME_PREFS', () => {
+    it('names the default accent of every theme', () => {
+        expect(RESET_THEME_PREFS).toMatchObject({
+            themeMode: 'system',
+            lightTheme: 'quizaroni-light',
+            darkTheme: 'quizaroni-dark',
+        });
+        for (const id of [...LIGHT_THEME_IDS, ...DARK_THEME_IDS]) {
+            expect(RESET_THEME_PREFS.themeAccents[id]).toBe(
+                THEMES[id].defaultAccent
+            );
+        }
+    });
+
+    it('replaces accents on unselected themes and clears the override', () => {
+        const s = signedIn('A', {
+            prefs: {
+                ...DEFAULT_THEME_PREFS,
+                themeAccents: { 'catppuccin-latte': 'red' },
+            },
+            modeOverride: 'dark',
+        });
+        const { next } = applyPrefsPatch(s, RESET_THEME_PREFS);
+        expect(resolveAccent(next.prefs, 'catppuccin-latte')).toBe('mauve');
+        expect(next.modeOverride).toBeNull();
     });
 });
 

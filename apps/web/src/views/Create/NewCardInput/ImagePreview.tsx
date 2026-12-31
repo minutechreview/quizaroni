@@ -4,7 +4,11 @@ import {
     BrokenImage,
 } from '@mui/icons-material';
 import { CircularProgress, IconButton, Typography } from '@mui/material';
+import { CreditLine } from 'components/ImageCredit/ImageCredit';
+import GifFrame from 'components/GifImage/GifFrame';
+import GifPlaybackButton from 'components/GifImage/GifPlaybackButton';
 import { CardFileMetadata } from 'shared/types';
+import { isGif } from 'shared/utilities/cardFiles';
 import { formatBytes } from 'utilities/general';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -126,66 +130,74 @@ const ImagePreview = ({
     };
 
     return (
-        <ImagePreviewContainer>
-            {imageError ? (
-                <BrokenImageContainer>
-                    <BrokenImage fontSize="large" />
-                    <Typography variant="caption">
-                        {t('create.imageLoadFailed')}
-                    </Typography>
-                </BrokenImageContainer>
-            ) : (
-                <>
-                    <ImageElement
-                        src={file.signedURL}
-                        alt={file.name}
-                        onError={() => setImageError(true)}
-                        loading="lazy"
-                    />
-                    {!isDeleting && (
-                        <ActionOverlay data-preview-actions="">
+        <div>
+            <ImagePreviewContainer>
+                {imageError ? (
+                    <BrokenImageContainer>
+                        <BrokenImage fontSize="large" />
+                        <Typography variant="caption">
+                            {t('create.imageLoadFailed')}
+                        </Typography>
+                    </BrokenImageContainer>
+                ) : (
+                    <GifFrame isGif={isGif(file)} fit="cover">
+                        <ImageElement
+                            src={file.signedURL}
+                            alt={file.name}
+                            onError={() => setImageError(true)}
+                            loading="lazy"
+                        />
+                    </GifFrame>
+                )}
+                {!isDeleting && (
+                    <ActionOverlay data-preview-actions="">
+                        <IconButton
+                            onClick={handleDelete}
+                            size="small"
+                            sx={{ color: 'white' }}
+                            title={t('create.deleteImage')}
+                            aria-label={t('create.deleteImage')}
+                        >
+                            <DeleteIcon />
+                        </IconButton>
+                        {onReplace && (
                             <IconButton
-                                onClick={handleDelete}
+                                onClick={handleReplace}
                                 size="small"
                                 sx={{ color: 'white' }}
-                                title={t('create.deleteImage')}
-                                aria-label={t('create.deleteImage')}
+                                title={t('create.replaceImage')}
+                                aria-label={t('create.replaceImage')}
                             >
-                                <DeleteIcon />
+                                <SwapIcon />
                             </IconButton>
-                            {onReplace && (
-                                <IconButton
-                                    onClick={handleReplace}
-                                    size="small"
-                                    sx={{ color: 'white' }}
-                                    title={t('create.replaceImage')}
-                                    aria-label={t('create.replaceImage')}
-                                >
-                                    <SwapIcon />
-                                </IconButton>
-                            )}
-                        </ActionOverlay>
-                    )}
-                </>
+                        )}
+                    </ActionOverlay>
+                )}
+                {isDeleting && (
+                    <LoadingContainer>
+                        <CircularProgress size={24} sx={{ color: 'white' }} />
+                    </LoadingContainer>
+                )}
+                <FileInfo>
+                    <Typography
+                        variant="caption"
+                        noWrap
+                        sx={{ fontSize: '0.625rem' }}
+                    >
+                        {file.name}
+                    </Typography>
+                    <Typography variant="caption" sx={{ fontSize: '0.625rem' }}>
+                        {formatBytes(file.size)}
+                    </Typography>
+                </FileInfo>
+            </ImagePreviewContainer>
+            <CreditLine file={file} />
+            {isGif(file) && !imageError && (
+                <div style={{ marginTop: '0.5rem' }}>
+                    <GifPlaybackButton />
+                </div>
             )}
-            {isDeleting && (
-                <LoadingContainer>
-                    <CircularProgress size={24} sx={{ color: 'white' }} />
-                </LoadingContainer>
-            )}
-            <FileInfo>
-                <Typography
-                    variant="caption"
-                    noWrap
-                    sx={{ fontSize: '0.625rem' }}
-                >
-                    {file.name}
-                </Typography>
-                <Typography variant="caption" sx={{ fontSize: '0.625rem' }}>
-                    {formatBytes(file.size)}
-                </Typography>
-            </FileInfo>
-        </ImagePreviewContainer>
+        </div>
     );
 };
 

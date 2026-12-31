@@ -19,6 +19,9 @@ import { MemoryRouter } from 'react-router-dom';
 import { toast } from 'react-toastify';
 import Admin from './Admin';
 
+// Has its own tests, and needs a data router.
+vi.mock('./BrandingSection', () => ({ default: () => null }));
+
 vi.mock('react-i18next', () => ({
     useTranslation: () => ({
         t: (k: string, o?: Record<string, unknown>) =>
@@ -92,7 +95,13 @@ const REPORTED = {
     studysetUUID: SET_ID,
     title: 'Bones',
     listed: true,
-    owner: { name: 'Owen', username: 'owen1', email: 'owen@example.com' },
+    owner: {
+        id: 'u-owen',
+        name: 'Owen',
+        username: 'owen1',
+        email: 'owen@example.com',
+        listedSets: 1,
+    },
     reportCount: 3,
     reasons: [
         { reason: 'spam', count: 2 },
@@ -122,6 +131,9 @@ const routeFetch = (
             return json({ enabled: o.publish ?? true });
         }
         if (url === '/api/admin/reports') return json({ reports });
+        if (url.startsWith('/api/admin/users?')) {
+            return json({ users: [], total: 0 });
+        }
         if (url.startsWith('/api/admin/reports/')) {
             if (o.reportAction) return o.reportAction();
             reports = [];
@@ -132,6 +144,11 @@ const routeFetch = (
                     dismiss: 'dismissed',
                 }[url.split('/').pop()!],
             });
+        }
+        if (url.endsWith('/hide-sets')) {
+            if (o.reportAction) return o.reportAction();
+            reports = [];
+            return json({ status: 'hidden', count: 3 });
         }
         if (url === '/api/teacher/status') {
             return json(
@@ -232,7 +249,7 @@ describe('Admin', () => {
         expect(screen.getByText(/^smtpOff/)).toBeTruthy();
         const docs = screen.getByRole('link', { name: /smtpDocsLink/ });
         expect(docs.getAttribute('href')).toBe(
-            'https://docs.quizaroni.yusufaf.dev/self-host/email/'
+            'https://docs.quizaroni.com/self-host/email/'
         );
         expect(docs.getAttribute('target')).toBe('_blank');
         expect(screen.getByDisplayValue(MESSAGE.link)).toBeTruthy();
@@ -429,6 +446,20 @@ describe('Admin reports', () => {
         expect(screen.queryByText('reports.notPublic')).toBeNull();
     });
 
+    it('links a set shared by link only through its link', async () => {
+        const shareToken = 'ab'.repeat(16);
+        routeFetch({ reports: [{ ...REPORTED, listed: false, shareToken }] });
+        renderAdmin();
+        const link = await screen.findByRole('link', { name: 'Bones' });
+        expect(link.getAttribute('href')).toBe(`/view/${shareToken}`);
+        expect(screen.queryByText('reports.notPublic')).toBeNull();
+        expect(await button('unpublish')).toBeTruthy();
+        // It is the owner's one public set, so there are no others to hide.
+        expect(
+            screen.queryByRole('button', { name: /^reports\.hideOwnerFor/ })
+        ).toBeNull();
+    });
+
     it('says when there are no reports', async () => {
         routeFetch();
         renderAdmin();
@@ -448,7 +479,7 @@ describe('Admin reports', () => {
             reports: [
                 {
                     ...REPORTED,
-                    owner: { name: 'Owen', username: null, email: null },
+                    owner: { ...REPORTED.owner, username: null, email: null },
                 },
             ],
         });
@@ -512,6 +543,103 @@ describe('Admin reports', () => {
         fireEvent.click(await button(action));
         await expectDone(status);
         expect(postBodies(actionUrl(action))).toEqual([{}]);
+    });
+
+    describe('hiding everything by an owner', () => {
+        const PROLIFIC = {
+            ...REPORTED,
+            owner: { ...REPORTED.owner, listedSets: 3 },
+        };
+        const HIDE_URL = '/api/admin/users/u-owen/hide-sets';
+        const NAME = 'reports.hideOwnerFor:{"name":"Owen (@owen1)"}';
+        const openDialog = async () => {
+            fireEvent.click(await screen.findByRole('button', { name: NAME }));
+            return screen.findByRole('dialog', {
+                name: 'reports.confirmOwnerTitle:{"name":"Owen (@owen1)"}',
+            });
+        };
+        const confirm = async () =>
+            fireEvent.click(
+                within(await openDialog()).getByRole('button', {
+                    name: 'reports.hideOwner',
+                })
+            );
+
+        it.each([
+            ['the reported set is their only public one', REPORTED, false],
+            ['they have others', PROLIFIC, true],
+            [
+                'their one public set is another one',
+                { ...REPORTED, listed: false },
+                true,
+            ],
+        ])('when %s', async (_name, set, offered) => {
+            routeFetch({ reports: [set] });
+            renderAdmin();
+            await button('hide');
+            expect(screen.queryByRole('button', { name: NAME }) !== null).toBe(
+                offered
+            );
+        });
+
+        it.each([
+            ['their email without a username', 'owen@example.com', 'Owen (owen@example.com)'],
+            ['their name alone without either', null, 'Owen'],
+        ])('names the owner by %s', async (_name, email, name) => {
+            routeFetch({
+                reports: [
+                    {
+                        ...PROLIFIC,
+                        owner: { ...PROLIFIC.owner, username: null, email },
+                    },
+                ],
+            });
+            renderAdmin();
+            expect(
+                await screen.findByRole('button', {
+                    name: `reports.hideOwnerFor:{"name":"${name}"}`,
+                })
+            ).toBeTruthy();
+        });
+
+        it('posts only after confirming', async () => {
+            routeFetch({ reports: [PROLIFIC] });
+            renderAdmin();
+            const dialog = await openDialog();
+            expect(
+                within(dialog).getByText('reports.confirmOwnerBody:{"total":3}')
+            ).toBeTruthy();
+            fireEvent.click(
+                within(dialog).getByRole('button', {
+                    name: 'common:buttons.cancel',
+                })
+            );
+            await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+            expect(postBodies(HIDE_URL)).toEqual([]);
+
+            await confirm();
+            expect(
+                await screen.findByText('reports.ownerHidden:{"name":"Owen (@owen1)"}')
+            ).toBeTruthy();
+            await waitFor(() => expect(document.activeElement).toBe(heading()));
+            expect(postBodies(HIDE_URL)).toEqual([{}]);
+            expect(postBodies(actionUrl('hide'))).toEqual([]);
+        });
+
+        it('says so and returns to the button when it fails', async () => {
+            routeFetch({
+                reports: [PROLIFIC],
+                reportAction: () => json({ message: 'x' }, 500),
+            });
+            renderAdmin();
+            await confirm();
+            expect((await screen.findByRole('alert')).textContent).toBe(
+                'reports.failed'
+            );
+            await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+            const opener = screen.getByRole('button', { name: NAME });
+            await waitFor(() => expect(document.activeElement).toBe(opener));
+        });
     });
 
     it('closes the dialog and says so when hiding fails', async () => {

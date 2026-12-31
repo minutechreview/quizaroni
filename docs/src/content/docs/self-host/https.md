@@ -6,7 +6,7 @@ sidebar:
   order: 4
 ---
 
-Quizaroni doesn't serve HTTPS itself. Put a reverse proxy in front of it that does. Caddy is the shortest route: it gets and renews a Let's Encrypt certificate on its own. This is how the public instance at quizaroni.yusufaf.dev runs.
+Quizaroni doesn't serve HTTPS itself. Put a reverse proxy in front of it that does. Caddy is the shortest route: it gets and renews a Let's Encrypt certificate on its own. This is how the public instance at quizaroni.com runs.
 
 You need:
 
@@ -17,7 +17,7 @@ You need:
 
 Set both of these on the Quizaroni server:
 
-- **`QZ_PUBLIC_URL`**: the address people open, such as `https://quiz.example.org`. Quizaroni uses it for links in emails and for Google and GitHub sign-in redirects.
+- **`QZ_PUBLIC_URL`**: the address people open, such as `https://quiz.example.org`. Quizaroni uses it for links in emails and to bring people back from a [sign-in provider](/self-host/sign-in-providers/).
 - **`QZ_TRUST_PROXY=true`**: Quizaroni then reads each visitor's address from the proxy's `X-Forwarded-For` header. Sign-in and class-join rate limits are per address, so without it everyone behind the proxy shares one limit. Turn it on only when a proxy sits in front, or visitors could fake their address.
 
 ## Docker Compose with Caddy
@@ -72,13 +72,22 @@ quiz.example.org {
 
 Quizaroni has no `ports:` here, so only Caddy can reach it.
 
-Start Quizaroni first and finish [setup](/self-host/setup/) from the log's token, then start Caddy once DNS points at the server, because Caddy asks for the certificate as soon as it starts:
+1. Check that your domain's DNS record points at the server and that ports 80 and 443 are open. Caddy asks for the certificate as soon as it starts.
+2. Start both:
 
-```sh
-docker compose up -d quizaroni
-docker compose logs quizaroni
-docker compose up -d caddy
-```
+   ```sh
+   docker compose up -d
+   ```
+
+3. Read the setup token from Quizaroni's log:
+
+   ```sh
+   docker compose logs quizaroni
+   ```
+
+4. Open `https://quiz.example.org/setup` at your own domain, enter the token and finish [setup](/self-host/setup/).
+
+If the page doesn't open, `docker compose logs caddy` shows whether Caddy got its certificate.
 
 ## Caddy in front of the binary
 

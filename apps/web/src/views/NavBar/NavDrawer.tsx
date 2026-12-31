@@ -12,16 +12,17 @@ import {
     Typography,
 } from '@mui/material/';
 import {
-    AccountCircle,
+    Campaign,
     Close,
     Feedback,
     HelpOutline,
     Logout as LogoutIcon,
     Menu,
     School,
+    UploadFile,
 } from '@mui/icons-material';
 import { useTranslation } from 'react-i18next';
-import { NavLink, useNavigate } from 'react-router-dom';
+import { NavLink, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from 'shared/auth/useAuth';
 import { useClassesEnabled } from 'state/api/teacherAPI';
 import { useFeedbackEnabled } from 'state/api/feedbackAPI';
@@ -30,25 +31,30 @@ import {
     docsUrl,
     NewTabHint,
 } from 'shared/components/DocsLink/DocsLink';
+import UserAvatar from 'shared/components/UserAvatar/UserAvatar';
 import {
     activeNavLinkSx,
     AuthenticationButton,
     LoginButtonsContainer,
 } from './NavStyles';
+import OrgBrand from 'shared/components/OrgBrand/OrgBrand';
 import DarkModeToggleButton from './DarkModeToggleButton';
 import { useGlobalStore } from 'state/stores/global';
 import { useLogout } from 'hooks/useLogout';
 import { ROUTES } from 'shared/constants';
+import { setReturnState } from 'shared/utilities/setReturnState';
 
 /**
  * Mobile-only secondary menu. Primary destinations (Home, Explore, Create,
  * Profile/Login) live in MobileBottomNav; this drawer covers what the bottom
- * bar has no room for: feedback (when the server takes it), dark mode, and the full auth block
- * (login/signup/logout), which previously had no mobile entry point at all.
+ * bar has no room for: import, feedback (when the server takes it), dark mode,
+ * and the full auth block (login/signup/logout), which previously had no
+ * mobile entry point at all.
  */
 const NavDrawer = () => {
     const { t } = useTranslation();
     const navigate = useNavigate();
+    const location = useLocation();
     const { isAuthenticated: authenticated } = useAuth();
     const classesEnabled = useClassesEnabled();
     const feedbackEnabled = useFeedbackEnabled();
@@ -86,6 +92,7 @@ const NavDrawer = () => {
                     'aria-label': t('nav.menu'),
                     sx: {
                         minWidth: '16rem',
+                        maxWidth: 'min(20rem, 85vw)',
                         p: 1,
                         display: 'flex',
                         flexDirection: 'column',
@@ -110,6 +117,7 @@ const NavDrawer = () => {
                         <Close />
                     </IconButton>
                 </Box>
+                <OrgBrand sx={{ px: 1, py: 0.5 }} />
                 <List sx={{ flex: 1 }}>
                     {authenticated && (
                         <ListItem disablePadding>
@@ -120,7 +128,7 @@ const NavDrawer = () => {
                                 sx={activeNavLinkSx}
                             >
                                 <ListItemIcon sx={{ minWidth: '2rem' }}>
-                                    <AccountCircle />
+                                    <UserAvatar size={1.5} />
                                 </ListItemIcon>
                                 <ListItemText primary={t('nav.profile')} />
                             </ListItemButton>
@@ -138,6 +146,21 @@ const NavDrawer = () => {
                                     <School />
                                 </ListItemIcon>
                                 <ListItemText primary={t('nav.classes')} />
+                            </ListItemButton>
+                        </ListItem>
+                    )}
+                    {authenticated && (
+                        <ListItem disablePadding>
+                            <ListItemButton
+                                component={NavLink}
+                                to="/import"
+                                onClick={handleCloseDrawer}
+                                sx={activeNavLinkSx}
+                            >
+                                <ListItemIcon sx={{ minWidth: '2rem' }}>
+                                    <UploadFile />
+                                </ListItemIcon>
+                                <ListItemText primary={t('nav.import')} />
                             </ListItemButton>
                         </ListItem>
                     )}
@@ -175,6 +198,27 @@ const NavDrawer = () => {
                             />
                         </ListItemButton>
                     </ListItem>
+                    <ListItem disablePadding>
+                        <ListItemButton
+                            component="a"
+                            href={docsUrl('/whats-new/')}
+                            {...docsLinkProps}
+                            onClick={handleCloseDrawer}
+                            sx={{ borderRadius: '0.5rem' }}
+                        >
+                            <ListItemIcon sx={{ minWidth: '2rem' }}>
+                                <Campaign />
+                            </ListItemIcon>
+                            <ListItemText
+                                primary={
+                                    <>
+                                        {t('nav.whatsNew')}
+                                        <NewTabHint />
+                                    </>
+                                }
+                            />
+                        </ListItemButton>
+                    </ListItem>
                     <ListItem
                         secondaryAction={<DarkModeToggleButton />}
                         sx={{ borderRadius: '0.5rem' }}
@@ -202,7 +246,9 @@ const NavDrawer = () => {
                                 <AuthenticationButton
                                     onClick={() => {
                                         handleCloseDrawer();
-                                        void navigate(ROUTES.LOGIN);
+                                        void navigate(ROUTES.LOGIN, {
+                                            state: setReturnState(location),
+                                        });
                                     }}
                                     variant="outlined"
                                     fullWidth
@@ -212,7 +258,9 @@ const NavDrawer = () => {
                                 <AuthenticationButton
                                     onClick={() => {
                                         handleCloseDrawer();
-                                        void navigate(ROUTES.SIGNUP);
+                                        void navigate(ROUTES.SIGNUP, {
+                                            state: setReturnState(location),
+                                        });
                                     }}
                                     variant="contained"
                                     fullWidth

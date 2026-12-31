@@ -1,5 +1,7 @@
-import { Box } from '@mui/material';
-import { useCallback, useEffect, useRef } from 'react';
+import { Forum } from '@mui/icons-material';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import { useConfirmDestructiveAction } from 'hooks/useConfirmDestructiveAction';
 import { toast } from 'react-toastify';
 import { Studyset } from 'shared/types';
 import { useAIChatStore } from 'state/stores/aiChat';
@@ -13,23 +15,34 @@ import {
 import { parseSuggestedCards } from 'shared/ai/suggestedCards';
 import { AIChatMode } from 'shared/ai/providers';
 import { useGetUser } from 'state/api/usersAPI';
-import AIChatHeader from './AIChatHeader';
+import { AIChatActions, AIChatModes } from './AIChatHeader';
 import AIChatMessages from './AIChatMessages';
 import AIChatInput from './AIChatInput';
 import AIChatSetupBanner from './AIChatSetupBanner';
+import SidePanel from '../SidePanel/SidePanel';
 import { randomUUID } from 'shared/utilities/uuid';
 
 type Props = {
     selectedStudyset: Studyset;
+    side: 'left' | 'right';
 };
 
 type SendOptions = {
     mode?: AIChatMode;
 };
 
-const AIChatDrawer = ({ selectedStudyset }: Props) => {
+// Renders the panel itself, not only what's in it: crossing `lg` remounts the
+// panel's contents, and an answer in progress and a typed draft must outlive
+// that.
+const AIChatDrawer = ({ selectedStudyset, side }: Props) => {
+    const { t } = useTranslation('ai');
     const { data: { user } = {} } = useGetUser();
+    const confirmAction = useConfirmDestructiveAction(
+        selectedStudyset.studysetUUID,
+        user?.metadata?.confirmDestructiveActions
+    );
     const store = useAIChatStore();
+    const [draft, setDraft] = useState('');
     const abortControllerRef = useRef<AbortController | null>(null);
     const loadedSetRef = useRef<string | null>(null);
 
@@ -56,20 +69,34 @@ const AIChatDrawer = ({ selectedStudyset }: Props) => {
         loadedSetRef.current = null;
         // The view renders with an empty set while the set loads.
         if (!studysetUUID) return;
-        loadConversation(studysetUUID).then((messages) => {
-            store.setMessages(messages);
+        let outdated = false;
+        void loadConversation(studysetUUID).then((messages) => {
+            if (outdated || loadedSetRef.current === studysetUUID) return;
             loadedSetRef.current = studysetUUID;
+            store.setMessages(messages);
         });
+        return () => {
+            outdated = true;
+        };
     }, [selectedStudyset.studysetUUID]);
 
     const handleSend = useCallback(
         async (content: string, options: SendOptions = {}) => {
             const mode = options.mode ?? store.mode;
             if (!store.provider || !store.model || !user?.userUUID) return;
+            if (abortControllerRef.current) return;
+
+            const controller = new AbortController();
+            const { signal } = controller;
+            abortControllerRef.current = controller;
+            store.setIsStreaming(true);
 
             const apiKey = await getApiKey(store.provider, user.userUUID);
+            if (signal.aborted) return;
             if (!apiKey) {
-                toast.error('API Key not found');
+                abortControllerRef.current = null;
+                store.setIsStreaming(false);
+                toast.error(t('aiChat.setup.apiKeyNotFound'));
                 return;
             }
 
@@ -82,18 +109,16 @@ const AIChatDrawer = ({ selectedStudyset }: Props) => {
             };
 
             store.addMessage(newUserMessage);
-            store.setIsStreaming(true);
             store.setError(null);
 
             const allMessages = [...store.messages, newUserMessage];
-
-            abortControllerRef.current = new AbortController();
 
             await streamAIChat({
                 provider: store.provider,
                 model: store.model,
                 apiKey,
                 messages: allMessages,
+                studysetUUID: selectedStudyset.studysetUUID,
                 studysetContext: {
                     title: selectedStudyset.title,
                     description: selectedStudyset.description,
@@ -104,9 +129,11 @@ const AIChatDrawer = ({ selectedStudyset }: Props) => {
                 },
                 mode,
                 onChunk: (chunk) => {
-                    store.appendStreamingContent(chunk);
+                    if (!signal.aborted) store.appendStreamingContent(chunk);
                 },
                 onDone: () => {
+                    if (signal.aborted) return;
+                    abortControllerRef.current = null;
                     const finalContent =
                         useAIChatStore.getState().streamingContent;
                     if (finalContent) {
@@ -128,20 +155,22 @@ const AIChatDrawer = ({ selectedStudyset }: Props) => {
                     store.setStreamingContent('');
                     store.setIsStreaming(false);
                     // Persist the updated conversation
-                    saveConversation(
+                    void saveConversation(
                         selectedStudyset.studysetUUID,
                         useAIChatStore.getState().messages
                     );
                 },
                 onError: (err) => {
+                    if (signal.aborted) return;
+                    abortControllerRef.current = null;
                     store.setError(err.message);
                     store.setIsStreaming(false);
                     toast.error(err.message);
                 },
-                signal: abortControllerRef.current.signal,
+                signal,
             });
         },
-        [store, user?.userUUID, selectedStudyset]
+        [store, user?.userUUID, selectedStudyset, t]
     );
 
     // Consume programmatic prompts queued from elsewhere (explain a card,
@@ -162,31 +191,47 @@ const AIChatDrawer = ({ selectedStudyset }: Props) => {
         store.setIsStreaming(false);
     };
 
-    const handleClear = () => {
-        store.clearMessages();
-        clearConversation(selectedStudyset.studysetUUID);
-    };
+    const handleClear = () =>
+        confirmAction({
+            title: t('aiChat.messages.clearChat'),
+            dialogMessage: t('aiChat.messages.clearChatConfirm'),
+            confirmButtonText: t('aiChat.messages.clearChat'),
+            onConfirm: () => {
+                loadedSetRef.current = selectedStudyset.studysetUUID;
+                store.clearQueuedPrompt();
+                handleStop();
+                store.clearMessages();
+                void clearConversation(selectedStudyset.studysetUUID);
+            },
+        });
 
     const isReady = store.provider && store.model && store.hasApiKey;
 
     return (
-        <Box sx={{ display: 'flex', flexDirection: 'column', height: '100%' }}>
-            <AIChatHeader
-                mode={store.mode}
-                onModeChange={store.setMode}
-                onClose={store.togglePanel}
-                onClear={handleClear}
-                onExport={() =>
-                    import('shared/ai/exportConversation').then(
-                        ({ exportConversation }) =>
-                            exportConversation(
-                                selectedStudyset.title,
-                                store.messages
-                            )
-                    )
-                }
-                canExport={store.messages.length > 0}
-            />
+        <SidePanel
+            side={side}
+            open={store.isOpen}
+            onOpenChange={store.setOpen}
+            title={t('aiChat.title')}
+            icon={<Forum />}
+            closeLabel={t('aiChat.closePanel')}
+            actions={
+                <AIChatActions
+                    onClear={handleClear}
+                    onExport={() =>
+                        import('shared/ai/exportConversation').then(
+                            ({ exportConversation }) =>
+                                exportConversation(
+                                    selectedStudyset.title,
+                                    store.messages
+                                )
+                        )
+                    }
+                    canExport={store.messages.length > 0}
+                />
+            }
+        >
+            <AIChatModes mode={store.mode} onModeChange={store.setMode} />
 
             {!isReady ? (
                 <AIChatSetupBanner />
@@ -214,6 +259,8 @@ const AIChatDrawer = ({ selectedStudyset }: Props) => {
                         }
                     />
                     <AIChatInput
+                        value={draft}
+                        onChange={setDraft}
                         onSend={(content) => handleSend(content)}
                         onStop={handleStop}
                         isStreaming={store.isStreaming}
@@ -221,7 +268,7 @@ const AIChatDrawer = ({ selectedStudyset }: Props) => {
                     />
                 </>
             )}
-        </Box>
+        </SidePanel>
     );
 };
 

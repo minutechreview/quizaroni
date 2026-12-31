@@ -1,7 +1,6 @@
 {
     "aiChat": {
         "title": "AI Study Assistant",
-        "openPanel": "Open AI Assistant",
         "closePanel": "Close AI Assistant",
         "modes": {
             "chat": "Chat",
@@ -49,7 +48,8 @@
             "title": "Set up AI Features",
             "description": "Configure your AI provider and API key to start using AI-powered study features.",
             "goToSettings": "Go to AI Settings",
-            "noApiKey": "No API key configured"
+            "noApiKey": "No API key configured",
+            "apiKeyNotFound": "API Key not found"
         }
     },
     "aiSettings": {
@@ -66,6 +66,10 @@
         "apiKeyMasked": "Key configured",
         "saveKey": "Save Key",
         "deleteKey": "Delete Key",
+        "deleteKeyConfirm": "Remove the saved API key for this provider from this browser?",
+        "deleteKeySuccess": "API key deleted.",
+        "deleteKeyError": "Couldn't delete the API key. Please try again.",
+        "showApiKey": "Show API key",
         "testConnection": "Test Connection",
         "testSuccess": "Connection successful!",
         "testError": "Connection failed. Please check your API key.",

@@ -1,17 +1,12 @@
 import {
     ATTEMPT_PROMPT_MAX,
-    normalizeText,
+    plainLine,
     truncateText,
 } from '@quizaroni/shared-types';
 import type { StudyAnswer, StudySessionState } from 'shared/types';
 import { randomUUID } from 'shared/utilities/uuid';
 import { getDatabase, type LocalAnswerSession } from './db';
-import { getClaimedOwner, storedOwnerId } from './owner';
-
-// The claim is null on an offline reload, so fall back to the account the
-// device's data belongs to (#247).
-export const answerOwner = (): string | null =>
-    getClaimedOwner() ?? storedOwnerId();
+import { answerOwner } from './owner';
 
 type Queued = StudySessionState & { assignmentId: string; sessionId: string };
 
@@ -67,7 +62,7 @@ export async function enqueueAnswer(
                     correct: answer.correct,
                     answeredAt: answeredAt.toISOString(),
                     prompt: truncateText(
-                        normalizeText(card?.term),
+                        plainLine(card?.term),
                         ATTEMPT_PROMPT_MAX
                     ),
                     _createdAt: Date.now(),

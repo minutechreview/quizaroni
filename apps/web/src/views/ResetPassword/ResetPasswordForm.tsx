@@ -5,17 +5,10 @@ import {
     useSearchParams,
 } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import {
-    Alert,
-    Box,
-    Button,
-    Link,
-    Paper,
-    TextField,
-    Typography,
-} from '@mui/material';
-import { PAGE_TITLES } from 'shared/constants';
+import { Alert, Box, Button, Link, Paper, Typography } from '@mui/material';
 import { resetPassword } from 'shared/auth/session/sessionClient';
+import PasswordField from 'shared/components/PasswordField/PasswordField';
+import OrgBrand from 'shared/components/OrgBrand/OrgBrand';
 import useBrowserTitle from 'hooks/useBrowserTitle';
 import { authErrorMessage } from 'views/Login/authErrorMessage';
 import {
@@ -29,8 +22,8 @@ type FieldErrors = Partial<Record<'password' | 'confirm', string>>;
 
 // Self-host only: the page a reset link opens.
 const ResetPasswordForm = () => {
-    const { t } = useTranslation('auth');
-    useBrowserTitle(PAGE_TITLES.RESET_PASSWORD);
+    const { t } = useTranslation(['auth', 'common']);
+    useBrowserTitle(t('common:pageTitles.resetPassword'));
     const navigate = useNavigate();
     const [params] = useSearchParams();
     const token = params.get('token') ?? '';
@@ -75,6 +68,7 @@ const ResetPasswordForm = () => {
         <LoginPageContainer>
             <Paper elevation={6}>
                 <LoginContainer>
+                    <OrgBrand sx={{ mb: 2 }} />
                     <LoginTitle variant="h5" as="h1">
                         {t('reset.title')}
                     </LoginTitle>
@@ -110,10 +104,9 @@ const ResetPasswordForm = () => {
                                     {error}
                                 </Alert>
                             )}
-                            <TextField
+                            <PasswordField
                                 id="reset-password"
                                 label={t('reset.newPassword')}
-                                type="password"
                                 autoComplete="new-password"
                                 required
                                 autoFocus
@@ -124,10 +117,9 @@ const ResetPasswordForm = () => {
                                     fieldErrors.password ?? t('hints.password')
                                 }
                             />
-                            <TextField
+                            <PasswordField
                                 id="reset-confirm"
                                 label={t('fields.confirmPassword')}
-                                type="password"
                                 autoComplete="new-password"
                                 required
                                 value={confirm}

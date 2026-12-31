@@ -10,9 +10,10 @@ import {
     NOTES_DRAWER_POSITIONS_OPTIONS,
 } from 'shared/constants';
 import { useUpdateStudyset } from 'state/api/studysetsAPI';
+import SetLanguageSelects from 'components/SetLanguageSelects/SetLanguageSelects';
 import SettingsToggle from 'components/SettingsToggle/SettingsToggle';
 import StandardDialogTitle from 'components/StandardDialogTitle/StandardDialogTitle';
-import { FormControl, FormLabel } from '@mui/material';
+import { FormControl, FormLabel, Typography } from '@mui/material';
 import { useTranslation } from 'react-i18next';
 
 type Props = {
@@ -50,6 +51,29 @@ const StudysetSettings = ({ open, onClose, studyset }: Props) => {
             <StyledDialogContent>
                 <FormatTerminologies studyset={studyset} />
                 <LabelTerminologies studyset={studyset} />
+                <div>
+                    <Typography
+                        component="h3"
+                        color="text.secondary"
+                        sx={{
+                            fontWeight: 'bold',
+                            fontSize: '1.125rem',
+                            mb: '1rem',
+                        }}
+                    >
+                        {t('setLanguages.title')}
+                    </Typography>
+                    <SetLanguageSelects
+                        languages={studyset?.metadata ?? {}}
+                        onChange={(updates) =>
+                            updateStudySet({
+                                studysetUUID: studyset?.studysetUUID ?? '',
+                                updates,
+                                isMetadataUpdate: true,
+                            })
+                        }
+                    />
+                </div>
                 <FormControl>
                     <FormLabel
                         sx={{ fontWeight: 'bold', fontSize: '1.125rem' }}
@@ -59,6 +83,7 @@ const StudysetSettings = ({ open, onClose, studyset }: Props) => {
                     <FlexColumn style={{ gap: '1rem', marginTop: '0.5rem' }}>
                         <SettingsToggle
                             label={t('studysetSettings.showCardCount')}
+                            help={t('studysetSettings.help.showCardCount')}
                             options={CARD_COUNT_VISIBILITY_OPTIONS}
                             selectedValue={studyset?.metadata?.cardCountVisible}
                             property="cardCountVisible"
@@ -66,8 +91,12 @@ const StudysetSettings = ({ open, onClose, studyset }: Props) => {
                         />
                         <SettingsToggle
                             label={t('studysetSettings.showCardIndex')}
+                            help={t('studysetSettings.help.showCardIndex')}
                             options={CARD_INDEX_VISIBILITY_OPTIONS}
-                            selectedValue={studyset?.metadata?.cardIndexVisible}
+                            // Shown until hidden, like the cards themselves.
+                            selectedValue={
+                                studyset?.metadata?.cardIndexVisible ?? true
+                            }
                             property="cardIndexVisible"
                             onChange={handleSettingToggleChange}
                         />
@@ -82,6 +111,9 @@ const StudysetSettings = ({ open, onClose, studyset }: Props) => {
                     <FlexColumn style={{ gap: '1rem', marginTop: '0.5rem' }}>
                         <SettingsToggle
                             label={t('studysetSettings.notesDrawerAlignment')}
+                            help={t(
+                                'studysetSettings.help.notesDrawerAlignment'
+                            )}
                             options={NOTES_DRAWER_POSITIONS_OPTIONS}
                             selectedValue={
                                 studyset?.metadata?.notesDrawerPosition
@@ -92,6 +124,9 @@ const StudysetSettings = ({ open, onClose, studyset }: Props) => {
                         <SettingsToggle
                             label={t(
                                 'studysetSettings.notesDrawerInitialAppearance'
+                            )}
+                            help={t(
+                                'studysetSettings.help.notesDrawerInitialAppearance'
                             )}
                             options={NOTES_DRAWER_INITIAL_APPEARANCE_OPTIONS}
                             selectedValue={

@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import {
+    Alert,
     Box,
     Button,
     IconButton,
@@ -14,6 +15,12 @@ import {
     Paper,
 } from '@mui/material';
 import { Add, Remove, ArrowBack, MergeType, Search } from '@mui/icons-material';
+import {
+    hasLicenseConflict,
+    mergeTextbookCredits,
+    readSetLanguages,
+} from '@quizaroni/shared-types';
+import { same } from 'shared/utilities/mergeStudyset';
 import { toast } from 'react-toastify';
 import { useGetAllStudysets, useCreateStudyset } from 'state/api/studysetsAPI';
 import { Studyset } from 'shared/types';
@@ -26,6 +33,8 @@ import {
 } from './styles';
 import useBrowserTitle from 'hooks/useBrowserTitle';
 import { BoldTypography, SpacedFlexContainer } from 'styles/AppStyles';
+import { accountLimitMessage } from 'shared/utilities/accountLimit';
+import { isHttpStatus } from 'state/api/apiClient';
 import { randomUUID } from 'shared/utilities/uuid';
 import { shuffle } from 'shared/utilities/shuffle';
 
@@ -130,7 +139,18 @@ const CombineSets = () => {
                       new Set(combinedSets.flatMap((s) => s.labels || []))
                   )
                 : [];
-            const baseMetadata = combinedSets[0]?.metadata || {};
+            // The new set is no longer one textbook chapter, and it has the
+            // sets' languages only if they share them.
+            const {
+                textbook: _textbook,
+                termLanguage: _termLanguage,
+                definitionLanguage: _definitionLanguage,
+                ...baseMetadata
+            } = combinedSets[0]?.metadata ?? {};
+            const [languages, ...others] = combinedSets.map((s) =>
+                readSetLanguages(s.metadata)
+            );
+            const shared = others.every((other) => same(other, languages));
 
             // One request, so a failure can't leave an empty set behind (#223).
             const res = await createStudyset({
@@ -139,7 +159,8 @@ const CombineSets = () => {
                 cards: cleanedCards,
                 description: finalDescription,
                 labels: combinedLabels,
-                metadata: baseMetadata,
+                metadata: { ...baseMetadata, ...(shared && languages) },
+                ...(credits.length > 0 && { credits }),
             });
             if (res?.studyset?.studysetUUID !== newUUID) {
                 throw new Error('Combine: create returned a different set');
@@ -147,7 +168,12 @@ const CombineSets = () => {
             navigate(`/view/${newUUID}`);
         } catch (e) {
             console.error(e);
-            toast.error(t('combineSets.failed'), {
+            const message =
+                accountLimitMessage(e) ??
+                (isHttpStatus(e, 413)
+                    ? 'combineSets.tooLarge'
+                    : 'combineSets.failed');
+            toast.error(t(message), {
                 position: toast.POSITION.BOTTOM_LEFT,
                 toastId: 'combineSets:failed',
             });
@@ -155,6 +181,7 @@ const CombineSets = () => {
         }
     };
 
+    const credits = mergeTextbookCredits(...combinedSets.map((s) => s.credits));
     const totalCards = combinedSets.reduce(
         (sum, set) => sum + (set.cards?.length || 0),
         0
@@ -179,11 +206,12 @@ const CombineSets = () => {
                             <ArrowBack />
                         </IconButton>
                         <Box>
-                            <BoldTypography variant="h4">
+                            <BoldTypography variant="h4" component="h1">
                                 {t('combineSets.title')}
                             </BoldTypography>
                             <Typography
                                 variant="subtitle1"
+                                component="p"
                                 color="text.secondary"
                             >
                                 {t('combineSets.summary', {
@@ -214,6 +242,11 @@ const CombineSets = () => {
                     </Button>
                 </SpacedFlexContainer>
             </CombineSetsHeader>
+            {combinedSets.length > 1 && hasLicenseConflict(credits) && (
+                <Alert severity="warning" sx={{ mt: 2 }}>
+                    {t('combineSets.licenseConflict')}
+                </Alert>
+            )}
 
             <Box
                 sx={{
@@ -224,7 +257,7 @@ const CombineSets = () => {
                 }}
             >
                 <ColumnContainer>
-                    <BoldTypography variant="h6" sx={{ mb: 2 }}>
+                    <BoldTypography variant="h6" component="h2" sx={{ mb: 2 }}>
                         {t('combineSets.currentlyCombining')}
                     </BoldTypography>
                     <ScrollableList>
@@ -259,7 +292,11 @@ const CombineSets = () => {
                         ))}
                     </ScrollableList>
 
-                    <BoldTypography variant="h6" sx={{ mb: 1, mt: 2 }}>
+                    <BoldTypography
+                        variant="h6"
+                        component="h2"
+                        sx={{ mb: 1, mt: 2 }}
+                    >
                         {t('combineSets.combineOptions')}
                     </BoldTypography>
                     <Paper
@@ -352,7 +389,7 @@ const CombineSets = () => {
 
                 <ColumnContainer>
                     <SpacedFlexContainer sx={{ mb: 2 }}>
-                        <BoldTypography variant="h6">
+                        <BoldTypography variant="h6" component="h2">
                             {t('combineSets.yourSets')}
                         </BoldTypography>
                         <Typography variant="body2" color="text.secondary">

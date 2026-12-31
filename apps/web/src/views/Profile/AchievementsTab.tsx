@@ -72,15 +72,25 @@ const AchievementsTab = () => {
         <AccountViewContainer>
             <Box sx={{ display: 'flex', flexDirection: 'column', gap: '2rem' }}>
                 <Box>
-                    <Typography variant="h6" sx={{ fontWeight: 600, mb: '1rem' }}>
+                    <Typography
+                        variant="h6"
+                        component="h2"
+                        sx={{ fontWeight: 600, mb: '1rem' }}
+                    >
                         {t('achievements.streakTitle')}
                     </Typography>
                     <Grid container spacing={2}>
                         <Grid item xs={6} sm={4}>
                             <Card variant="outlined">
                                 <CardContent sx={{ textAlign: 'center' }}>
-                                    <Typography variant="h4">🔥</Typography>
-                                    <Typography variant="h5" fontWeight={700}>
+                                    <Typography variant="h4" component="p">
+                                        🔥
+                                    </Typography>
+                                    <Typography
+                                        variant="h5"
+                                        component="p"
+                                        fontWeight={700}
+                                    >
                                         {currentStreak}
                                     </Typography>
                                     <Typography variant="body2" color="text.secondary">
@@ -92,8 +102,14 @@ const AchievementsTab = () => {
                         <Grid item xs={6} sm={4}>
                             <Card variant="outlined">
                                 <CardContent sx={{ textAlign: 'center' }}>
-                                    <Typography variant="h4">🏆</Typography>
-                                    <Typography variant="h5" fontWeight={700}>
+                                    <Typography variant="h4" component="p">
+                                        🏆
+                                    </Typography>
+                                    <Typography
+                                        variant="h5"
+                                        component="p"
+                                        fontWeight={700}
+                                    >
                                         {state.longestStreak}
                                     </Typography>
                                     <Typography variant="body2" color="text.secondary">
@@ -106,7 +122,11 @@ const AchievementsTab = () => {
                 </Box>
 
                 <Box>
-                    <Typography variant="h6" sx={{ fontWeight: 600, mb: '1rem' }}>
+                    <Typography
+                        variant="h6"
+                        component="h2"
+                        sx={{ fontWeight: 600, mb: '1rem' }}
+                    >
                         {t('achievements.presetTitle')}
                     </Typography>
                     <Grid container spacing={1.5}>
@@ -114,21 +134,27 @@ const AchievementsTab = () => {
                             const unlocked = isUnlocked(preset.id);
                             return (
                                 <Grid item xs={6} sm={4} md={3} key={preset.id}>
-                                    <Card
-                                        variant="outlined"
-                                        sx={{
-                                            opacity: unlocked ? 1 : 0.45,
-                                            filter: unlocked
-                                                ? 'none'
-                                                : 'grayscale(0.8)',
-                                        }}
-                                    >
+                                    <Card variant="outlined">
                                         <CardContent sx={{ textAlign: 'center' }}>
-                                            <Typography variant="h4">
+                                            {/* Only the icon is dimmed: the
+                                                text says how to unlock it. */}
+                                            <Typography
+                                                variant="h4"
+                                                component="p"
+                                                sx={
+                                                    unlocked
+                                                        ? undefined
+                                                        : {
+                                                              opacity: 0.45,
+                                                              filter: 'grayscale(0.8)',
+                                                          }
+                                                }
+                                            >
                                                 {preset.icon}
                                             </Typography>
                                             <Typography
                                                 variant="subtitle2"
+                                                component="p"
                                                 fontWeight={600}
                                             >
                                                 {t(
@@ -160,7 +186,11 @@ const AchievementsTab = () => {
                             mb: '1rem',
                         }}
                     >
-                        <Typography variant="h6" sx={{ fontWeight: 600 }}>
+                        <Typography
+                            variant="h6"
+                            component="h2"
+                            sx={{ fontWeight: 600 }}
+                        >
                             {t('achievements.customTitle')}
                         </Typography>
                         <Button
@@ -188,7 +218,10 @@ const AchievementsTab = () => {
                                                 gap: '1rem',
                                             }}
                                         >
-                                            <Typography variant="h4">
+                                            <Typography
+                                                variant="h4"
+                                                component="p"
+                                            >
                                                 {achievement.icon}
                                             </Typography>
                                             <Box sx={{ flex: 1 }}>

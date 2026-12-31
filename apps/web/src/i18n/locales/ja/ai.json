@@ -1,7 +1,6 @@
 {
     "aiChat": {
         "title": "AI学習アシスタント",
-        "openPanel": "AIアシスタントを開く",
         "closePanel": "AIアシスタントを閉じる",
         "modes": {
             "chat": "チャット",
@@ -66,6 +65,9 @@
         "apiKeyMasked": "キー設定済み",
         "saveKey": "キーを保存",
         "deleteKey": "キーを削除",
+        "deleteKeyConfirm": "このプロバイダーの保存済みAPIキーをブラウザーから削除しますか？",
+        "deleteKeySuccess": "APIキーを削除しました。",
+        "deleteKeyError": "APIキーを削除できませんでした。もう一度お試しください。",
         "testConnection": "接続テスト",
         "testSuccess": "接続に成功しました！",
         "testError": "接続に失敗しました。APIキーを確認してください。",

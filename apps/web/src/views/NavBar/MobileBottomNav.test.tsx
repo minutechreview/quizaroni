@@ -18,7 +18,6 @@ vi.mock('react-i18next', () => ({
 // getByRole('link') / aria-current / href assertions still work; `to` is
 // forwarded verbatim since the component only ever passes string paths.
 let pathname = '/';
-const navigateSpy = vi.fn();
 vi.mock('react-router-dom', () => {
     const FakeLink = ({
         to,
@@ -34,7 +33,6 @@ vi.mock('react-router-dom', () => {
     );
     return {
         useLocation: () => ({ pathname }),
-        useNavigate: () => navigateSpy,
         // NavStyles.tsx (imported transitively via BottomNavPaper) also
         // styles NavLink for the desktop nav - stub it too even though this
         // component doesn't render it, since the module import is evaluated.
@@ -48,9 +46,16 @@ vi.mock('shared/auth/useAuth', () => ({
     useAuth: () => ({ isAuthenticated, signOut: vi.fn() }),
 }));
 
-const createAndOpen = vi.fn();
-vi.mock('hooks/useCreateStudysetAction', () => ({
-    useCreateStudysetAction: () => ({ createAndOpen }),
+const PICTURE = '/api/files/avatars/u1/picture';
+vi.mock('state/api/usersAPI', () => ({
+    useGetUser: () => ({
+        data: {
+            user: {
+                username: 'yara',
+                metadata: { avatar: { type: 'upload', value: PICTURE } },
+            },
+        },
+    }),
 }));
 
 const setup = (path: string) => {
@@ -64,7 +69,6 @@ const setup = (path: string) => {
 
 describe('MobileBottomNav', () => {
     beforeEach(() => {
-        vi.clearAllMocks();
         isAuthenticated = true;
     });
 
@@ -104,22 +108,18 @@ describe('MobileBottomNav', () => {
         ).toBeNull();
     });
 
-    it('Create fires the create action when authenticated (no redirect)', () => {
-        setup('/explore');
-        screen.getByRole('button', { name: 'nav.create' }).click();
-        expect(createAndOpen).toHaveBeenCalledTimes(1);
-        expect(navigateSpy).not.toHaveBeenCalled();
-    });
-
-    it('Create redirects to login without calling the hook when logged out', () => {
-        isAuthenticated = false;
-        setup('/explore');
-        screen.getByRole('button', { name: 'nav.create' }).click();
-        expect(createAndOpen).not.toHaveBeenCalled();
-        expect(navigateSpy).toHaveBeenCalledWith('/login', {
-            state: { from: '/create' },
-        });
-    });
+    it.each([true, false])(
+        'links Create to the blank editor (signed in: %s)',
+        (signedIn) => {
+            isAuthenticated = signedIn;
+            setup('/explore');
+            expect(
+                screen
+                    .getByRole('link', { name: 'nav.create' })
+                    .getAttribute('href')
+            ).toBe('/create');
+        }
+    );
 
     it('renders nothing on study routes', () => {
         const { container } = setup('/study/abc/flashcards');
@@ -143,5 +143,16 @@ describe('MobileBottomNav', () => {
 
         unmount();
         expect(root.style.getPropertyValue('--bottom-nav-height')).toBe('');
+    });
+
+    it('shows the picture only when signed in', () => {
+        const { unmount } = setup('/');
+        const picture = () => document.querySelector(`img[src="${PICTURE}"]`);
+        expect(picture()).toBeTruthy();
+        unmount();
+
+        isAuthenticated = false;
+        setup('/');
+        expect(picture()).toBeNull();
     });
 });

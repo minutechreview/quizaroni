@@ -1,6 +1,8 @@
 import type { Timestamp, UUID } from './primitives';
+import type { SetLanguages } from './setLanguages';
 import type { SubjectId } from './subjects';
 import type { TermPreview } from './termPreviews';
+import type { TextbookCredit } from './textbookCredit';
 
 export type ExploreSort = 'newest';
 
@@ -13,6 +15,8 @@ export type ExploreSetSummary = {
     termCount: number;
     previews: TermPreview[];
     username: string | null;
+    credits?: TextbookCredit[];
+    languages?: SetLanguages;
     publishedAt: Timestamp;
     updatedAt: Timestamp | null;
 };

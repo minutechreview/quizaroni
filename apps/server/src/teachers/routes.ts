@@ -7,6 +7,7 @@ import { noStore, requireSession, type SessionEnv } from '../http/session';
 import {
     getTeacherStatus,
     isAdminUser,
+    isCreatedByTeacher,
     requestTeacher,
     teacherPolicy,
 } from './teachers';
@@ -19,8 +20,10 @@ export function teacherRoutes(deps: {
     enabled: boolean;
     // The class stream (#281); only meaningful while enabled.
     stream?: boolean;
+    // Class leaderboards; only meaningful while enabled.
+    leaderboards?: boolean;
 }): Hono<SessionEnv> {
-    const { db, enabled, stream = false } = deps;
+    const { db, enabled, stream = false, leaderboards = false } = deps;
     const routes = new Hono<SessionEnv>();
 
     routes.use('*', noStore());
@@ -38,11 +41,14 @@ export function teacherRoutes(deps: {
     // knows whether to show any teacher UI.
     routes.get('/status', (c) => {
         if (!enabled) return c.json({ enabled: false });
+        const userId = c.get('userId');
         return c.json({
             enabled: true,
             stream,
+            leaderboards,
             policy: teacherPolicy(db),
-            status: getTeacherStatus(db, c.get('userId')),
+            status: getTeacherStatus(db, userId),
+            createdByTeacher: isCreatedByTeacher(db, userId),
         });
     });
 

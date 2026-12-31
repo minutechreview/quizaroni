@@ -1,15 +1,15 @@
 ---
 title: Explore and save sets
-description: Find public study sets, save copies to your own library and report sets that break the rules.
+description: Find public study sets, save copies to your own library, and share your own sets on Explore or by link.
 sidebar:
   order: 6
 ---
 
 :::note
-Community sets in **Explore**, public links and publishing are available when your server has publishing turned on, which is the default. Admins: see [`QZ_PUBLISH`](/self-host/configuration/#qz_publish).
+Community sets in **Explore**, publishing and share links are available when your server has publishing turned on, which is the default. Admins: see [`QZ_PUBLISH`](/self-host/configuration/#qz_publish).
 :::
 
-**Explore** lists study sets that people have [made public](#publish-a-set). You can browse it without an account.
+**Explore** lists study sets that people have [made public](#publish-a-set). You can browse it, and [study the sets](#study-a-public-set), without an account.
 
 ## Find sets
 
@@ -21,7 +21,17 @@ Community sets in **Explore**, public links and publishing are available when yo
 
 When you're signed in, **For you** at the top picks up where you left off: sets you studied recently, your favorites, cards **Due for review**, and your streak.
 
-While you search, **For you** and **Featured** are hidden, so the results sit right under the search field.
+If your server has [language courses](/guide/textbooks/#language-courses), **Learn a language** links to them.
+
+While you search, **For you**, **Learn a language** and **Featured** are hidden, so the results sit right under the search field.
+
+## Study a public set
+
+Without an account, open the set and pick a mode under **Study this set**: **Flashcards**, **Multiple Choice**, **Matching Game** or **Type & Write**. Your progress isn't saved: it's gone once you finish, or close or reload the page. **Review Due** needs an account, because it works from your saved progress.
+
+When you're signed in, select **Save and study** on the set. You get your own copy, which opens with every [study mode](/guide/study-modes/).
+
+To keep your progress on a set you studied without an account, [create an account](/guide/getting-started/#create-an-account) or sign in from the set's page. You come back to the set, where you can select **Save and study**. Your progress counts from then on.
 
 ## Save a set
 
@@ -29,7 +39,7 @@ Select **Save** on a public set, or on its card in **Explore**. You get your own
 
 The copy is separate from the original. Later changes the author makes don't reach it, and labels and notes aren't copied.
 
-If you're not signed in, **Save** takes you to sign in first. Come back to the set and select **Save** again afterwards.
+If you're not signed in, **Save** takes you to sign in first. You then come back to the set, and it's saved for you. **Open in your library** opens your copy.
 
 ## Report a set
 
@@ -56,14 +66,34 @@ Publishing puts one of your sets in **Explore** and gives it a public link.
 
 A set needs a **Subject** and at least 4 cards with both a term and a definition before you can publish it. Anyone can find a published set in **Explore** and search engines. Your notes and labels stay private.
 
-To share the link, select **Share** on the set, then **Copy link** next to **Public link**.
+To share the public link, select **Share** on the set, then **Copy link** next to **Public link**.
 
 If you save the set with fewer than 4 cards that have both a term and a definition, it comes off **Explore** and you'll see a message that starts **Removed from Explore**. Add cards and publish it again.
 
-To change the subject or take the set off **Explore**, select **Control Menu**, then **Manage publishing**. Choose a new **Subject** and select **Save subject**, or select **Unpublish**.
+A set can't be on **Explore** if it has cards under both CC BY-SA 4.0 and CC BY-NC-SA 4.0, because the two licenses can't be combined. Quizaroni won't publish it, and takes it off **Explore** if you add such cards later. Credits can't be removed, so keep cards under these two licenses in separate sets.
 
-If the server's admin took a set down, it can't be published again.
+To change the subject or take the set off **Explore**, select **Control Menu**, then **Manage publishing**. Choose a new **Subject** and select **Save subject**, or select **Unpublish**. If the set also has a [share link](#share-a-set-by-link), that keeps working, and a message says so.
+
+There's a limit to how many sets you can have on **Explore** at once, set by the server's admin, and you can publish at most 20 sets an hour. If you reach either limit, the set stays private and a message tells you what to do. Editing a published set or changing its **Subject** doesn't count toward either limit. A set that came off **Explore** for any reason counts as new when you publish it again.
+
+If the server's admin took a set down, it can't be published or shared by link again.
+
+## Share a set by link
+
+A share link opens a set for anyone who has it, without putting the set on **Explore** or in search engines. The set doesn't need a **Subject** or a minimum number of cards.
+
+1. Open the set and select **Share**.
+2. Select **Create link**.
+3. Select **Copy link** next to **Share link**, and send it to the people you choose.
+
+Anyone with the link can see the cards, their images and your username, [study the set](#study-a-public-set) and save a copy, even if someone else passed the link on to them. Your notes and labels stay private.
+
+To stop sharing, select **Share**, then **Turn off link**. That link never works again, and neither do the images it showed. If you create a link again, it's a different one, so this is also how you replace a link that reached too many people. Copies that people already saved stay theirs.
+
+A share link and **Explore** are separate. You can create a link for a set that's on **Explore**, and it keeps working if the set comes off **Explore**, whether you unpublish it or it has too few complete cards. To make such a set private, unpublish it and turn off its link.
+
+As with publishing, a set with cards under both CC BY-SA 4.0 and CC BY-NC-SA 4.0 can't be shared by link. If you add such cards to a set that has a link, the link is turned off and you'll see a message that starts **Link turned off**.
 
 ## Open a shared link
 
-A public set has a link of the form `/view/...`. Anyone with the link can see its cards, even without an account. If the set isn't public any more, the page says **This set isn't available**.
+A public link or share link has the form `/view/...`. Anyone with the link can see the set's cards and [study it](#study-a-public-set), even without an account. If the set isn't public any more, or its owner turned the link off, the page says **This set isn't available**.

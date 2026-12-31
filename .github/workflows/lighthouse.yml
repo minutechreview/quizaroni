@@ -22,7 +22,7 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: true
 env:
-  SITE: https://quizaroni.yusufaf.dev
+  SITE: https://quizaroni.com
 jobs:
   # Not `build`: that's ci.yml's job, and the main ruleset requires it.
   lighthouse:
@@ -71,8 +71,8 @@ jobs:
         id: lh
         uses: treosh/lighthouse-ci-action@3e7e23fb74242897f95c0ba9cabad3d0227b9b18 # 12.6.2
         with:
-          # Medical prefixes & suffixes, a starter set seeded before the move,
-          # imported with its id.
+          # The set is Medical prefixes & suffixes, a starter set. It must stay
+          # public: any other set is served noindex, which fails the SEO minimum.
           urls: |
             ${{ env.SITE }}/
             ${{ env.SITE }}/explore

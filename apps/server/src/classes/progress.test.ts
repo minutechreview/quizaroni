@@ -16,7 +16,6 @@ import { placeholderEmail } from '../users/placeholder-email';
 import { createAssignment } from './assignments';
 import {
     ATTEMPTS_PER_ASSIGNMENT_MAX,
-    activeSeconds,
     assignmentProgress,
     batchSkewMs,
     type MissedCardView,
@@ -28,6 +27,7 @@ import {
     type StudentProgressView,
 } from './progress';
 import {
+    activeSeconds,
     ATTEMPT_PROMPT_MAX,
     type AnswerAttemptInput,
     type AnswerSessionInput,
@@ -461,6 +461,24 @@ describe('recordAnswers', () => {
         expect(Array.from(fallback)).toHaveLength(ATTEMPT_PROMPT_MAX);
         expect(fallback.endsWith('…')).toBe(true);
         expect(sessionRows()[0]?.receivedAt).toEqual(NOW);
+    });
+
+    test('an answer synced after the class lost the set keeps the term studied', () => {
+        const s = session('alice');
+        const a = attempt(s, { cardUUID: C1, prompt: 'Studied term' });
+        db.delete(classroomStudyset).run();
+        db.update(studyset)
+            .set({ cards: [{ cardUUID: C1, term: 'Private edit' }] })
+            .where(eq(studyset.studysetUUID, SET_A))
+            .run();
+        const result = recordAnswers(
+            db,
+            'alice',
+            { sessions: [s], attempts: [a] },
+            NOW
+        );
+        expect(result.attempts.accepted).toEqual([a.id]);
+        expect(attemptRows()[0]?.prompt).toBe('Studied term');
     });
 
     test('the same batch twice stores each row once', () => {
@@ -1165,6 +1183,38 @@ describe('assignmentProgress', () => {
         ]);
     });
 
+    test("the set's later edits stay out once it is removed from the class", () => {
+        const a = seedSession('alice', { startedAt: 0 });
+        seedAttempt(a, 'alice', C1, false, 10 * SEC, 'Studied term');
+        db.delete(classroomStudyset).run();
+        db.update(studyset)
+            .set({ cards: [{ cardUUID: C1, term: 'Private edit' }] })
+            .where(eq(studyset.studysetUUID, SET_A))
+            .run();
+        expect(missedOf()).toMatchObject([
+            { cardUUID: C1, prompt: 'Studied term', deleted: false },
+        ]);
+        db.update(studyset)
+            .set({ cards: [] })
+            .where(eq(studyset.studysetUUID, SET_A))
+            .run();
+        expect(missedOf()).toMatchObject([{ cardUUID: C1, deleted: false }]);
+    });
+
+    test('archiving the class or hiding the set leaves the cards as they are', () => {
+        const a = seedSession('alice', { startedAt: 0 });
+        seedAttempt(a, 'alice', C1, false, 10 * SEC, 'Studied term');
+        seedAttempt(a, 'alice', 'gone-card', false, 20 * SEC, 'Gone');
+        db.update(classroom).set({ archivedAt: NOW }).run();
+        db.update(studyset).set({ hiddenAt: NOW }).run();
+        expect(
+            missedOf().map(({ prompt, deleted }) => [prompt, deleted]).sort()
+        ).toEqual([
+            ['Gone', true],
+            ['Term 1', false],
+        ]);
+    });
+
     test('a student who left the class is not counted', () => {
         addUser('left');
         addMember('cls', 'left', 'student');
@@ -1214,6 +1264,14 @@ describe('assignmentProgress', () => {
             title: 'Quiz',
             classId: 'cls',
         });
+    });
+
+    test('works after the set is removed from the class', () => {
+        db.delete(classroomStudyset).run();
+        const result = assignmentProgress(db, 'cls', 'teacher', assignmentId, NOW);
+        if (typeof result === 'string') throw new Error(result);
+        expect(result.assignment.visibleToStudents).toBe(false);
+        expect(result.students.length).toBeGreaterThan(0);
     });
 
     test('only managers of the class see it', () => {

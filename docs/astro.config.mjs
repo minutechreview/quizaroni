@@ -5,7 +5,7 @@ import starlightLinksValidator from 'starlight-links-validator';
 import starlightLlmsTxt from 'starlight-llms-txt';
 import starlightPageActions from 'starlight-page-actions';
 
-const SITE = 'https://docs.quizaroni.yusufaf.dev';
+const SITE = 'https://docs.quizaroni.com';
 const REPO = 'https://github.com/yusufaf/quizaroni';
 
 export default defineConfig({
@@ -22,6 +22,17 @@ export default defineConfig({
                 {
                     tag: 'meta',
                     attrs: { property: 'og:image', content: `${SITE}/og.png` },
+                },
+                {
+                    // `data-domains` keeps local and forked builds out of the stats.
+                    tag: 'script',
+                    attrs: {
+                        defer: true,
+                        src: 'https://analytics.yusufaf.dev/script.js',
+                        'data-website-id':
+                            '1930ab93-93e0-4444-9ddd-91fc838d121b',
+                        'data-domains': 'docs.quizaroni.com',
+                    },
                 },
             ],
             customCss: ['./src/styles/custom.css'],
@@ -55,7 +66,7 @@ export default defineConfig({
                     optionalLinks: [
                         {
                             label: 'Public instance',
-                            url: 'https://quizaroni.yusufaf.dev',
+                            url: 'https://quizaroni.com',
                             description: 'The hosted Quizaroni anyone can use.',
                         },
                         {
@@ -75,7 +86,13 @@ export default defineConfig({
                     label: 'Self-hosting',
                     items: [{ autogenerate: { directory: 'self-host' } }],
                 },
+                {
+                    label: 'Compare',
+                    items: [{ autogenerate: { directory: 'compare' } }],
+                },
+                { label: "What's new", slug: 'whats-new' },
                 { label: 'Contributing', slug: 'contributing' },
+                { label: 'Privacy policy', slug: 'privacy' },
             ],
         }),
     ],

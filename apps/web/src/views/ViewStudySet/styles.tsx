@@ -7,6 +7,7 @@ import {
     Paper,
     Tab,
     Tabs,
+    TextField,
     Typography,
 } from '@mui/material';
 import { styled } from '@mui/system';
@@ -41,25 +42,32 @@ export const ViewStudysetPage = styled(BasePage, {
 
 export const ViewFlashsetPaper = styled(Paper)({});
 
+// Wide enough for the set's info at full width with two study mode tiles beside
+// it.
+const SIDE_BY_SIDE = '@container (min-width: 44rem)';
+
 export const ViewStudysetContainer = styled('div')({
     gridRow: '1',
+    // The header lays itself out by this width, which the notes and AI panels
+    // narrow without changing the viewport (#650).
+    containerType: 'inline-size',
     minHeight: '20rem',
     padding: '1rem 1.25rem',
     borderRadius: '0.75rem',
 });
 
-export const ViewStudysetHeader = styled('div')(({ theme }) => ({
+export const ViewStudysetHeader = styled('div')({
     display: 'grid',
     // Stack the info and study-modes sections on narrow screens; place them
     // side by side once there is room so neither gets squeezed.
     gridTemplateColumns: '1fr',
     height: '100%',
     gap: '1.5rem',
-    [theme.breakpoints.up('md')]: {
+    [SIDE_BY_SIDE]: {
         gridTemplateColumns: 'minmax(18rem, 26rem) 1fr',
         gap: '1rem',
     },
-}));
+});
 
 export const StudysetInfo = styled('div')(({ theme }) => ({
     height: '100%',
@@ -88,7 +96,7 @@ export const StudysetInfo = styled('div')(({ theme }) => ({
         )`,
         borderRadius: '0.125rem',
     },
-    [theme.breakpoints.up('md')]: {
+    [SIDE_BY_SIDE]: {
         paddingRight: '1.25rem',
         paddingBottom: 0,
         '&::after': {
@@ -126,17 +134,17 @@ export const StudysetDescription = styled(Typography)(({ theme }) => ({
 
 // A column, so the tiles fill the header's height and the caption and
 // mastery breakdown below them stay inside it instead of overflowing.
-export const StudyModesSection = styled('section')(({ theme }) => ({
+export const StudyModesSection = styled('section')({
     display: 'flex',
     flexDirection: 'column',
     // The tile grid picks its columns from this section's width, which the
     // notes and AI panels narrow without changing the viewport (#529).
     containerType: 'inline-size',
     paddingLeft: 0,
-    [theme.breakpoints.up('md')]: {
+    [SIDE_BY_SIDE]: {
         paddingLeft: '1.25rem',
     },
-}));
+});
 
 export const StudyModeGrid = styled('div')({
     flex: 1,
@@ -147,7 +155,7 @@ export const StudyModeGrid = styled('div')({
     gridTemplateColumns: 'repeat(2, minmax(0, 1fr))',
     gridAutoRows: '1fr',
     gap: '0.75rem',
-    '@container (min-width: 30rem)': {
+    '@container (min-width: 42rem)': {
         gridTemplateColumns: 'repeat(3, minmax(0, 1fr))',
     },
 });
@@ -169,40 +177,40 @@ export const MasteryItem = styled('li')({
 });
 
 export const StudyModePaper = styled(Paper)(({ theme }) => ({
-    fontSize: '1rem',
+    '--pasta-bg': theme.palette.other.surface,
     display: 'flex',
     flexDirection: 'column',
-    justifyContent: 'center',
     alignItems: 'center',
-    padding: '0.75rem 0.5rem',
-    userSelect: 'none',
-    cursor: 'pointer',
-    minHeight: '6rem',
+    justifyContent: 'center',
+    gap: '0.375rem 0.75rem',
+    minHeight: '5.75rem',
+    padding: '0.75rem',
     position: 'relative',
-    overflow: 'hidden',
-    transition: 'all 0.3s cubic-bezier(0.4, 0, 0.2, 1)',
-    boxShadow:
-        theme.palette.mode === 'dark'
-            ? 'none'
-            : '0 0.125rem 0.5rem rgba(0, 0, 0, 0.06)',
-    border:
-        theme.palette.mode === 'light'
-            ? '1px solid rgba(0, 0, 0, 0.08)'
-            : 'none',
-    '&:hover': {
-        background: theme.palette.action.hover,
-        transform: 'translateY(-0.25rem)',
-        boxShadow:
-            theme.palette.mode === 'dark'
-                ? 'none'
-                : `0 0.375rem 1rem ${alpha(theme.palette.primary.main, 0.12)}, 0 0.125rem 0.5rem rgba(0, 0, 0, 0.06)`,
+    textAlign: 'center',
+    userSelect: 'none',
+    color: theme.palette.text.primary,
+    backgroundColor: theme.palette.other.surface,
+    border: `1px solid ${theme.palette.divider}`,
+    borderRadius: '0.625rem',
+    '&:hover:not([aria-disabled])': {
+        borderColor: theme.palette.text.primary,
+    },
+    '&[aria-disabled]': {
+        cursor: 'not-allowed',
+        borderStyle: 'dashed',
+        filter: 'grayscale(1)',
+        opacity: 0.55,
+    },
+    // The shape sits beside the label once both fit.
+    '@container (min-width: 26rem)': {
+        flexDirection: 'row',
+        justifyContent: 'flex-start',
+        textAlign: 'left',
     },
 })) as typeof Paper;
 
 export const StudyModeTitle = styled(BoldTypography)({
-    fontSize: '0.875rem',
-    width: '100%',
-    textAlign: 'center',
+    fontSize: '1rem',
     lineHeight: 1.2,
     // Let long labels wrap and break instead of clipping against the tile edge.
     overflowWrap: 'anywhere',
@@ -232,6 +240,24 @@ export const CardFiltersContainer = styled(SpacedFlexContainer)({
     flexWrap: 'wrap',
     gap: '0.75rem 1rem',
 });
+
+// Search, sort and layout stay together when the filters wrap.
+export const CardControls = styled('div')({
+    display: 'flex',
+    flexWrap: 'wrap',
+    flexGrow: 1,
+    minWidth: 0,
+    alignItems: 'center',
+    justifyContent: 'flex-end',
+    gap: '0.75rem 1rem',
+});
+
+export const CardSearchField = styled(TextField)(({ theme }) => ({
+    flex: '1 1 12rem',
+    [theme.breakpoints.up('sm')]: {
+        maxWidth: '20rem',
+    },
+}));
 
 export const SortCardsDropdown = styled(FormControl)({
     width: '14rem',

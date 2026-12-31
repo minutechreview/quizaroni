@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import 'fake-indexeddb/auto';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vite-plus/test';
 import {
     cleanup,
@@ -19,18 +20,22 @@ import {
     useStudySessionStore,
     whenProgressSaved,
 } from 'state/stores/studySession';
+import { HttpError } from 'state/api/apiClient';
 import GlobalConfirmDialog from './GlobalConfirmDialog';
 
 const ID = '11111111-1111-4111-8111-111111111111';
 
 vi.mock('react-i18next', () => ({
-    useTranslation: () => ({ t: (k: string) => k }),
+    useTranslation: () => ({
+        t: (k: string, o?: object) => (o ? `${k} ${JSON.stringify(o)}` : k),
+    }),
 }));
 
 // Mocked wholesale: the real react-router-dom can't load under React 18 here
 // (see ImportCardsModal.test.tsx).
 vi.mock('react-router-dom', () => ({
     useNavigate: () => vi.fn(),
+    useLocation: () => ({ pathname: '/' }),
     Link: ({ children }: { children?: React.ReactNode }) => <>{children}</>,
 }));
 
@@ -42,18 +47,26 @@ vi.mock('react-toastify', () => ({
     },
 }));
 
-vi.mock('state/api/studysetsAPI', () => {
-    const mutation = () => ({
+const failures = vi.hoisted(() => ({
+    single: null as unknown,
+    batch: null as unknown,
+    duplicate: null as unknown,
+    batchDuplicate: null as unknown,
+}));
+vi.mock('state/api/studysetsAPI', async (importOriginal) => {
+    const mutation = (error: unknown = null) => ({
         mutate: vi.fn(),
         isPending: false,
         isSuccess: false,
-        isError: false,
+        isError: error !== null,
+        error,
     });
     return {
-        useDeleteStudyset: mutation,
-        useDuplicateStudyset: mutation,
-        useBatchDeleteStudysets: mutation,
-        useBatchDuplicateStudysets: mutation,
+        ...(await importOriginal<typeof import('state/api/studysetsAPI')>()),
+        useDeleteStudyset: () => mutation(failures.single),
+        useDuplicateStudyset: () => mutation(failures.duplicate),
+        useBatchDeleteStudysets: () => mutation(failures.batch),
+        useBatchDuplicateStudysets: () => mutation(failures.batchDuplicate),
     };
 });
 
@@ -98,6 +111,11 @@ const renderDialog = () =>
         </ThemeProvider>
     );
 
+const description = () =>
+    document.getElementById(
+        screen.getByRole('dialog').getAttribute('aria-describedby')!
+    )?.textContent;
+
 const confirm = () =>
     fireEvent.click(
         screen.getByRole('button', {
@@ -121,9 +139,24 @@ describe('GlobalConfirmDialog reset study progress (#430)', () => {
         });
     });
 
+    it('describes a multiple delete with the names of the sets', () => {
+        useGlobalStore.setState({
+            confirmDialogProps: {
+                open: true,
+                type: STUDYSET_CONFIRM_DIALOGS.DELETE_MULTIPLE,
+                title: 'Delete',
+                dialogMessage: 'These sets will be deleted:',
+                props: { studysetUUIDs: [ID], messages: ['Biology'] },
+            },
+        });
+        renderDialog();
+        expect(description()).toBe('These sets will be deleted:Biology');
+    });
+
     it("shows the set's title and resets its progress on confirm", async () => {
         renderDialog();
         expect(screen.getByText('Reset study progress for "Biology"?')).toBeTruthy();
+        expect(description()).toBe('viewStudySet.resetProgress.message');
 
         confirm();
 
@@ -199,5 +232,91 @@ describe('GlobalConfirmDialog reset study progress (#430)', () => {
         expect(saved).not.toHaveBeenCalled();
         expect(repo.deleteForStudyset).not.toHaveBeenCalled();
         expect(useGlobalStore.getState().confirmDialogProps.open).toBe(false);
+    });
+});
+
+// #619: the server refuses to delete a set while a class has it assigned.
+describe('GlobalConfirmDialog refused deletes', () => {
+    const assigned = (...titles: string[]) =>
+        new HttpError(
+            409,
+            '',
+            JSON.stringify({
+                message: 'Study set is assigned in a class',
+                code: 'STUDYSET_ASSIGNED',
+                studysets: titles.map((title) => ({
+                    studysetUUID: ID,
+                    title,
+                    classes: [
+                        { id: 'k0', name: 'Anatomy' },
+                        { id: 'k1', name: 'Biology' },
+                    ],
+                })),
+            })
+        );
+
+    afterEach(() => {
+        cleanup();
+        vi.clearAllMocks();
+        failures.single = null;
+        failures.batch = null;
+    });
+
+    it('names the set and its classes', () => {
+        failures.single = assigned('Cells');
+        renderDialog();
+        expect(toast.error).toHaveBeenCalledTimes(1);
+        expect(toast.error).toHaveBeenCalledWith(
+            'classes.deleteBlocked.single {"title":"Cells","classes":"Anatomy, Biology"}',
+            expect.anything()
+        );
+    });
+
+    it('names the assigned sets of a bulk delete', () => {
+        failures.batch = assigned('Cells', 'Bones');
+        renderDialog();
+        expect(toast.error).toHaveBeenCalledTimes(1);
+        expect(toast.error).toHaveBeenCalledWith(
+            'classes.deleteBlocked.multiple {"titles":"Cells (Anatomy, Biology), Bones (Anatomy, Biology)"}',
+            expect.anything()
+        );
+    });
+
+    it('keeps the general message for any other failure', () => {
+        failures.single = new HttpError(500, '', '{}');
+        failures.batch = new HttpError(409, '', '{}');
+        renderDialog();
+        expect(vi.mocked(toast.error).mock.calls.map(([text]) => text)).toEqual([
+            'dialogs.deleteSet.error',
+            'dialogs.deleteMultiple.error',
+        ]);
+    });
+});
+
+describe('GlobalConfirmDialog refused duplicates', () => {
+    afterEach(() => {
+        cleanup();
+        vi.clearAllMocks();
+        failures.duplicate = null;
+        failures.batchDuplicate = null;
+    });
+    const shown = () =>
+        vi.mocked(toast.error).mock.calls.map(([text]) => text);
+
+    it('says which account limit was reached', () => {
+        failures.duplicate = new HttpError(413, '', '{"code":"STORAGE_QUOTA"}');
+        failures.batchDuplicate = new HttpError(413, '', '{"code":"SET_LIMIT"}');
+        renderDialog();
+        expect(shown()).toEqual(['errors.storageFull', 'errors.tooManySets']);
+    });
+
+    it('keeps the general message for any other failure', () => {
+        failures.duplicate = new HttpError(500, '', '{}');
+        failures.batchDuplicate = new HttpError(413, '', '{}');
+        renderDialog();
+        expect(shown()).toEqual([
+            'dialogs.duplicateSet.error',
+            'dialogs.duplicateMultiple.error',
+        ]);
     });
 });

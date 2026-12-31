@@ -5,7 +5,6 @@ import {
     Card,
     CardContent,
     IconButton,
-    Stack,
     Typography,
     Stepper,
     Step,
@@ -35,23 +34,38 @@ import {
     useStudySessionStore,
     whenProgressSaved,
 } from 'state/stores/studySession';
-import { Studyset } from 'shared/types';
+import { StudiedSet } from 'shared/types';
 import { STUDY_MODES, DEFAULT_USER_RESPONSE } from 'shared/constants';
 import StudyHeader from './shared/StudyHeader';
-import StudyResults from './shared/StudyResults';
+import { useGuestStudy } from './shared/GuestStudyContext';
+import StudyCredit from './shared/StudyCredit';
+import StudyResults, { type ReviewLeft } from './shared/StudyResults';
 import SettingsDialog from './shared/SettingsDialog';
 import { useLastSessionSettings } from './shared/useLastSessionSettings';
 import { useChangeSettings } from './shared/useChangeSettings';
 import { useScrollToTop } from './shared/useScrollToTop';
 import { getSides } from 'shared/utilities/studySettings';
+import { clipsOn } from 'shared/utilities/cardFiles';
+import {
+    playSounds,
+    preloadClips,
+    stopCardAudio,
+} from 'shared/audio/cardAudio';
+import { soundsFor } from 'shared/audio/soundsFor';
 import { useResumeCheck } from './shared/useResumeCheck';
 import { pickCards } from 'shared/utilities/studyCardFilter';
-import { buildReviewQueue } from 'shared/utilities/reviewQueue';
+import {
+    buildReviewQueue,
+    pickReviewSession,
+} from 'shared/utilities/reviewQueue';
 import { BasePage } from 'styles/AppStyles';
+import { cardTextProps, listenTo } from 'shared/utilities/cardLanguage';
 import { cardTextSx } from 'styles/cardText';
-import ImageGallery from 'components/ImageGallery/ImageGallery';
+import CardMedia from 'components/CardMedia/CardMedia';
+import TooltipIconButton from 'components/TooltipIconButton/TooltipIconButton';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
+import { useCardProgressVersion } from 'shared/hooks/useCardProgressVersion';
 import { useShortcuts } from 'shared/keyboard/useShortcuts';
 import { cardProgressRepository } from 'state/local/repositories';
 import {
@@ -68,20 +82,26 @@ import type {
     StudySessionState,
     UUID,
 } from 'shared/types';
+import { useNextChapter } from 'views/Textbooks/useSetChapter';
 import { resolveSwipe, SWIPE_DISTANCE_THRESHOLD } from './swipeGesture';
 import useHaptics from 'shared/hooks/useHaptics';
 import useTimeout from 'shared/hooks/useTimeout';
 import { StudyLoading, StudyUnavailable } from './shared/StudyLoadState';
+import CardText from 'components/CardText/CardText';
 
 type Props = {
     studysetId: string;
-    studyset: Studyset;
+    studyset: StudiedSet;
     // The set's cards this session studies (#424), and their filter's key.
     cards: CardType[];
     cardFilter: string;
     reviewMode?: boolean;
     assignmentId?: string;
 };
+
+// The face turned away is only hidden visually. React 18 has no `inert` prop
+// and passes the attribute through as a string.
+const inertWhen = (hidden: boolean) => (hidden ? { inert: '' } : {});
 
 const FlashcardsStudy = ({
     studysetId,
@@ -92,9 +112,12 @@ const FlashcardsStudy = ({
     assignmentId,
 }: Props) => {
     const { t } = useTranslation('study');
+    const guest = useGuestStudy();
     const navigate = useNavigate();
     const theme = useTheme();
-    const { data: userData = DEFAULT_USER_RESPONSE } = useGetUser();
+    const { data: userData = DEFAULT_USER_RESPONSE } = useGetUser({
+        enabled: !guest,
+    });
     const ttsVoice = userData.user?.metadata?.ttsVoice;
 
     const {
@@ -107,11 +130,17 @@ const FlashcardsStudy = ({
         incrementScore,
         updateStreak,
     } = useStudySessionStore();
-    // Every session this view starts carries the assignment tag, if any.
+    // Every session this view starts carries the assignment and guest tags,
+    // if any.
     const startSession = useCallback(
         (config: Partial<StudySessionState>) =>
-            startStoredSession({ ...config, assignmentId, cardFilter }),
-        [startStoredSession, assignmentId, cardFilter]
+            startStoredSession({
+                ...config,
+                assignmentId,
+                cardFilter,
+                ...(guest && { guest }),
+            }),
+        [startStoredSession, assignmentId, cardFilter, guest]
     );
     const sessionMode = reviewMode
         ? STUDY_MODES.REVIEW
@@ -121,14 +150,23 @@ const FlashcardsStudy = ({
         studysetId,
         sessionMode,
         assignmentId,
-        cardFilter
+        cardFilter,
+        guest
     )
         ? storedSession
         : null;
     const lastSettings = useLastSessionSettings(sessionMode, activeSession);
-    const changeSettings = useChangeSettings(sessionMode, cards);
+    const progressVersion = useCardProgressVersion();
 
-    const [flipped, setFlipped] = useState(false);
+    const [flipped, setFlippedState] = useState(false);
+    // The face that is up, ahead of the render: when auto-advance moves on
+    // from a timer, the new card renders before `flipped` resets, and its
+    // answer must not play.
+    const flippedRef = useRef(false);
+    const setFlipped = (value: boolean) => {
+        flippedRef.current = value;
+        setFlippedState(value);
+    };
     const [showRating, setShowRating] = useState(false);
     const [hasRated, setHasRated] = useState(false);
     const [showResults, setShowResults] = useState(false);
@@ -174,11 +212,11 @@ const FlashcardsStudy = ({
     );
     const didDragRef = useRef(false);
     const { light: hapticLight, sessionComplete: hapticSessionComplete } =
-        useHaptics();
+        useHaptics({ guest });
     const { schedule: scheduleAdvance, clear: cancelAdvance } = useTimeout();
 
     // Review studies the due cards within the subset, then up to the limit
-    // of never-studied ones (#428), each group in set order.
+    // of never-studied ones (#428), a session at a time.
     const reviewQueue = useMemo(
         () =>
             reviewMode && reviewState
@@ -191,20 +229,62 @@ const FlashcardsStudy = ({
                 : undefined,
         [reviewMode, reviewState, cards]
     );
+    const reviewSession = useMemo(
+        () =>
+            reviewQueue && reviewState
+                ? pickReviewSession(
+                      reviewQueue,
+                      reviewState.due,
+                      reviewState.newLimit
+                  )
+                : undefined,
+        [reviewQueue, reviewState]
+    );
     const sessionCards = useMemo(
         () =>
             reviewMode
-                ? reviewQueue && [
-                      ...reviewQueue.dueCards,
-                      ...reviewQueue.newCards,
+                ? reviewSession && [
+                      ...reviewSession.dueCards,
+                      ...reviewSession.newCards,
                   ]
                 : cards,
-        [reviewMode, reviewQueue, cards]
+        [reviewMode, reviewSession, cards]
     );
     const newCardUUIDs = useMemo(
-        () => reviewQueue?.newCards.map((c) => c.cardUUID),
-        [reviewQueue]
+        () => reviewSession?.newCards.map((c) => c.cardUUID),
+        [reviewSession]
     );
+    // Where Shuffle off puts the cards back: in review, most overdue first.
+    const inRetry = !!activeSession?.retryCardUUIDs;
+    const setOrder = useMemo(() => {
+        if (!reviewState || inRetry) return cards;
+        const byId = new Map(cards.map((c) => [c.cardUUID, c]));
+        return [
+            ...[...reviewState.due].flatMap((id) => byId.get(id) ?? []),
+            ...cards.filter((c) => !reviewState.due.has(c.cardUUID)),
+        ];
+    }, [cards, reviewState, inRetry]);
+    const changeSettings = useChangeSettings(sessionMode, setOrder);
+    // Not after a review of only some of its cards.
+    const nextChapter = useNextChapter(
+        reviewMode && !assignmentId && cardFilter === 'all'
+            ? studyset
+            : undefined
+    );
+    // For the results of a finished review, from the reloaded queue.
+    const reviewLeft = useMemo((): ReviewLeft => {
+        if (dueFailed) return 'failed';
+        if (!reviewQueue || !reviewSession || !reviewState) return 'loading';
+        return {
+            dueCount: reviewQueue.dueCards.length,
+            newCount: cards.filter((c) => !reviewState.studied.has(c.cardUUID))
+                .length,
+            next: {
+                dueCount: reviewSession.dueCards.length,
+                newCount: reviewSession.newCards.length,
+            },
+        };
+    }, [dueFailed, reviewQueue, reviewSession, reviewState, cards]);
 
     // Initialize session
     useEffect(() => {
@@ -237,43 +317,57 @@ const FlashcardsStudy = ({
 
     // A retry session is checked against its own cards: in review they are
     // usually no longer due, since grading moved them out (#427).
-    // A resumed review keeps the new cards it started with that are still
-    // unstudied; the ones graded in it are answered, so reconcile ignores
-    // them. A new card studied without being answered here (the card was
-    // graded in another mode) makes the session stale: expect the fresh queue, so it
-    // restarts with the next new cards or the caught-up page, even if those
-    // cards have since come due (#428).
+    // A resumed review is checked against its own unanswered cards that are
+    // still due or new, not the fresh queue: with more than one session due,
+    // that holds a card this session never had. A card studied elsewhere
+    // drops out and restarts it. A new card studied without being answered
+    // here (graded in another mode) makes the session stale: expect the fresh
+    // queue, so it restarts with the next new cards or the caught-up page,
+    // even if those cards have since come due (#428).
     const expectedCards = useMemo(() => {
         if (activeSession?.retryCardUUIDs) {
             return pickCards(cards, activeSession.retryCardUUIDs);
         }
         const resumedNew = activeSession?.newCardUUIDs;
-        if (!reviewQueue || !reviewState || !resumedNew) return sessionCards;
-        const answered = new Set(
-            activeSession.answers.map((a) => a.cardUUID)
-        );
+        if (!reviewState || !resumedNew) return sessionCards;
+        const answered = new Set(activeSession.answers.map((a) => a.cardUUID));
         const stale = resumedNew.some(
             (id) => reviewState.studied.has(id) && !answered.has(id)
         );
         if (stale) return sessionCards;
-        // Due cards are always studied, so no card is listed twice.
-        return [
-            ...reviewQueue.dueCards,
-            ...pickCards(
-                cards,
-                resumedNew.filter((id) => !reviewState.studied.has(id))
-            ),
-        ];
+        const pending = pickCards(
+            cards,
+            activeSession.cards
+                .map((c) => c.cardUUID)
+                .filter(
+                    (id) =>
+                        !answered.has(id) &&
+                        (reviewState.due.has(id) ||
+                            !reviewState.studied.has(id))
+                )
+        );
+        return pending;
     }, [
         activeSession?.retryCardUUIDs,
         activeSession?.newCardUUIDs,
         activeSession?.answers,
-        reviewQueue,
+        activeSession?.cards,
         reviewState,
         cards,
         sessionCards,
     ]);
-    useResumeCheck(activeSession, studyset.cards, expectedCards);
+    // A review left after its last answer: start the next session.
+    const reviewFinished =
+        !!reviewMode &&
+        !!activeSession?.cards.every((c) =>
+            activeSession.answers.some((a) => a.cardUUID === c.cardUUID)
+        );
+    useResumeCheck(
+        activeSession,
+        studyset.cards,
+        expectedCards,
+        reviewFinished
+    );
 
     // In review mode, load which cards are due and which are new before
     // starting the session.
@@ -310,34 +404,73 @@ const FlashcardsStudy = ({
         };
     }, [reviewMode, studysetId, reviewLoads]);
 
+    const shownCard = activeSession?.cards?.[activeSession.currentCardIndex];
+    const shownSides =
+        activeSession &&
+        shownCard &&
+        getSides(
+            shownCard,
+            activeSession.settings.answerWith,
+            activeSession.sessionId ?? ''
+        );
+    const audioOn = !!activeSession?.settings?.audioEnabled && !showResults;
+
+    // Only the answer is ever read aloud: the prompt's text is on screen, and
+    // reading it out was never asked for.
+    const playFace = (answerUp: boolean) => {
+        if (!shownCard || !shownSides) return;
+        const side = answerUp ? shownSides.answerSide : shownSides.promptSide;
+        playSounds(
+            soundsFor({
+                clips: clipsOn(shownCard.files, side),
+                text: shownCard[side],
+                readAloud: answerUp,
+                lang:
+                    side === 'term'
+                        ? studyset.metadata?.termLanguage
+                        : studyset.metadata?.definitionLanguage,
+            }),
+            ttsVoice
+        );
+    };
+
+    // Plays the face that is up when a card appears or Audio is turned on.
+    // Flips play from their own handler: Safari may block sound that doesn't
+    // start in the tap itself. Not on the card object, which a sync can
+    // replace mid-card.
     useEffect(() => {
-        if (activeSession?.settings?.audioEnabled && flipped && !hasRated) {
-            const currentCard =
-                activeSession?.cards?.[activeSession.currentCardIndex];
-            if (currentCard) {
-                const { answer } = getSides(
-                    currentCard,
-                    activeSession.settings.answerWith,
-                    activeSession.sessionId ?? ''
-                );
-                if (answer) playAudio(answer);
-            }
-        }
+        // Not checked against hasRated, which still belongs to the last card
+        // when auto-advance shows this one.
+        if (audioOn) playFace(flippedRef.current);
+        return stopCardAudio;
     }, [
-        flipped,
-        activeSession?.settings?.audioEnabled,
-        activeSession?.settings?.answerWith,
-        activeSession?.cards,
+        activeSession?.sessionId,
         activeSession?.currentCardIndex,
-        hasRated,
+        shownCard?.cardUUID,
+        shownSides?.answerSide,
+        audioOn,
     ]);
 
-    // Load SM-2 progress for the current card so grade buttons can preview intervals.
+    useEffect(() => {
+        const nextCard =
+            activeSession?.cards?.[activeSession.currentCardIndex + 1];
+        for (const card of [shownCard, nextCard]) {
+            preloadClips([
+                ...clipsOn(card?.files, 'term'),
+                ...clipsOn(card?.files, 'definition'),
+            ]);
+        }
+    }, [activeSession?.cards, activeSession?.currentCardIndex]);
+
+    // Load SM-2 progress for the current card so grade buttons can preview
+    // intervals. Runs again when reviews arrive from another device, but not
+    // once the card is graded, so the labels don't change as they fade out.
     useEffect(() => {
         const cardUUID =
             activeSession?.cards?.[activeSession?.currentCardIndex ?? 0]
                 ?.cardUUID;
-        if (!cardUUID) return;
+        // Nothing schedules a guest's cards, so there's no interval to show.
+        if (guest || !cardUUID || hasRated) return;
         let cancelled = false;
         void (async () => {
             const existing = await cardProgressRepository.getByCard(cardUUID);
@@ -348,7 +481,13 @@ const FlashcardsStudy = ({
         return () => {
             cancelled = true;
         };
-    }, [activeSession?.cards, activeSession?.currentCardIndex]);
+    }, [
+        activeSession?.cards,
+        activeSession?.currentCardIndex,
+        progressVersion,
+        hasRated,
+        guest,
+    ]);
 
     // Keyboard shortcuts must be registered unconditionally (before any early
     // return) so the hook order stays stable across loading/loaded renders. The
@@ -363,6 +502,14 @@ const FlashcardsStudy = ({
             descriptionKey: 'shortcuts.actions.flip',
             handler: () => handleFlip(),
             when: () => !showResults && !hasRated,
+        },
+        {
+            id: 'flashcards.replay',
+            keys: ['r'],
+            scope: 'study:flashcards',
+            descriptionKey: 'shortcuts.actions.replay',
+            handler: () => playFace(flipped),
+            when: () => !showResults,
         },
         {
             id: 'flashcards.grade',
@@ -452,7 +599,6 @@ const FlashcardsStudy = ({
 
     // Assignment accuracy is per session, so no partial retries.
     const onRetryMissed = assignmentId ? undefined : handleRetryMissed;
-    const inRetry = !!activeSession?.retryCardUUIDs;
 
     // A finished review shows its results on their own; the next session
     // starts from the reloaded queue (#526).
@@ -462,7 +608,9 @@ const FlashcardsStudy = ({
                 <StudyResults
                     open
                     result={sessionResult}
-                    onClose={closeResults}
+                    credits={studyset.credits}
+                    reviewLeft={reviewLeft}
+                    nextChapter={nextChapter}
                     onStudyAgain={handleStudyAgain}
                     onRetryMissed={onRetryMissed}
                 />
@@ -495,19 +643,33 @@ const FlashcardsStudy = ({
                     gap: '1rem',
                 }}
             >
-                <Typography variant="h4" sx={{ fontWeight: 600 }}>
+                <Typography
+                    variant="h4"
+                    component="h1"
+                    sx={{ fontWeight: 600 }}
+                >
                     {t('review.caughtUp')}
                 </Typography>
                 <Typography variant="body1" color="text.secondary">
                     {t('review.caughtUpSubtitle')}
                 </Typography>
+                {nextChapter && (
+                    <Button
+                        variant="contained"
+                        onClick={() => navigate(nextChapter.path)}
+                        sx={{ mt: 2 }}
+                    >
+                        {nextChapter.label}
+                    </Button>
+                )}
                 <Button
-                    variant="contained"
+                    variant={nextChapter ? 'outlined' : 'contained'}
                     onClick={() => navigate(`/view/${studysetId}`)}
-                    sx={{ mt: 2 }}
+                    sx={{ mt: nextChapter ? 0 : 2 }}
                 >
                     {t('results.backToSet')}
                 </Button>
+                <StudyCredit credits={studyset.credits} />
             </BasePage>
         );
     }
@@ -535,20 +697,6 @@ const FlashcardsStudy = ({
         activeSession.sessionId ?? ''
     );
 
-    const playAudio = (text: string) => {
-        if (window.speechSynthesis && text) {
-            window.speechSynthesis.cancel();
-            const utterance = new SpeechSynthesisUtterance(text);
-            if (ttsVoice) {
-                const voice = window.speechSynthesis
-                    .getVoices()
-                    .find((v) => v.voiceURI === ttsVoice);
-                if (voice) utterance.voice = voice;
-            }
-            window.speechSynthesis.speak(utterance);
-        }
-    };
-
     const intervalLabel = (grade: Grade): string => {
         if (!cardProgress) return '';
         const days = projectInterval(cardProgress, grade);
@@ -564,11 +712,7 @@ const FlashcardsStudy = ({
             !lightboxCooldownRef.current &&
             !didDragRef.current
         ) {
-            hapticLight();
-            setFlipped(!flipped);
-            if (!flipped) {
-                setShowRating(true);
-            }
+            handleFlip();
         }
     };
 
@@ -693,8 +837,10 @@ const FlashcardsStudy = ({
     const handleFlip = () => {
         hapticLight();
         setFlipped(!flipped);
+        stopCardAudio();
         if (!flipped) {
             setShowRating(true);
+            if (audioOn && !hasRated) playFace(true);
         }
     };
 
@@ -728,6 +874,7 @@ const FlashcardsStudy = ({
     return (
         <BasePage
             ref={pageRef}
+            data-study-page
             sx={{
                 mt: 0,
                 display: 'flex',
@@ -750,6 +897,7 @@ const FlashcardsStudy = ({
                 onToggleAudio={handleAudioToggle}
                 onSettings={() => setShowSettings(true)}
             />
+            <StudyCredit credits={studyset.credits} />
 
             {/* Stepper - at top */}
             <Box
@@ -757,8 +905,8 @@ const FlashcardsStudy = ({
                     width: '100%',
                     maxWidth: '50rem',
                     mx: 'auto',
-                    pt: '4rem',
-                    pb: '1.5rem',
+                    pt: { xs: '1rem', sm: '4rem' },
+                    pb: { xs: '1rem', sm: '1.5rem' },
                     px: '2rem',
                 }}
             >
@@ -781,33 +929,31 @@ const FlashcardsStudy = ({
                     display: 'flex',
                     alignItems: 'flex-start',
                     justifyContent: 'center',
-                    px: '2rem',
+                    px: { xs: '1rem', sm: '2rem' },
                 }}
             >
-                {/* Card Container */}
+                {/* Card Container. On phones the arrows wrap below the card,
+                    so it gets the full width. */}
                 <Box
                     sx={{
                         display: 'flex',
                         alignItems: 'center',
                         justifyContent: 'center',
-                        gap: '2rem',
+                        flexWrap: { xs: 'wrap', sm: 'nowrap' },
+                        gap: { xs: '0.5rem 2rem', sm: '2rem' },
                         width: '100%',
                     }}
                 >
                     {/* Previous Button */}
-                    <Tooltip title={t('actions.previousCard')}>
-                        <span>
-                            <IconButton
-                                onClick={handlePrevious}
-                                disabled={isFirstCard}
-                                aria-label={t('actions.previousCard')}
-                                color="primary"
-                                sx={{ fontSize: '3rem' }}
-                            >
-                                <ArrowBack fontSize="inherit" />
-                            </IconButton>
-                        </span>
-                    </Tooltip>
+                    <TooltipIconButton
+                        label={t('actions.previousCard')}
+                        onClick={handlePrevious}
+                        disabled={isFirstCard}
+                        color="primary"
+                        sx={{ fontSize: '3rem' }}
+                    >
+                        <ArrowBack fontSize="inherit" />
+                    </TooltipIconButton>
 
                     {/* Flashcard */}
                     <AnimatePresence mode="wait">
@@ -816,8 +962,11 @@ const FlashcardsStudy = ({
                             sx={{
                                 position: 'relative',
                                 perspective: '1000px',
-                                width: '50rem',
-                                minHeight: '30rem',
+                                width: { xs: '100%', sm: '50rem' },
+                                order: { xs: -1, sm: 0 },
+                                // Short enough on phones to keep the ratings
+                                // and arrows on screen.
+                                minHeight: { xs: '22rem', sm: '30rem' },
                                 display: 'grid',
                                 gridTemplateColumns: 'minmax(0, 1fr)',
                             }}
@@ -878,7 +1027,13 @@ const FlashcardsStudy = ({
                                     y: dragY,
                                     rotate: prefersReducedMotion ? 0 : tilt,
                                 }}
-                                drag={!hasRated && !lightboxOpen}
+                                // Flipped cards only swipe sideways, so an
+                                // up or down swipe can scroll the page.
+                                drag={
+                                    !hasRated &&
+                                    !lightboxOpen &&
+                                    (flipped ? 'x' : true)
+                                }
                                 dragDirectionLock
                                 dragElastic={0.6}
                                 dragConstraints={{
@@ -895,6 +1050,7 @@ const FlashcardsStudy = ({
                                     card is as tall as the taller face. */}
                                 {/* Front of card (the prompt) */}
                                 <Card
+                                    {...inertWhen(flipped)}
                                     elevation={8}
                                     sx={{
                                         position: 'relative',
@@ -919,29 +1075,37 @@ const FlashcardsStudy = ({
                                     >
                                         <Typography
                                             variant="h4"
+                                            component="p"
+                                            {...cardTextProps(
+                                                studyset.metadata,
+                                                sides.promptSide
+                                            )}
                                             sx={{
                                                 textAlign: 'center',
                                                 fontWeight: 600,
                                                 ...cardTextSx,
                                             }}
                                         >
-                                            {sides.prompt}
+                                            <CardText text={sides.prompt} />
                                         </Typography>
-                                        {!activeSession.settings.hideImages && (
-                                            <ImageGallery
-                                                files={
-                                                    currentCard.files?.filter(
-                                                        (f) =>
-                                                            f.association ===
-                                                            sides.promptSide
-                                                    ) || []
-                                                }
-                                                maxHeight="20vh"
-                                                onLightboxChange={
-                                                    handleLightboxChange
-                                                }
-                                            />
-                                        )}
+                                        <CardMedia
+                                            listen={listenTo(
+                                                studyset.metadata,
+                                                sides.promptSide,
+                                                sides.prompt
+                                            )}
+                                            files={currentCard.files}
+                                            side={sides.promptSide}
+                                            hideImages={
+                                                activeSession.settings
+                                                    .hideImages
+                                            }
+                                            hideNames
+                                            maxHeight="20vh"
+                                            onLightboxChange={
+                                                handleLightboxChange
+                                            }
+                                        />
                                     </CardContent>
                                     <Typography
                                         variant="body2"
@@ -958,6 +1122,7 @@ const FlashcardsStudy = ({
 
                                 {/* Back of card (the answer) */}
                                 <Card
+                                    {...inertWhen(!flipped)}
                                     elevation={8}
                                     sx={{
                                         position: 'relative',
@@ -970,7 +1135,8 @@ const FlashcardsStudy = ({
                                         alignItems: 'center',
                                         justifyContent: 'center',
                                         borderRadius: '1rem',
-                                        backgroundColor: 'other.accentFill.main',
+                                        backgroundColor:
+                                            'other.accentFill.main',
                                         color: 'other.accentFill.contrastText',
                                     }}
                                 >
@@ -985,29 +1151,36 @@ const FlashcardsStudy = ({
                                     >
                                         <Typography
                                             variant="h4"
+                                            component="p"
+                                            {...cardTextProps(
+                                                studyset.metadata,
+                                                sides.answerSide
+                                            )}
                                             sx={{
                                                 textAlign: 'center',
                                                 fontWeight: 600,
                                                 ...cardTextSx,
                                             }}
                                         >
-                                            {sides.answer}
+                                            <CardText text={sides.answer} />
                                         </Typography>
-                                        {!activeSession.settings.hideImages && (
-                                            <ImageGallery
-                                                files={
-                                                    currentCard.files?.filter(
-                                                        (f) =>
-                                                            f.association ===
-                                                            sides.answerSide
-                                                    ) || []
-                                                }
-                                                maxHeight="20vh"
-                                                onLightboxChange={
-                                                    handleLightboxChange
-                                                }
-                                            />
-                                        )}
+                                        <CardMedia
+                                            listen={listenTo(
+                                                studyset.metadata,
+                                                sides.answerSide,
+                                                sides.answer
+                                            )}
+                                            files={currentCard.files}
+                                            side={sides.answerSide}
+                                            hideImages={
+                                                activeSession.settings
+                                                    .hideImages
+                                            }
+                                            maxHeight="20vh"
+                                            onLightboxChange={
+                                                handleLightboxChange
+                                            }
+                                        />
                                     </CardContent>
 
                                     {/* Grading Section */}
@@ -1015,8 +1188,11 @@ const FlashcardsStudy = ({
                                         <Box
                                             sx={{
                                                 p: '1.5rem',
+                                                // Off the accent fill, which
+                                                // hid the accent buttons.
                                                 backgroundColor:
-                                                    'rgba(0, 0, 0, 0.2)',
+                                                    'background.paper',
+                                                color: 'text.primary',
                                                 width: '100%',
                                                 borderBottomLeftRadius: '1rem',
                                                 borderBottomRightRadius: '1rem',
@@ -1031,10 +1207,17 @@ const FlashcardsStudy = ({
                                             >
                                                 {t('review.ratePrompt')}
                                             </Typography>
-                                            <Stack
-                                                direction="row"
-                                                spacing="0.5rem"
-                                                justifyContent="center"
+                                            <Box
+                                                sx={{
+                                                    display: {
+                                                        xs: 'grid',
+                                                        sm: 'flex',
+                                                    },
+                                                    gridTemplateColumns:
+                                                        'repeat(2, minmax(0, 1fr))',
+                                                    justifyContent: 'center',
+                                                    gap: '0.5rem',
+                                                }}
                                             >
                                                 {GRADES.map((grade) => (
                                                     <Button
@@ -1043,7 +1226,7 @@ const FlashcardsStudy = ({
                                                         color={
                                                             grade === 'again'
                                                                 ? 'error'
-                                                                : 'inherit'
+                                                                : 'primary'
                                                         }
                                                         onClick={(e) => {
                                                             e.stopPropagation();
@@ -1063,19 +1246,14 @@ const FlashcardsStudy = ({
                                                                 `ratings.${grade}`
                                                             )}
                                                         </span>
-                                                        <Typography
-                                                            variant="caption"
-                                                            sx={{
-                                                                opacity: 0.8,
-                                                            }}
-                                                        >
+                                                        <Typography variant="caption">
                                                             {intervalLabel(
                                                                 grade
                                                             )}
                                                         </Typography>
                                                     </Button>
                                                 ))}
-                                            </Stack>
+                                            </Box>
                                         </Box>
                                     </Fade>
                                 </Card>
@@ -1084,29 +1262,18 @@ const FlashcardsStudy = ({
                     </AnimatePresence>
 
                     {/* Next Button */}
-                    <Tooltip
-                        title={
+                    <TooltipIconButton
+                        label={
                             isLastCard
                                 ? t('actions.finish')
                                 : t('actions.nextCard')
                         }
+                        onClick={handleNext}
+                        color="primary"
+                        sx={{ fontSize: '3rem' }}
                     >
-                        <span>
-                            <IconButton
-                                onClick={handleNext}
-                                disabled={!hasRated}
-                                aria-label={
-                                    isLastCard
-                                        ? t('actions.finish')
-                                        : t('actions.nextCard')
-                                }
-                                color="primary"
-                                sx={{ fontSize: '3rem' }}
-                            >
-                                <ArrowForward fontSize="inherit" />
-                            </IconButton>
-                        </span>
-                    </Tooltip>
+                        <ArrowForward fontSize="inherit" />
+                    </TooltipIconButton>
                 </Box>
             </Box>
 
@@ -1128,15 +1295,11 @@ const FlashcardsStudy = ({
                         <Replay fontSize="inherit" />
                     </IconButton>
                 </Tooltip>
-                <Tooltip
-                    title={
-                        activeSession.settings.audioEnabled
-                            ? t('header.audioOn')
-                            : t('header.audioOff')
-                    }
-                >
+                <Tooltip title={t('header.audio')}>
                     <IconButton
                         onClick={handleAudioToggle}
+                        aria-label={t('header.audio')}
+                        aria-pressed={activeSession.settings.audioEnabled}
                         color="primary"
                         size="large"
                     >
@@ -1153,7 +1316,7 @@ const FlashcardsStudy = ({
             <StudyResults
                 open={showResults}
                 result={sessionResult}
-                onClose={closeResults}
+                credits={studyset.credits}
                 onStudyAgain={handleStudyAgain}
                 onRetryMissed={onRetryMissed}
             />

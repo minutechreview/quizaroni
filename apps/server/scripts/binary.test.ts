@@ -8,6 +8,7 @@ import {
     mkdirSync,
     mkdtempSync,
     readdirSync,
+    readFileSync,
     realpathSync,
     rmSync,
     writeFileSync,
@@ -22,6 +23,7 @@ import {
     toMigrationMeta,
 } from '../src/db/migrations';
 import { appDataDir, PORTABLE_DATA_DIRNAME } from '../src/launcher';
+import { photoJpeg, secret } from '../src/testing/images';
 
 const BINARY = process.env.QZ_BINARY
     ? resolve(process.cwd(), process.env.QZ_BINARY)
@@ -153,6 +155,21 @@ function run(args: string[], extraEnv: Record<string, string> = {}) {
     };
 }
 
+// Windows can keep a stopped program's files locked for a moment, and Bun
+// ignores rmSync's maxRetries.
+async function removeDir(dir: string) {
+    const deadline = Date.now() + 10_000;
+    for (;;) {
+        try {
+            rmSync(dir, { recursive: true, force: true });
+            return;
+        } catch (error) {
+            if (Date.now() > deadline) throw error;
+            await Bun.sleep(100);
+        }
+    }
+}
+
 describe.skipIf(!BINARY)('standalone binary', () => {
     beforeAll(() => {
         // The binary reports its real path, so expand 8.3 short names and symlinks.
@@ -178,9 +195,7 @@ describe.skipIf(!BINARY)('standalone binary', () => {
         });
     });
 
-    afterAll(() => {
-        rmSync(tmp, { recursive: true, force: true });
-    });
+    afterAll(() => removeDir(tmp), 20_000);
 
     test('starts alone, uses the app-data dir and serves the app', async () => {
         const dataDir = appDataDir(process.platform, env, home);
@@ -410,6 +425,34 @@ describe.skipIf(!BINARY)('standalone binary', () => {
         expect(dry.stdout).toContain('1 users and 1 sets would be imported');
     }, 60_000);
 
+    test('clean-photos can decode and clean a stored photo', async () => {
+        const dataDir = join(tmp, 'photos data');
+        const id = '11111111-1111-4111-8111-111111111111';
+        const photo = join(dataDir, 'files', id, id);
+        mkdirSync(join(dataDir, 'files', id), { recursive: true });
+        writeFileSync(join(dataDir, 'quizaroni.db'), '');
+        writeFileSync(photo, await photoJpeg());
+        const proc = Bun.spawn(
+            [
+                binary,
+                'clean-photos',
+                '--i-have-a-backup',
+                '--data-dir',
+                dataDir,
+            ],
+            { cwd, env, stdout: 'pipe', stderr: 'pipe' }
+        );
+        const [code, stdout, stderr] = await Promise.all([
+            proc.exited,
+            new Response(proc.stdout).text(),
+            new Response(proc.stderr).text(),
+        ]);
+        expect(stderr).toBe('');
+        expect(code).toBe(0);
+        expect(stdout).toContain('Cleaned 1 images');
+        expect(readFileSync(photo).includes(secret)).toBe(false);
+    }, 60_000);
+
     test('upgrades an existing DB', async () => {
         const dataDir = join(tmp, 'old db dir');
         mkdirSync(dataDir);
@@ -441,7 +484,7 @@ describe.skipIf(!BINARY)('standalone binary', () => {
                 await server.stop();
             }
         } finally {
-            rmSync(portable, { recursive: true, force: true });
+            await removeDir(portable);
         }
     }, 60_000);
 

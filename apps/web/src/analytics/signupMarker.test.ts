@@ -30,7 +30,24 @@ describe('consumeSignupMarker', () => {
         consumeSignupMarker();
         expect(here()).toBe('/explore?q=a#x');
         expect(track).toHaveBeenCalledTimes(1);
-        expect(track).toHaveBeenCalledWith('signup', { method: 'github' });
+        expect(track).toHaveBeenCalledWith('signup', {
+            method: 'github',
+            source: 'other',
+        });
+    });
+
+    test.each([
+        ['/view/some-id', 'public-set'],
+        ['/textbooks/algae/4', 'textbook'],
+    ])('says when sign-up began on %s', (path, source) => {
+        const track = vi.fn();
+        vi.stubGlobal('umami', { track });
+        history.replaceState(null, '', `${path}?signup=google`);
+        consumeSignupMarker();
+        expect(track).toHaveBeenCalledWith('signup', {
+            method: 'google',
+            source,
+        });
     });
 
     test('strips an unknown provider without an event', () => {
