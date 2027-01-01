@@ -55,7 +55,7 @@ export const SettingsPanel = styled('div')(({ theme }) => ({
         gap: '0.5rem',
         padding: '0.5rem',
         '& .MuiTypography-subtitle1': {
-            fontSize: '0.875rem',
+            fontSize: theme.typography.subtitle2.fontSize,
             lineHeight: 1.4,
         },
         '& .MuiToggleButton-root': {
