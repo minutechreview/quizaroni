@@ -5,7 +5,7 @@ import starlightLinksValidator from 'starlight-links-validator';
 import starlightLlmsTxt from 'starlight-llms-txt';
 import starlightPageActions from 'starlight-page-actions';
 
-const SITE = 'https://docs.quizaroni.yusufaf.dev';
+const SITE = 'https://docs.quizaroni.com';
 const REPO = 'https://github.com/yusufaf/quizaroni';
 
 export default defineConfig({
@@ -13,7 +13,7 @@ export default defineConfig({
     base: '/',
     integrations: [
         starlight({
-            title: 'Quizaroni',
+            title: 'Quizaroni Docs',
             description:
                 'Guides for Quizaroni, a free flashcard and quiz study app: studying with it, and running your own server.',
             logo: { src: './src/assets/logo.webp', alt: '' },
@@ -22,6 +22,17 @@ export default defineConfig({
                 {
                     tag: 'meta',
                     attrs: { property: 'og:image', content: `${SITE}/og.png` },
+                },
+                {
+                    // `data-domains` keeps local and forked builds out of the stats.
+                    tag: 'script',
+                    attrs: {
+                        defer: true,
+                        src: 'https://analytics.yusufaf.dev/script.js',
+                        'data-website-id':
+                            '1930ab93-93e0-4444-9ddd-91fc838d121b',
+                        'data-domains': 'docs.quizaroni.com',
+                    },
                 },
             ],
             customCss: ['./src/styles/custom.css'],
@@ -51,11 +62,11 @@ export default defineConfig({
                     projectName: 'Quizaroni',
                     description:
                         'Quizaroni is a free, open-source flashcard and quiz study app: a React PWA plus a self-hostable server shipped as one binary or a Docker image.',
-                    promote: ['self-host/**'],
+                    promote: ['self-host/**', 'deploy/**'],
                     optionalLinks: [
                         {
                             label: 'Public instance',
-                            url: 'https://quizaroni.yusufaf.dev',
+                            url: 'https://quizaroni.com',
                             description: 'The hosted Quizaroni anyone can use.',
                         },
                         {
@@ -75,7 +86,17 @@ export default defineConfig({
                     label: 'Self-hosting',
                     items: [{ autogenerate: { directory: 'self-host' } }],
                 },
+                {
+                    label: 'Hosting guides',
+                    items: [{ autogenerate: { directory: 'deploy' } }],
+                },
+                {
+                    label: 'Compare',
+                    items: [{ autogenerate: { directory: 'compare' } }],
+                },
+                { label: "What's new", slug: 'whats-new' },
                 { label: 'Contributing', slug: 'contributing' },
+                { label: 'Privacy policy', slug: 'privacy' },
             ],
         }),
     ],

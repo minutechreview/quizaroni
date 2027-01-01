@@ -15,6 +15,7 @@ import { SuggestedCard } from 'shared/ai/providers';
 import { generateEmptyCard } from 'shared/utilities/createUtils';
 import { useUpdateStudyset } from 'state/api/studysetsAPI';
 import { cardTextSx } from 'styles/cardText';
+import CardText from 'components/CardText/CardText';
 
 type Props = {
     cards: SuggestedCard[];
@@ -50,6 +51,7 @@ const SuggestedCards = ({ cards, studyset }: Props) => {
             await updateStudyset.mutateAsync({
                 studysetUUID: studyset.studysetUUID,
                 updates: { cards: [...studyset.cards, ...newCards] },
+                base: studyset,
             });
             setAdded(true);
             toast.success(
@@ -73,7 +75,12 @@ const SuggestedCards = ({ cards, studyset }: Props) => {
                 bgcolor: 'background.paper',
             }}
         >
-            <Typography variant="subtitle2" fontWeight="bold" sx={{ mb: 1 }}>
+            <Typography
+                variant="subtitle2"
+                component="h3"
+                fontWeight="bold"
+                sx={{ mb: 1 }}
+            >
                 {t('aiChat.suggestedCards.title')}
             </Typography>
 
@@ -96,14 +103,14 @@ const SuggestedCards = ({ cards, studyset }: Props) => {
                                 fontWeight="bold"
                                 sx={cardTextSx}
                             >
-                                {card.term}
+                                <CardText text={card.term} />
                             </Typography>
                             <Typography
                                 variant="caption"
                                 color="text.secondary"
                                 sx={cardTextSx}
                             >
-                                {card.definition}
+                                <CardText text={card.definition} />
                             </Typography>
                         </Box>
                     }

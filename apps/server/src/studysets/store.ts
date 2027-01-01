@@ -1,23 +1,32 @@
 import {
     isSubjectId,
+    MAX_STUDYSET_BYTES,
+    hasLicenseConflict,
+    mergeTextbookCredits,
     type SubjectId,
+    type PublishError,
+    type TextbookCredit,
     type UnpublishedOnSave,
 } from '@quizaroni/shared-types';
 import { and, asc, eq, inArray } from 'drizzle-orm';
+import { type AssignedSet, findAssignedSets } from '../classes/assigned-sets';
 import type { Db } from '../db';
-import { withFileURLs } from '../files/keys';
+import { infoByKey, restoreFileInfo } from '../files/file-info';
+import { isCardFileKey, withFileURLs } from '../files/keys';
 import { studyset, userProfile } from '../db/schema';
 import type { JsonObject } from '../users/metadata';
-import { cardsGateError, isListed } from './gate';
+import { cardsGateError, isLinkShared, isListed } from './gate';
+import type { AccountQuota } from './quota';
 import {
     collectCardFileKeys,
     DEFAULT_STUDYSET_METADATA,
     disallowedCardFileKeys,
     type FileCopy,
+    NEW_STUDYSET_METADATA,
     planCardFileCopies,
     studysetUUIDOfKey,
     EMPTY_WRITE,
-    MAX_STUDYSET_BYTES,
+    type StudysetFields,
     type StudysetWrite,
 } from './updates';
 
@@ -36,9 +45,12 @@ export type StudysetView = {
     lastViewed: string;
     createdAt: string;
     updatedAt: string;
+    revision?: number;
     subject?: SubjectId;
     publishedAt?: string;
     copiedFrom?: { studysetUUID: string };
+    credits?: TextbookCredit[];
+    shareToken?: string;
 };
 
 export class StudysetTooLargeError extends Error {
@@ -73,13 +85,15 @@ function storedView(row: Row): StudysetView {
         ...(row.copiedFrom && {
             copiedFrom: { studysetUUID: row.copiedFrom },
         }),
+        ...(row.credits && { credits: row.credits }),
     };
 }
 
-// While publishing is off (QZ_PUBLISH), a set doesn't read as listed even to
-// its owner; the row keeps its state.
+// While publishing is off (QZ_PUBLISH), a set doesn't read as listed or shared
+// by link even to its owner; the row keeps its state.
 export function unlistedView(view: StudysetView): StudysetView {
-    return { ...view, metadata: { ...view.metadata, publiclyViewable: false } };
+    const { shareToken: _, ...rest } = view;
+    return { ...rest, metadata: { ...view.metadata, publiclyViewable: false } };
 }
 
 // Card files are always served from the stable, session-checked path, and
@@ -90,6 +104,9 @@ export function toView(row: Row): StudysetView {
         ...view,
         cards: withFileURLs(row.cards),
         metadata: { ...DEFAULT_STUDYSET_METADATA, ...view.metadata },
+        revision: row.revision,
+        ...(row.shareToken !== null &&
+            isLinkShared(row) && { shareToken: row.shareToken }),
     };
 }
 
@@ -125,14 +142,48 @@ function isViewStateOnly(write: StudysetWrite): boolean {
     );
 }
 
+const CONTENT_FIELDS = [
+    'title',
+    'description',
+    'cards',
+    'categories',
+    'labels',
+] as const;
+
+function changesContent(row: Row, fields: StudysetFields): boolean {
+    // What a save would store: a type or credit the client dropped isn't a change.
+    const next = fields.cards
+        ? {
+              ...fields,
+              cards: restoreFileInfo(fields.cards, infoByKey(row.cards)),
+          }
+        : fields;
+    return CONTENT_FIELDS.some(
+        (name) =>
+            next[name] !== undefined &&
+            JSON.stringify(next[name]) !== JSON.stringify(row[name])
+    );
+}
+
+// Adding a credit isn't a content change: any two saves' credits combine, so
+// one can't conflict with another.
+function withAddedCredits(
+    stored: TextbookCredit[] | null,
+    added: TextbookCredit[] | undefined
+): TextbookCredit[] | null {
+    return added?.length ? mergeTextbookCredits(stored, added) : stored;
+}
+
 // Only a write that grows a set past the cap is refused, so a set already
 // over it (say, from an import) can still be viewed, edited and shrunk.
 function applyWrite(row: Row, write: StudysetWrite, now: Date): Row {
     const next: Row = {
         ...row,
         ...write.fields,
+        credits: withAddedCredits(row.credits, write.fields.credits),
         metadata: { ...row.metadata, ...write.metadata },
         updatedAt: now,
+        revision: row.revision + (changesContent(row, write.fields) ? 1 : 0),
     };
     const nextBytes = viewBytes(next);
     if (
@@ -150,9 +201,17 @@ export type WriteResult =
           status: 'ok';
           studyset: StudysetView;
           fileCopies: FileCopy[];
+          /** This set's own files that no card has any more. */
+          droppedFiles?: string[];
           unpublished?: UnpublishedOnSave;
+          /** The save added licenses that conflict, so the share link is off. */
+          linkTurnedOff?: true;
       }
     | { status: 'forbidden' };
+
+// The save was built from an older copy. Nothing was written; the caller gets
+// the current set to merge with.
+export type ConflictResult = { status: 'conflict'; studyset: StudysetView };
 
 export function ownedRows(conn: Conn, ownerId: string): Row[] {
     return conn
@@ -169,7 +228,8 @@ type ResolvedCards =
 
 // Card file keys the set can't hold as they are must come from the caller's
 // own sets (Combine): those are re-keyed under this set, and the copies are
-// handed back for the file store (#259) to perform.
+// handed back for the file store (#259) to perform. Types and credits the client dropped
+// come back from the sets that hold the files.
 function resolveCardFiles(
     tx: Conn,
     ownerId: string,
@@ -178,8 +238,22 @@ function resolveCardFiles(
     cards: JsonObject[] | undefined
 ): ResolvedCards {
     if (cards === undefined) return { status: 'ok', copies: [] };
+    const infos = infoByKey(storedCards);
     const foreign = disallowedCardFileKeys(cards, studysetUUID, storedCards);
-    if (foreign.length === 0) return { status: 'ok', cards, copies: [] };
+    if (foreign.length === 0) {
+        return {
+            status: 'ok',
+            cards: restoreFileInfo(cards, infos),
+            copies: [],
+        };
+    }
+    const addInfos = (rows: { cards: JsonObject[] }[]) => {
+        for (const [key, info] of infoByKey(
+            rows.flatMap((r) => r.cards)
+        )) {
+            infos.set(key, info);
+        }
+    };
 
     const sourceSets = new Set<string>();
     for (const key of foreign) {
@@ -187,35 +261,37 @@ function resolveCardFiles(
         if (source === undefined) return { status: 'forbidden' };
         sourceSets.add(source);
     }
-    const owned = new Set(
-        tx
-            .select({ id: studyset.studysetUUID })
-            .from(studyset)
-            .where(
-                and(
-                    eq(studyset.ownerId, ownerId),
-                    inArray(studyset.studysetUUID, [...sourceSets])
-                )
+    const sources = tx
+        .select({ id: studyset.studysetUUID, cards: studyset.cards })
+        .from(studyset)
+        .where(
+            and(
+                eq(studyset.ownerId, ownerId),
+                inArray(studyset.studysetUUID, [...sourceSets])
             )
-            .all()
-            .map((r) => r.id)
-    );
+        )
+        .all();
+    addInfos(sources);
+    const owned = new Set(sources.map((r) => r.id));
     const unowned = foreign.filter((key) => !owned.has(studysetUUIDOfKey(key)!));
     if (unowned.length > 0) {
         // A key under a set the caller doesn't own is fine only if one of
         // their other sets already holds it (an earlier copy).
-        const held = collectCardFileKeys(
-            ownedRows(tx, ownerId)
-                .filter((r) => r.studysetUUID !== studysetUUID)
-                .flatMap((r) => r.cards)
-        ).keys;
+        const holders = ownedRows(tx, ownerId).filter(
+            (r) => r.studysetUUID !== studysetUUID
+        );
+        addInfos(holders);
+        const held = collectCardFileKeys(holders.flatMap((r) => r.cards)).keys;
         if (unowned.some((key) => !held.has(key))) {
             return { status: 'forbidden' };
         }
     }
     const foreignSet = new Set(foreign);
-    const planned = planCardFileCopies(cards, studysetUUID, (key) =>
-        foreignSet.has(key)
+    // Types and credits go by the original key, so before the files get new ones.
+    const planned = planCardFileCopies(
+        restoreFileInfo(cards, infos),
+        studysetUUID,
+        (key) => foreignSet.has(key)
     );
     return { status: 'ok', cards: planned.cards, copies: planned.copies };
 }
@@ -231,12 +307,30 @@ function withCards(
     return { ...write, fields: { ...write.fields, cards: resolved.cards } };
 }
 
+// Only keys under the set's own id: another set may still use any other.
+function droppedFileKeys(row: Row, nextCards: JsonObject[]): string[] {
+    const kept = collectCardFileKeys(nextCards).keys;
+    return [...collectCardFileKeys(row.cards).keys].filter(
+        (key) =>
+            isCardFileKey(key) &&
+            studysetUUIDOfKey(key) === row.studysetUUID &&
+            !kept.has(key)
+    );
+}
+
+type WriteOptions = {
+    quota?: AccountQuota;
+    /** No term or definition changes, so the card count isn't checked again. */
+    sameCompleteCards?: true;
+};
+
 // Shared by update and a repeated create of the caller's own set.
 export function writeOwned(
     tx: Conn,
     row: Row,
     write: StudysetWrite,
-    now: Date
+    now: Date,
+    options: WriteOptions = {}
 ): WriteResult {
     const resolved = resolveCardFiles(
         tx,
@@ -246,30 +340,44 @@ export function writeOwned(
         write.fields.cards
     );
     if (resolved.status === 'forbidden') return { status: 'forbidden' };
+    options.quota?.assertCopies(tx, row.ownerId, resolved.copies);
     const next = applyWrite(row, withCards(write, resolved), now);
-    // A card save that leaves a published set below the gate takes it off
-    // the public index; the owner can publish again once it passes.
-    const gateError =
-        row.isPublic && write.fields.cards !== undefined
-            ? cardsGateError(next.cards)
-            : undefined;
-    if (gateError) {
+    // A save that leaves a published set's cards or licenses below the gate
+    // takes it off the public index; the owner can publish again once it passes.
+    // A share link has no minimum number of cards, so only licenses turn it off.
+    const licenseConflict =
+        !!write.fields.credits?.length && hasLicenseConflict(next.credits);
+    const gateErrors: PublishError[] = [];
+    if (row.isPublic) {
+        const cardsError =
+            write.fields.cards !== undefined &&
+            !options.sameCompleteCards &&
+            cardsGateError(next.cards);
+        if (cardsError) gateErrors.push(cardsError);
+        if (licenseConflict) gateErrors.push({ code: 'licenseConflict' });
+    }
+    if (gateErrors.length > 0) {
         next.isPublic = false;
         next.featuredAt = null;
     }
+    const linkTurnedOff = licenseConflict && row.shareToken !== null;
+    if (linkTurnedOff) next.shareToken = null;
     tx.update(studyset)
         .set({
             isPublic: next.isPublic,
             featuredAt: next.featuredAt,
+            shareToken: next.shareToken,
             title: next.title,
             description: next.description,
             favorited: next.favorited,
             cards: next.cards,
             categories: next.categories,
             labels: next.labels,
+            credits: next.credits,
             metadata: next.metadata,
             lastViewed: next.lastViewed,
             updatedAt: next.updatedAt,
+            revision: next.revision,
         })
         .where(
             and(
@@ -278,11 +386,17 @@ export function writeOwned(
             )
         )
         .run();
+    const droppedFiles =
+        write.fields.cards === undefined
+            ? []
+            : droppedFileKeys(row, next.cards);
     return {
         status: 'ok',
         studyset: toView(next),
         fileCopies: resolved.copies,
-        ...(gateError && { unpublished: { errors: [gateError] } }),
+        ...(droppedFiles.length > 0 && { droppedFiles }),
+        ...(gateErrors.length > 0 && { unpublished: { errors: gateErrors } }),
+        ...(linkTurnedOff && { linkTurnedOff }),
     };
 }
 
@@ -301,17 +415,19 @@ export function getStudyset(
 
 // With a client id (the SyncEngine's offline create), a repeat of the
 // caller's own id applies the write as an update, so a retried create is
-// idempotent. Another owner's id is refused.
+// idempotent. Once the set was edited, a repeat would undo that edit, so it's
+// a conflict. Another owner's id is refused.
 export function createStudyset(
     db: Db,
     ownerId: string,
     input: { studysetUUID?: string; write?: StudysetWrite } = {},
-    now = new Date()
-): WriteResult {
+    now = new Date(),
+    quota?: AccountQuota
+): WriteResult | ConflictResult {
     const write = input.write ?? EMPTY_WRITE;
     const id = input.studysetUUID ?? crypto.randomUUID();
     return db.transaction(
-        (tx): WriteResult => {
+        (tx): WriteResult | ConflictResult => {
             const existing = tx
                 .select()
                 .from(studyset)
@@ -319,8 +435,15 @@ export function createStudyset(
                 .get();
             if (existing) {
                 if (existing.ownerId !== ownerId) return { status: 'forbidden' };
-                return writeOwned(tx, existing, write, now);
+                if (
+                    existing.revision !== 0 &&
+                    changesContent(existing, write.fields)
+                ) {
+                    return { status: 'conflict', studyset: toView(existing) };
+                }
+                return writeOwned(tx, existing, write, now, { quota });
             }
+            quota?.assertSets(tx, ownerId, 1);
             const username =
                 tx
                     .select({ username: userProfile.username })
@@ -337,7 +460,7 @@ export function createStudyset(
                 cards: [],
                 categories: [],
                 labels: [],
-                metadata: structuredClone(DEFAULT_STUDYSET_METADATA),
+                metadata: structuredClone(NEW_STUDYSET_METADATA),
                 lastViewed: now,
                 createdAt: now,
                 updatedAt: now,
@@ -346,8 +469,11 @@ export function createStudyset(
                 publishedAt: null,
                 featuredAt: null,
                 hiddenAt: null,
+                shareToken: null,
                 saveCount: 0,
+                revision: 0,
                 copiedFrom: null,
+                credits: null,
             };
             const resolved = resolveCardFiles(
                 tx,
@@ -357,7 +483,11 @@ export function createStudyset(
                 write.fields.cards
             );
             if (resolved.status === 'forbidden') return { status: 'forbidden' };
-            const row = applyWrite(base, withCards(write, resolved), now);
+            quota?.assertCopies(tx, ownerId, resolved.copies);
+            const row = {
+                ...applyWrite(base, withCards(write, resolved), now),
+                revision: 0,
+            };
             tx.insert(studyset).values(row).run();
             return {
                 status: 'ok',
@@ -369,18 +499,29 @@ export function createStudyset(
     );
 }
 
+// `baseRevision` is the revision the write was built from. Clients from before
+// revisions send none and aren't checked.
 export function updateStudyset(
     db: Db,
     ownerId: string,
     studysetUUID: string,
     write: StudysetWrite,
-    now = new Date()
-): WriteResult | { status: 'not_found' } {
+    now = new Date(),
+    baseRevision?: number,
+    quota?: AccountQuota
+): WriteResult | ConflictResult | { status: 'not_found' } {
     return db.transaction(
-        (tx): WriteResult | { status: 'not_found' } => {
+        (tx): WriteResult | ConflictResult | { status: 'not_found' } => {
             const row = ownedRow(tx, ownerId, studysetUUID);
             if (!row) return { status: 'not_found' };
-            return writeOwned(tx, row, write, now);
+            if (
+                baseRevision !== undefined &&
+                baseRevision !== row.revision &&
+                changesContent(row, write.fields)
+            ) {
+                return { status: 'conflict', studyset: toView(row) };
+            }
+            return writeOwned(tx, row, write, now, { quota });
         },
         { behavior: 'immediate' }
     );
@@ -388,11 +529,13 @@ export function updateStudyset(
 
 // An unknown id counts as deleted, so a SyncEngine retry after a lost
 // response doesn't wedge its queue.
+export type AssignedResult = { status: 'assigned'; studysets: AssignedSet[] };
+
 export function deleteStudyset(
     db: Db,
     ownerId: string,
     studysetUUID: string
-): 'deleted' | 'absent' | 'not_owner' {
+): 'deleted' | 'absent' | 'not_owner' | AssignedResult {
     return db.transaction(
         (tx) => {
             const found = tx
@@ -402,6 +545,8 @@ export function deleteStudyset(
                 .get();
             if (!found) return 'absent';
             if (found.ownerId !== ownerId) return 'not_owner';
+            const studysets = findAssignedSets(tx, ownerId, [studysetUUID]);
+            if (studysets.length > 0) return { status: 'assigned', studysets };
             tx.delete(studyset)
                 .where(
                     and(
@@ -416,16 +561,19 @@ export function deleteStudyset(
     );
 }
 
-// Ids the caller doesn't own are skipped, not refused.
+// Ids the caller doesn't own are skipped, not refused. One assigned set
+// refuses the whole delete, so a partial one can't pass for a full one.
 export function deleteStudysets(
     db: Db,
     ownerId: string,
     studysetUUIDs: string[]
-): string[] {
-    if (studysetUUIDs.length === 0) return [];
+): { status: 'deleted'; ids: string[] } | AssignedResult {
+    if (studysetUUIDs.length === 0) return { status: 'deleted', ids: [] };
     return db.transaction(
-        (tx) =>
-            tx
+        (tx) => {
+            const studysets = findAssignedSets(tx, ownerId, studysetUUIDs);
+            if (studysets.length > 0) return { status: 'assigned', studysets };
+            const deleted = tx
                 .delete(studyset)
                 .where(
                     and(
@@ -434,8 +582,9 @@ export function deleteStudysets(
                     )
                 )
                 .returning({ id: studyset.studysetUUID })
-                .all()
-                .map((r) => r.id),
+                .all();
+            return { status: 'deleted', ids: deleted.map((r) => r.id) };
+        },
         { behavior: 'immediate' }
     );
 }
@@ -472,7 +621,8 @@ export function attachCardFile(
                 tx,
                 row,
                 { fields: { cards }, metadata: {} },
-                now
+                now,
+                { sameCompleteCards: true }
             );
             return result.status === 'ok'
                 ? ('attached' as const)

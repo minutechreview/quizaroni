@@ -11,13 +11,24 @@ import {
 import type { Card, StudyAnswer, StudySessionState } from 'shared/types';
 import { DEFAULT_STUDY_SETTINGS } from 'shared/constants';
 import { getDatabase } from 'state/local/db';
-import { setClaimedOwner } from 'state/local/owner';
+import { clearLocalData } from 'state/local/localData';
+import {
+    LOCAL_DATA_OWNER_KEY,
+    setClaimedOwner,
+    writeStoredOwner,
+} from 'state/local/owner';
 import { flushPendingAnswers } from 'state/local/sync/answerSync';
 import { ensureCardProgressPulled } from 'state/local/sync/cardProgressSync';
+import {
+    settleGamificationSync,
+    useGamificationStore,
+} from './gamification';
+import { createInitialGamificationState } from 'shared/utilities/gamification';
 import { newProgress, reviewCard } from 'shared/utilities/srs';
 import { cardProgressRepository } from 'state/local/repositories';
 import {
     firstAnswerAccuracy,
+    isSessionFor,
     missedCardUUIDs,
     reconcileSessionCards,
     reorderUpcoming,
@@ -536,23 +547,170 @@ describe('card progress after a pull (#289)', () => {
         vi.restoreAllMocks();
         vi.mocked(ensureCardProgressPulled).mockReset();
         vi.mocked(ensureCardProgressPulled).mockResolvedValue(undefined);
+        setClaimedOwner(null);
+        localStorage.removeItem(LOCAL_DATA_OWNER_KEY);
         const db = getDatabase();
         await Promise.all(db.tables.map((t) => t.clear()));
     });
 
-    it('reads the card only once the pull is done, and builds on it', async () => {
+    const holdPull = () => {
         let release!: () => void;
         vi.mocked(ensureCardProgressPulled).mockReturnValue(
             new Promise<void>((resolve) => {
                 release = resolve;
             })
         );
-        const getByCard = vi.spyOn(cardProgressRepository, 'getByCard');
+        return release;
+    };
+
+    it('drops a grade whose account signed out while it waited', async () => {
+        writeStoredOwner('u');
+        setClaimedOwner('u');
+        const release = holdPull();
+        start();
+        useStudySessionStore.getState().updateCardProgress('c1', 4);
+
+        await clearLocalData();
+        release();
+        await whenProgressSaved();
+
+        expect(await getDatabase().cardProgress.count()).toBe(0);
+    });
+
+    it('counts both grades of a card that waited for the same pull', async () => {
+        writeStoredOwner('u');
+        setClaimedOwner('u');
+        const release = holdPull();
+        start();
+        useStudySessionStore.getState().updateCardProgress('c1', 4);
+        useStudySessionStore.getState().updateCardProgress('c1', 4);
+
+        release();
+        await whenProgressSaved();
+
+        expect((await getDatabase().cardProgress.get('c1'))?.reps).toBe(2);
+    });
+
+    it('saves a grade when localStorage holds no owner', async () => {
+        setClaimedOwner('u');
+        start();
+        useStudySessionStore.getState().updateCardProgress('c1', 4);
+        await whenProgressSaved();
+
+        expect((await getDatabase().cardProgress.get('c1'))?.reps).toBe(1);
+    });
+
+    it('stores a grade at once while it waits for a pull (#643)', async () => {
+        writeStoredOwner('u');
+        setClaimedOwner('u');
+        const release = holdPull();
+        start();
+        const before = Date.now();
+        useStudySessionStore.getState().updateCardProgress('c1', 4);
+
+        const stored = await vi.waitFor(async () => {
+            const rows = await getDatabase().pendingGrades.toArray();
+            expect(rows).toHaveLength(1);
+            return rows[0]!;
+        });
+        expect(stored).toMatchObject({
+            userId: 'u',
+            cardUUID: 'c1',
+            studysetUUID: 'set-1',
+            grade: 'good',
+        });
+        expect(Date.parse(stored.gradedAt)).toBeGreaterThanOrEqual(before);
+        expect(await getDatabase().cardProgress.count()).toBe(0);
+
+        release();
+        await whenProgressSaved();
+    });
+
+    it('dates a grade by when it was made, not when the pull finished (#643)', async () => {
+        vi.useFakeTimers({ toFake: ['Date'] });
+        try {
+            vi.setSystemTime(new Date('2026-10-18T12:00:00.000Z'));
+            const release = holdPull();
+            start();
+            useStudySessionStore.getState().updateCardProgress('c1', 4);
+            vi.setSystemTime(new Date('2026-10-18T12:00:09.000Z'));
+            release();
+            await whenProgressSaved();
+        } finally {
+            vi.useRealTimers();
+        }
+
+        const db = getDatabase();
+        expect(await db.pendingGrades.count()).toBe(0);
+        expect((await db.cardProgress.get('c1'))?.lastStudied).toBe(
+            '2026-10-18T12:00:00.000Z'
+        );
+    });
+
+    it("leaves another card's stored grade for the first pull after a restart (#643)", async () => {
+        writeStoredOwner('u');
+        await cardProgressRepository.addPendingGrade({
+            cardUUID: 'c1',
+            studysetUUID: 'set-1',
+            grade: 'good',
+            gradedAt: '2026-10-18T12:00:00.000Z',
+        });
+        start();
+        useStudySessionStore.getState().updateCardProgress('c2', 4);
+        await whenProgressSaved();
+
+        const db = getDatabase();
+        expect((await db.cardProgress.get('c2'))?.reps).toBe(1);
+        expect(await db.cardProgress.get('c1')).toBeUndefined();
+        expect(
+            (await db.pendingGrades.toArray()).map((g) => g.cardUUID)
+        ).toEqual(['c1']);
+    });
+
+    it('asks before leaving until a grade is stored', async () => {
+        const unloadAsks = () => {
+            const event = new Event('beforeunload', { cancelable: true });
+            window.dispatchEvent(event);
+            return event.defaultPrevented;
+        };
+        const release = holdPull();
+        start();
+        expect(unloadAsks()).toBe(false);
+
+        useStudySessionStore.getState().updateCardProgress('c1', 4);
+        expect(unloadAsks()).toBe(true);
+
+        // Still waiting for the pull, but closing no longer loses it.
+        await vi.waitFor(() => expect(unloadAsks()).toBe(false));
+        expect(await getDatabase().pendingGrades.count()).toBe(1);
+
+        release();
+        await whenProgressSaved();
+    });
+
+    it('stops asking before leaving when a grade could not be stored', async () => {
+        vi.spyOn(console, 'error').mockImplementation(() => {});
+        vi.spyOn(
+            cardProgressRepository,
+            'addPendingGrade'
+        ).mockRejectedValueOnce(new Error('disk full'));
+        start();
+        useStudySessionStore.getState().updateCardProgress('c1', 4);
+        await whenProgressSaved();
+
+        const event = new Event('beforeunload', { cancelable: true });
+        window.dispatchEvent(event);
+        expect(event.defaultPrevented).toBe(false);
+    });
+
+    it('reads the card only once the pull is done, and builds on it', async () => {
+        const release = holdPull();
+        const apply = vi.spyOn(cardProgressRepository, 'applyPendingGrades');
         start();
 
         useStudySessionStore.getState().updateCardProgress('c1', 4);
         await new Promise((resolve) => setTimeout(resolve, 20));
-        expect(getByCard).not.toHaveBeenCalled();
+        expect(apply).not.toHaveBeenCalled();
 
         // What the pull wrote.
         let pulled = newProgress('c1');
@@ -572,7 +730,7 @@ describe('card progress after a pull (#289)', () => {
         release();
         await whenProgressSaved();
 
-        expect(getByCard).toHaveBeenCalledWith('c1');
+        expect(apply).toHaveBeenCalledWith(expect.any(Number), 'c1');
         const saved = await getDatabase().cardProgress.get('c1');
         expect(saved?.reps).toBe(pulled.reps + 1);
         expect(saved?._syncStatus).toBe('pending');
@@ -611,6 +769,7 @@ describe('study-started (#582)', () => {
         expect(track).toHaveBeenCalledTimes(1);
         expect(track).toHaveBeenCalledWith('study-started', {
             mode: 'matching',
+            guest: false,
         });
     });
 
@@ -632,5 +791,281 @@ describe('study-started (#582)', () => {
         useStudySessionStore.getState().resetSession();
         useStudySessionStore.getState().recordAnswer(answer('c1'));
         expect(track).not.toHaveBeenCalled();
+    });
+});
+
+describe('guest sessions', () => {
+    const STORAGE_KEY = 'study-session-storage';
+    const startGuest = () =>
+        useStudySessionStore.getState().startSession({
+            studysetUUID: 'set-1',
+            mode: 'flashcards',
+            cards: CARDS,
+            settings: DEFAULT_STUDY_SETTINGS,
+            guest: true,
+        });
+
+    afterEach(() => {
+        useStudySessionStore.getState().resetSession();
+        vi.unstubAllGlobals();
+    });
+
+    it('save nothing, and still return a result', async () => {
+        const db = getDatabase();
+        await Promise.all(db.tables.map((table) => table.clear()));
+        const { statistics } = useStudySessionStore.getState();
+        const gamification = structuredClone(
+            useGamificationStore.getState().state
+        );
+        const saved = localStorage.getItem(STORAGE_KEY);
+        const track = vi.fn();
+        vi.stubGlobal('umami', { track });
+
+        startGuest();
+        const store = useStudySessionStore.getState();
+        store.recordAnswer(answer('c1'));
+        store.updateCardProgress('c1', 4);
+        store.incrementScore(10);
+        store.recordAnswer(answer('c2', false));
+        const result = store.endSession();
+        await whenProgressSaved();
+        await new Promise((resolve) => setTimeout(resolve, 20));
+
+        expect(result).toMatchObject({
+            guest: true,
+            totalCards: 2,
+            correctAnswers: 1,
+            accuracy: 50,
+            score: 10,
+            achievements: [],
+            missedCardUUIDs: ['c2'],
+        });
+        expect(useStudySessionStore.getState().activeSession).toBeNull();
+        expect(useStudySessionStore.getState().statistics).toEqual(statistics);
+        expect(useGamificationStore.getState().state).toEqual(gamification);
+        expect(localStorage.getItem(STORAGE_KEY)).toBe(saved);
+        for (const table of db.tables) {
+            expect([table.name, await table.count()]).toEqual([table.name, 0]);
+        }
+        expect(track.mock.calls).toEqual([
+            ['study-started', { mode: 'flashcards', guest: true }],
+        ]);
+    });
+
+    it('save nothing in a browser that has never been used', async () => {
+        localStorage.clear();
+        vi.resetModules();
+        const fresh = (await import('./studySession')).useStudySessionStore;
+        const store = fresh.getState();
+        store.startSession({
+            studysetUUID: 'set-1',
+            mode: 'flashcards',
+            cards: CARDS,
+            settings: DEFAULT_STUDY_SETTINGS,
+            guest: true,
+        });
+        store.recordAnswer(answer('c1'));
+        store.endSession();
+        expect(localStorage.getItem(STORAGE_KEY)).toBeNull();
+    });
+
+    it('belong only to a guest', () => {
+        const guest = startGuest();
+        expect(isSessionFor(guest, 'set-1', 'flashcards')).toBe(false);
+        expect(
+            isSessionFor(guest, 'set-1', 'flashcards', undefined, 'all', true)
+        ).toBe(true);
+        const own = { ...guest, guest: undefined };
+        expect(isSessionFor(own, 'set-1', 'flashcards')).toBe(true);
+        expect(
+            isSessionFor(own, 'set-1', 'flashcards', undefined, 'all', true)
+        ).toBe(false);
+    });
+
+    it("don't put this tab's statistics over another tab's", () => {
+        const theirs = JSON.stringify({
+            state: { statistics: { totalSessions: 99 } },
+            version: 0,
+        });
+        // Whatever this tab last saved, it has nothing new to save.
+        useStudySessionStore.getState().resetSession();
+        localStorage.setItem(STORAGE_KEY, theirs);
+
+        startGuest();
+        const store = useStudySessionStore.getState();
+        store.recordAnswer(answer('c1'));
+        store.endSession();
+
+        expect(localStorage.getItem(STORAGE_KEY)).toBe(theirs);
+    });
+
+    it("clearing local data clears another tab's statistics too", async () => {
+        useStudySessionStore.getState().resetSession();
+        localStorage.setItem(
+            STORAGE_KEY,
+            JSON.stringify({
+                state: { statistics: { totalSessions: 99 } },
+                version: 0,
+            })
+        );
+        await clearLocalData();
+        expect(localStorage.getItem(STORAGE_KEY) ?? '').not.toContain('99');
+    });
+});
+
+describe('skipped flashcards (#832)', () => {
+    const TEN_CARDS = Array.from({ length: 10 }, (_, i) =>
+        card(`c${i + 1}`, `Card ${i + 1}`)
+    );
+
+    const freshStats = (totalCardsStudied = 0) => ({
+        totalSessions: 0,
+        totalCardsStudied,
+        averageAccuracy: 0,
+        totalTimeSpent: 0,
+        achievements: [],
+        progressByStudyset: new Map(),
+    });
+
+    beforeEach(() => {
+        useStudySessionStore.setState({
+            activeSession: null,
+            statistics: freshStats(),
+        });
+        useGamificationStore.setState({
+            state: createInitialGamificationState(),
+            customAchievements: [],
+        });
+    });
+
+    afterEach(async () => {
+        await settleGamificationSync();
+        useStudySessionStore.setState({
+            activeSession: null,
+            statistics: freshStats(),
+        });
+        useGamificationStore.setState({
+            state: createInitialGamificationState(),
+            customAchievements: [],
+        });
+        localStorage.clear();
+        const db = getDatabase();
+        await Promise.all(db.tables.map((t) => t.clear()));
+    });
+
+    it('leaves statistics, streak and achievements unchanged when every card is skipped', () => {
+        const beforeStats = structuredClone(
+            useStudySessionStore.getState().statistics
+        );
+        const beforeGamification = structuredClone(
+            useGamificationStore.getState().state
+        );
+
+        useStudySessionStore.getState().startSession({
+            studysetUUID: 'set-1',
+            mode: 'flashcards',
+            cards: TEN_CARDS,
+        });
+        const result = useStudySessionStore.getState().endSession();
+
+        expect(result).toMatchObject({
+            totalCards: 10,
+            answeredCards: 0,
+            correctAnswers: 0,
+            accuracy: 0,
+            achievements: [],
+            missedCardUUIDs: [],
+        });
+        expect(useStudySessionStore.getState().activeSession).toBeNull();
+        expect(useStudySessionStore.getState().statistics).toEqual(beforeStats);
+        expect(useGamificationStore.getState().state).toEqual(
+            beforeGamification
+        );
+    });
+
+    it('counts only rated cards toward statistics and total_cards achievements', () => {
+        useStudySessionStore.setState({ statistics: freshStats(95) });
+
+        useStudySessionStore.getState().startSession({
+            studysetUUID: 'set-1',
+            mode: 'flashcards',
+            cards: TEN_CARDS,
+        });
+        useStudySessionStore.getState().recordAnswer(answer('c1'));
+        const result = useStudySessionStore.getState().endSession();
+
+        expect(result).toMatchObject({
+            totalCards: 10,
+            answeredCards: 1,
+            correctAnswers: 1,
+            accuracy: 100,
+        });
+        expect(useStudySessionStore.getState().statistics).toMatchObject({
+            totalSessions: 1,
+            totalCardsStudied: 96,
+            averageAccuracy: 100,
+        });
+        expect(useGamificationStore.getState().state.currentStreak).toBe(1);
+        expect(
+            useGamificationStore.getState().state.unlockedAchievementIds
+        ).toContain('first-study');
+        expect(
+            useGamificationStore.getState().state.unlockedAchievementIds
+        ).not.toContain('perfect-score');
+        expect(
+            useGamificationStore.getState().state.unlockedAchievementIds
+        ).not.toContain('cards-100');
+    });
+
+    it('counts every card and unlocks perfect score when all cards are rated', () => {
+        const threeCards = TEN_CARDS.slice(0, 3);
+        useStudySessionStore.getState().startSession({
+            studysetUUID: 'set-1',
+            mode: 'flashcards',
+            cards: threeCards,
+        });
+        for (const c of threeCards) {
+            useStudySessionStore.getState().recordAnswer(answer(c.cardUUID));
+        }
+        const result = useStudySessionStore.getState().endSession();
+
+        expect(result?.answeredCards).toBe(3);
+        expect(result?.achievements).toEqual(
+            expect.arrayContaining(['first-study', 'perfect-score'])
+        );
+        expect(useStudySessionStore.getState().statistics).toMatchObject({
+            totalSessions: 1,
+            totalCardsStudied: 3,
+            averageAccuracy: 100,
+        });
+        expect(
+            useStudySessionStore
+                .getState()
+                .statistics.achievements.map((a) => a.id)
+        ).toEqual(expect.arrayContaining(['first-study', 'perfect-score']));
+        expect(useGamificationStore.getState().state.currentStreak).toBe(1);
+    });
+
+    it('recordSessionResult falls back to totalCards when answeredCards is missing', () => {
+        useStudySessionStore.getState().recordSessionResult({
+            sessionUUID: 'legacy-1',
+            studysetUUID: 'set-1',
+            mode: 'flashcards',
+            totalCards: 7,
+            correctAnswers: 7,
+            score: 700,
+            timeSpent: 30,
+            accuracy: 100,
+            streak: 7,
+            completedAt: '2026-06-05T12:00:00.000Z',
+            achievements: [],
+        });
+
+        expect(useStudySessionStore.getState().statistics).toMatchObject({
+            totalSessions: 1,
+            totalCardsStudied: 7,
+            averageAccuracy: 100,
+            totalTimeSpent: 30,
+        });
     });
 });

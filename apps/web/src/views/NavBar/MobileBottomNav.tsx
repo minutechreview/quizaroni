@@ -1,18 +1,13 @@
 import { useEffect } from 'react';
-import {
-    AccountCircle,
-    AddCircleOutline,
-    Explore,
-    Home,
-    Login,
-} from '@mui/icons-material';
+import { AddCircleOutline, Explore, Home, Login } from '@mui/icons-material';
 import { BottomNavigation, BottomNavigationAction } from '@mui/material';
 import { useAuth } from 'shared/auth/useAuth';
 import { useTranslation } from 'react-i18next';
-import { Link as RouterLink, useLocation, useNavigate } from 'react-router-dom';
+import { Link as RouterLink, useLocation } from 'react-router-dom';
+import UserAvatar from 'shared/components/UserAvatar/UserAvatar';
 import { ROUTES } from 'shared/constants';
 import { isStudyRoute } from 'shared/utilities/routes';
-import { useCreateStudysetAction } from 'hooks/useCreateStudysetAction';
+import { setReturnState } from 'shared/utilities/setReturnState';
 import { BOTTOM_NAV_VALUES, getBottomNavValue } from './bottomNavRoutes';
 import { BottomNavPaper } from './NavStyles';
 
@@ -27,10 +22,9 @@ import { BottomNavPaper } from './NavStyles';
  */
 const MobileBottomNav = () => {
     const { t } = useTranslation();
-    const { pathname } = useLocation();
-    const navigate = useNavigate();
+    const location = useLocation();
+    const { pathname } = location;
     const { isAuthenticated: authenticated } = useAuth();
-    const { createAndOpen } = useCreateStudysetAction();
     const hiddenForStudy = isStudyRoute(pathname);
 
     // --bottom-nav-height only tracks viewport width (index.css), so
@@ -60,14 +54,6 @@ const MobileBottomNav = () => {
     const ariaCurrent = (tab: string) =>
         value === tab ? ('page' as const) : undefined;
 
-    const handleCreate = () => {
-        if (!authenticated) {
-            void navigate(ROUTES.LOGIN, { state: { from: ROUTES.CREATE } });
-            return;
-        }
-        void createAndOpen();
-    };
-
     const actionSx = {
         minWidth: 0,
         px: '0.25rem',
@@ -84,6 +70,13 @@ const MobileBottomNav = () => {
             color: 'text.primary',
             fontWeight: 600,
         },
+    } as const;
+
+    // A picture can't take the primary color like the other tabs' icons.
+    const activeAvatarSx = {
+        outline: '2px solid',
+        outlineColor: 'primary.main',
+        outlineOffset: '1px',
     } as const;
 
     return (
@@ -115,10 +108,10 @@ const MobileBottomNav = () => {
                     aria-current={ariaCurrent(BOTTOM_NAV_VALUES.EXPLORE)}
                     sx={actionSx}
                 />
-                {/* An action, not a destination: stays a real <button>. */}
                 <BottomNavigationAction
                     value={BOTTOM_NAV_VALUES.CREATE}
-                    onClick={handleCreate}
+                    component={RouterLink}
+                    to={ROUTES.CREATE}
                     label={t('nav.create')}
                     icon={<AddCircleOutline />}
                     aria-current={ariaCurrent(BOTTOM_NAV_VALUES.CREATE)}
@@ -128,8 +121,22 @@ const MobileBottomNav = () => {
                     value={BOTTOM_NAV_VALUES.ACCOUNT}
                     component={RouterLink}
                     to={authenticated ? '/profile' : ROUTES.LOGIN}
+                    state={authenticated ? undefined : setReturnState(location)}
                     label={authenticated ? t('nav.profile') : t('nav.login')}
-                    icon={authenticated ? <AccountCircle /> : <Login />}
+                    icon={
+                        authenticated ? (
+                            <UserAvatar
+                                size={1.5}
+                                sx={
+                                    value === BOTTOM_NAV_VALUES.ACCOUNT
+                                        ? activeAvatarSx
+                                        : undefined
+                                }
+                            />
+                        ) : (
+                            <Login />
+                        )
+                    }
                     aria-current={ariaCurrent(BOTTOM_NAV_VALUES.ACCOUNT)}
                     sx={actionSx}
                 />

@@ -1,20 +1,29 @@
-import type { SocialProvider } from 'shared/auth/session/sessionClient';
+import type { SocialProvider } from 'shared/auth/session/providers';
 import type { StudyMode } from 'shared/types';
 import type { ImportFormat } from 'shared/utilities/importUtils';
 import { UMAMI_BEFORE_SEND } from './redact';
 
-export type SetSource = 'blank' | 'import' | 'duplicate' | 'combine' | 'copy';
+export type SetSource =
+    | 'blank'
+    | 'import'
+    | 'duplicate'
+    | 'combine'
+    | 'copy'
+    | 'textbook';
+
+/** Whether sign-up began on a public set's or a textbook's page, however the visitor found it. */
+export type SignupSource = 'public-set' | 'textbook' | 'other';
 
 /** Each event's data. Enum values and counts only: never a title, UUID, card text, email or user ID. */
 export type AnalyticsEvents = {
-    signup: { method: 'email' | SocialProvider };
+    signup: { method: 'email' | SocialProvider; source: SignupSource };
     'set-created': { source: SetSource };
     'import-completed': {
-        format: ImportFormat;
+        format: ImportFormat | 'textbook';
         sets: number;
         mode: 'append' | 'create';
     };
-    'study-started': { mode: StudyMode };
+    'study-started': { mode: StudyMode; guest: boolean };
 };
 
 type Attempt = () => boolean;

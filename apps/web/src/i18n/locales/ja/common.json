@@ -24,11 +24,13 @@
         "explore": "探す",
         "create": "作成",
         "createStudySet": "学習セットを作成",
+        "import": "インポート",
         "profile": "プロフィール",
         "logout": "ログアウト",
         "login": "ログイン",
         "signup": "新規登録",
         "primaryNavigation": "メインナビゲーション",
+        "skipToContent": "本文へスキップ",
         "openMenu": "メニューを開く",
         "menu": "メニュー",
         "darkMode": "ダークモード",
@@ -37,6 +39,7 @@
         "feedback": "フィードバック",
         "logoAlt": "Quizaroniのロゴ",
         "docs": "ヘルプとドキュメント（英語）",
+        "whatsNew": "新着情報（英語）",
         "opensInNewTab": "（新しいタブで開きます）"
     },
     "pageTitles": {
@@ -46,7 +49,17 @@
         "login": "ログイン",
         "signUp": "新規登録",
         "explore": "探す",
-        "profile": "プロフィール"
+        "profile": "プロフィール",
+        "classes": "クラス",
+        "joinClass": "クラスに参加",
+        "class": "クラス",
+        "forgotPassword": "パスワードをお忘れですか",
+        "resetPassword": "パスワードをリセット",
+        "changePassword": "パスワードを変更",
+        "admin": "管理",
+        "study": "学習",
+        "landing": "フラッシュカードとクイズ",
+        "import": "インポート"
     },
     "labels": {
         "title": "タイトル",
@@ -82,7 +95,21 @@
             "copy": "リンクをコピー",
             "copied": "リンクをコピーしました",
             "copyFailed": "リンクをコピーできませんでした。選択して手動でコピーしてください。",
-            "notPublished": "共有するにはこの学習セットを公開してください。"
+            "intro": "この学習セットは非公開です。選んだ相手のためにリンクを作成するか、全員に公開してください。",
+            "anyoneTitle": "リンクを知っている全員",
+            "anyoneLabel": "共有リンク",
+            "anyoneNote": "リンクを知っている人は誰でも、アカウントがなくてもこの学習セットを開いて学習できます。「探す」や検索エンジンには表示されません。メモとラベルは非公開のままです。",
+            "listedNote": "共有リンクは、学習セットを「探す」から非公開にしても使えます。リンクを知っている人は誰でも、アカウントがなくても学習セットを開けます。",
+            "createLink": "リンクを作成",
+            "turnOff": "リンクを無効にする",
+            "turnOffNote": "無効にすると、このリンクは二度と使えなくなります。新しいリンクは別のものになります。",
+            "linkOff": "リンクを無効にしました",
+            "linkOffForLicense": "リンクが無効になりました。この学習セットには、組み合わせることのできない2つのライセンス（CC BY-SA 4.0とCC BY-NC-SA 4.0）のカードが含まれています。",
+            "errors": {
+                "licenseConflict": "この学習セットには、組み合わせることのできない2つのライセンス（CC BY-SA 4.0とCC BY-NC-SA 4.0）のカードが含まれているため、リンクで共有できません。",
+                "hidden": "この学習セットはモデレーターによって削除されたため、共有できません。",
+                "generic": "問題が発生しました。もう一度お試しください。"
+            }
         },
         "confirmationCode": {
             "codeResent": "確認コードを再送信しました",
@@ -160,7 +187,12 @@
             "title": "学習セットをダウンロード",
             "chooseFormat": "学習セットをダウンロードする形式を選択してください:",
             "includeMetadata": "メタデータを含めますか？",
-            "includeNotes": "メモを含めますか？"
+            "includeNotes": "メモを含めますか？",
+            "preparing": "ファイルを準備しています…",
+            "loadFailed": "エクスポート機能を読み込めませんでした。接続を確認し、ページを再読み込みしてからもう一度お試しください。",
+            "buildFailed": "ファイルを作成できませんでした。もう一度お試しください。",
+            "textCut": "一部のテキストがこの形式には長すぎたため、ファイル内で短くしました。",
+            "tooManyCards": "PowerPointでダウンロードできるカードは{{limit}}枚までですが、このセットには{{total}}枚あります。別の形式を選ぶか、セットを分けてください。"
         }
     },
     "terminology": {
@@ -223,77 +255,169 @@
         "notFound": "見つかりません",
         "unauthorized": "権限がありません",
         "saveFailed": "変更を保存できませんでした。もう一度お試しください。",
-        "createFailed": "学習セットを作成できませんでした。もう一度お試しください。"
+        "storageFull": "アカウントの空き容量が足りません。画像、音声、学習セットのいずれかを削除してから、もう一度お試しください。",
+        "tooManySets": "アカウントの学習セット数が上限に達しました。いくつか削除してから、もう一度お試しください。"
+    },
+    "setCredit": {
+        "from": "OpenStaxの「{{title}}」の重要用語をカードにしたものを含みます。",
+        "fromWords": "{{author}}の「{{title}}」の単語やフレーズをカードにしたものを含みます。",
+        "short": "{{publisher}}「{{title}}」より。",
+        "books": "書籍{{number}}冊より",
+        "source": "出典:",
+        "sources": "出典 ({{number}})",
+        "aiOff": "OpenStaxは書籍をAIツールで使うことを認めていないため、この学習セットではAIアシスタントを使えません。"
+    },
+    "imageCredit": {
+        "author": "作者: {{author}}",
+        "source": "出典",
+        "restrictions": "その他の制限: {{restrictions}}",
+        "resized": "元の画像からサイズを変更",
+        "listTitle": "画像のクレジット",
+        "card": "カード {{number}}"
+    },
+    "imageSearch": {
+        "title": "フリー画像を検索",
+        "label": "検索ワード",
+        "search": "検索",
+        "animatedOnly": "アニメーションのみ",
+        "notice": "検索内容は Wikimedia Commons に送信されます。成人向けの画像は除外されますが、一部が表示されることがあります。",
+        "results": "検索結果",
+        "searching": "検索中…",
+        "resultCount_other": "{{count}}件の画像が見つかりました",
+        "noResults": "画像が見つかりませんでした。別の言葉をお試しください。",
+        "noResultsYet": "まだ画像が見つかりません。さらに読み込んで検索を続けてください。",
+        "nothingToShow": "この検索で表示できる画像はありません。別の言葉をお試しください。",
+        "someHidden": "一部の画像は、すべての方に適しているとは限らないため表示していません。",
+        "reportTitle": "{{title}}を報告しますか？",
+        "reportBody": "管理者が確認するまで、このサーバーのすべての人の画像検索でこの画像が非表示になります。",
+        "reportReviewed": "管理者がこの画像を確認し、表示することにしました。",
+        "busy": "Wikimedia Commons が混み合っています。少し待ってからもう一度お試しください。",
+        "offline": "オフラインです。インターネットに接続してもう一度お試しください。",
+        "searchFailed": "検索できませんでした。もう一度お試しください。",
+        "tryAgain": "再試行",
+        "loadMore": "さらに読み込む",
+        "adding": "画像を追加中…",
+        "added": "画像を追加しました",
+        "addFailed": "画像を追加できませんでした。もう一度試すか、別の画像を選んでください。"
+    },
+    "cardAudio": {
+        "listen": "聞く: {{text}}",
+        "listenShort": "聞く",
+        "stopListening": "停止",
+        "noVoice": "このデバイスには{{language}}の音声がありません。",
+        "addVoice": "音声を追加",
+        "playTerm": "用語の音声を再生",
+        "playDefinition": "定義の音声を再生",
+        "stopTerm": "用語の音声を停止",
+        "stopDefinition": "定義の音声を停止",
+        "failed": "再生できませんでした",
+        "unsupported": "このカードには、このバージョンのQuizaroniでは表示できないファイルがあります。"
+    },
+    "recorder": {
+        "titleTerm": "用語の音声を録音",
+        "titleDefinition": "定義の音声を録音",
+        "whoCanHear": "このセットを開ける人は誰でもこの録音を聞けます。ほかの人が保存したコピーには、ここで削除しても録音が残ります。",
+        "start": "録音を開始",
+        "stop": "録音を停止",
+        "again": "もう一度録音",
+        "starting": "マイクを待っています…",
+        "recording": "録音中",
+        "processing": "録音を準備しています…",
+        "ready": "録音の準備ができました。聞いて確認してから追加してください。",
+        "limit": "上限の 1 分に達したため、録音を停止しました。聞いて確認してから追加してください。",
+        "interrupted": "マイクの接続が切れました。それまでに録音された内容です。",
+        "denied": "Quizaroni がマイクを使用できません。ブラウザの設定でこのサイトに許可してから、もう一度お試しください。",
+        "noMic": "マイクが見つかりませんでした。",
+        "failed": "録音できませんでした。もう一度お試しください。",
+        "tooShort": "短すぎます。もう一度お試しください。",
+        "preview": "あなたの録音",
+        "add": "カードに追加",
+        "adding": "追加しています…",
+        "discardTitle": "この録音を破棄しますか？",
+        "keep": "録音を残す",
+        "discard": "破棄"
     },
     "imageGallery": {
+        "open": "画像を開く: {{name}}",
         "uploaded": "{{date}}にアップロード",
-        "loadFailed": "画像を読み込めませんでした"
+        "loadFailed": "画像を読み込めませんでした",
+        "pauseAnimations": "アニメーションを一時停止",
+        "playAnimations": "アニメーションを再生"
     },
     "landing": {
         "hero": {
-            "headlineStart": "あらゆることを学び、",
-            "headlineEnd": "すべてを",
-            "headlineHighlight": "記憶しよう。",
-            "subheadline": "Quizaroniは、あらゆるトピックを楽しく学べるフラッシュカードに変えます。本格的な間隔反復、オフライン対応、そしてデータの完全な自己管理を実現します。",
-            "signUpCta": "無料で始める",
-            "exploreCta": "学習セットを探す",
-            "trustLine": "永久無料 • オープンソース • クレジットカード不要"
+            "headlineTop": "用語を入れると、",
+            "headlineBottom": "定義が出てくる。",
+            "body": "Quizaroniは、5つの学習モードがある無料のフラッシュカードアプリです。QuizletやAnkiのデッキを取り込めて、Wi-Fiが切れても学習を続けられます。",
+            "createCta": "学習セットを作成",
+            "importCta": "デッキをインポート"
         },
-        "flashcards": {
-            "biologyLabel": "生物学",
-            "biologyTerm": "ミトコンドリア",
-            "biologyDefinition": "細胞のエネルギー工場。",
-            "spanishLabel": "スペイン語",
-            "spanishTerm": "Biblioteca",
-            "calculusLabel": "微積分",
-            "calculusTerm": "d/dx sin(x) = ?",
-            "calculusAnswer": "cos(x)",
-            "historyLabel": "歴史",
-            "historyTerm": "1776年"
+        "card": {
+            "showDefinition": "定義を見る",
+            "showTerm": "用語を見る",
+            "next": "次のカード"
         },
-        "features": {
-            "sectionTitle": "よりスマートに学習するためのすべて",
-            "sectionSubtitle": "脳の学習メカニズムに合わせて作られたツール。",
-            "create": {
-                "title": "数秒で作成・インポート",
-                "description": "カードの手入力、リストの貼り付け、またはQuizletやAnkiからの直接インポートに対応。メモが数秒で学習セットになります。"
-            },
-            "study": {
-                "title": "記憶に定着する学習モード",
-                "description": "めくる、クイズ、マッチング、タイピング。モードを切り替えて新鮮な気持ちで記憶を定着させましょう。"
-            },
-            "progress": {
-                "title": "間隔反復でしっかり記憶",
-                "description": "実証済みの間隔反復システムが、忘れる直前のタイミングで各カードを出題。習熟度データで成長を実感できます。"
-            },
-            "share": {
-                "title": "共有も非公開も自由に",
-                "description": "学習セットを公開して「探す」でコミュニティと共有することも、非公開にすることも可能。オフラインでも動作し、いつでもデータをエクスポートできます。"
-            }
+        "sample": {
+            "termLanguage": "es",
+            "term": "la mariposa",
+            "definition": "蝶",
+            "accepted": "ちょう|チョウ|蝶々|ちょうちょ",
+            "wrong1": "蛾",
+            "wrong2": "蜂",
+            "wrong3": "羽",
+            "pair1Term": "el perro",
+            "pair1Definition": "犬",
+            "pair2Term": "el gato",
+            "pair2Definition": "猫",
+            "pair3Term": "la casa",
+            "pair3Definition": "家",
+            "pair4Term": "el libro",
+            "pair4Definition": "本",
+            "acid": "硫酸",
+            "mitosis": "有糸分裂",
+            "mitosisDefinition": "1つの細胞が2つの同じ細胞に分かれること"
         },
-        "howItWorks": {
-            "sectionTitle": "1分以内にスタート",
-            "step1": {
-                "title": "無料で登録",
-                "description": "数秒でプロフィールを作成できます。クレジットカードは不要です。"
-            },
-            "step2": {
-                "title": "最初の学習セットを作成",
-                "description": "手入力、リストの貼り付け、QuizletやAnkiからの直接インポートなど、好きな方法でカードを追加できます。"
-            },
-            "step3": {
-                "title": "学習をスタート",
-                "description": "モードを選んで始めましょう。進捗は自動的に保存されます。"
-            }
+        "modes": {
+            "heading": "1枚のカードが、5つのパスタに。",
+            "body": "{{term}}を一度入力すれば、5通りの方法で学習できます。形を選んでください。",
+            "label": "学習モード",
+            "match": "用語を選んでから、定義を選んでください。",
+            "type": "定義を入力",
+            "check": "確認",
+            "right": "正解です。",
+            "wrong": "違います。もう一度どうぞ。",
+            "matched": "3組すべてそろいました。",
+            "rate": "どのくらい覚えていましたか？",
+            "back_other": "{{count}}日後にまた出てきます。"
         },
-        "footerCta": {
-            "headline": "新しいことを学ぶ準備はできましたか？",
-            "subheadline": "Quizaroniに無料登録して、今日から学習を始めましょう。",
-            "button": "無料で始める"
+        "pasta": {
+            "ravioli": "ラビオリ",
+            "rigatoni": "リガトーニ",
+            "farfalle": "ファルファッレ",
+            "penne": "ペンネ",
+            "fusilli": "フジッリ"
+        },
+        "import": {
+            "heading": "今あるデッキを、そのまま。",
+            "body": "Quizletでセットをエクスポートしてテキストをコピーし、ここに貼り付けると、1行が1枚のカードになります。",
+            "files": "Ankiのデッキ（.apkg、.colpkg）も使えます。.csv、.txt、.md、.jsonにも対応。セットはいつでもファイルとして書き出せます。"
+        },
+        "selfHost": {
+            "heading": "自分のサーバーでも動かせます。",
+            "body": "QuizaroniはMITライセンスのオープンソースです。quizaroni.comと同じアプリを、Dockerイメージか、Windows・macOS・Linux用の単一ファイルで自分のサーバーに置けます。",
+            "link": "セルフホストのガイドを読む（英語）",
+            "offlineHeading": "Wi-Fiがなくても学習できます。",
+            "offlineBody": "一度開いたセットは端末に残ります。オフラインで学習した内容は保存され、オンラインに戻るとアカウントに同期されます。"
+        },
+        "closing": {
+            "heading": "最初の用語を入れよう。",
+            "compareQuizlet": "Quizletと比較（英語）",
+            "compareAnki": "Ankiと比較（英語）"
         }
     },
     "home": {
         "yourStudySets": "マイ学習セット",
+        "mostDue": "最も多いセット: {{title}}",
         "toolbar": {
             "searchPlaceholder": "学習セットを検索...",
             "filtersDialogTitle": "検索と並べ替え",
@@ -304,13 +428,21 @@
             "viewToggle": "ホーム表示",
             "tableView": "テーブル表示",
             "gridView": "グリッド表示",
-            "htmlView": "HTMLテーブル表示"
+            "htmlView": "HTMLテーブル表示",
+            "folderView": "フォルダー表示"
+        },
+        "folders": {
+            "title": "フォルダー",
+            "all": "すべてのフォルダー",
+            "unlabeled": "ラベルなし",
+            "empty": "このフォルダーに学習セットはありません"
         },
         "saveTablePreferences": "テーブル表示設定を保存",
         "saveColumnsAndDensity": "表示列と行の間隔を保存",
         "columns": {
             "favorited": "お気に入り",
             "title": "タイトル",
+            "due": "復習対象",
             "description": "説明",
             "created": "作成日",
             "lastViewed": "最終閲覧日",
@@ -321,7 +453,8 @@
         "noLabels": "なし",
         "rowsPerPage": "ページあたりの行数",
         "noStudySetsTitle": "学習セットはまだありません",
-        "noStudySetsBody": "最初の学習セットを作成して始めましょう！フラッシュカードを追加して整理し、学習をスタートできます。",
+        "noStudySetsBody": "最初の学習セットを作成するか、Quizlet、Anki、ファイルから手持ちのカードをインポートしましょう。",
+        "loadFailed": "学習セットを読み込めませんでした。",
         "createFirstStudySet": "最初の学習セットを作成",
         "noResultsTitle": "結果が見つかりませんでした",
         "noResultsBody": "検索条件やフィルターを変更してみてください",
@@ -383,6 +516,16 @@
         "noCategoriesAssigned": "このカードにはカテゴリーが割り当てられていません",
         "categoriesAssigned_other": "{{count}}件のカテゴリーを割り当て済み"
     },
+    "setLanguages": {
+        "title": "言語",
+        "termLanguage": "用語の言語",
+        "definitionLanguage": "定義の言語",
+        "notSet": "未設定",
+        "hint": "発音と、入力した答えの判定に使われます。"
+    },
+    "helpTooltip": {
+        "about": "{{setting}}について"
+    },
     "studysetSettings": {
         "title": "学習セットの設定",
         "terminology": "用語設定",
@@ -398,12 +541,20 @@
         "showCardIndex": "カード番号を表示",
         "notes": "メモ",
         "notesDrawerAlignment": "メモドロワーの位置",
-        "notesDrawerInitialAppearance": "メモドロワーの初期表示"
+        "notesDrawerInitialAppearance": "メモドロワーの初期表示",
+        "help": {
+            "terminology": "カードの両面の呼び方です。このページ、印刷、Wordのダウンロードで使われます。",
+            "labelTerminology": "リスト表示で各カードの番号の前に付く言葉です。",
+            "showCardCount": "セットのカード枚数をカードの上に表示します。",
+            "showCardIndex": "リスト表示で各カードの番号を表示します。",
+            "notesDrawerAlignment": "メモをページの左右どちら側に開くかを選びます。",
+            "notesDrawerInitialAppearance": "このセットを開いたときに、メモを最初から開いておくかどうかを選びます。小さい画面では常に閉じた状態で始まります。"
+        }
     },
     "notesDrawer": {
         "title": "メモ",
         "sortNotes": "メモを並べ替え",
-        "openNotesDrawer": "メモドロワーを開く",
+        "closeNotesDrawer": "メモを閉じる",
         "aToZ": "A → Z",
         "zToA": "Z → A",
         "newestFirst": "新しい順",
@@ -419,7 +570,13 @@
         "noCardsInSet": "この学習セットにはカードがありません",
         "editNote": "メモを編集",
         "saveNote": "メモを保存",
-        "deleteNote": "メモを削除"
+        "deleteNote": "メモを削除",
+        "deleteNoteConfirm": "このメモは完全に削除されます。",
+        "addFailed": "メモを追加できませんでした。もう一度お試しください。",
+        "editFailed": "メモを保存できませんでした。もう一度お試しください。",
+        "deleteFailed": "メモを削除できませんでした。もう一度お試しください。",
+        "notSaved": "保存されていません。もう一度試すには、メモを編集してください。",
+        "savedText": "保存済みのテキスト:"
     },
     "profile": {
         "customization": "カスタマイズ",
@@ -447,7 +604,7 @@
         "hapticFeedbackDescription": "カードをめくる時、評価時、セッション完了時に振動します。Android/Chromiumモバイルブラウザのみ対応（iOS Safariは非対応）。",
         "json": "JSON",
         "jsonSettingsTitle": "設定JSON",
-        "jsonSettingsDescription": "設定をJSONで直接編集します。変更は保存前に検証されます。Ctrl+Sで保存できます。",
+        "jsonSettingsDescription": "設定をJSONで直接編集します。変更は保存前に検証されます。Ctrl+Sで保存できます。Tabでインデントします。エディターから前の項目に移るにはShift+Tab、次の項目に移るにはEscapeを押してからTabを押します。",
         "jsonSettingsSaved": "設定を保存しました",
         "jsonSettingsSaveFailed": "設定の保存に失敗しました",
         "jsonSettingsExcludedNote": "アバター、カラーネーム、通知設定は専用のダイアログで管理されるため、このエディターには含まれません。",
@@ -467,22 +624,22 @@
         "achievements": "実績"
     },
     "actions": {
-        "editStudySet": "学習セットを編集",
         "download": "ダウンロード",
         "manageNotifications": "通知の管理",
-        "controlMenu": "操作メニュー",
         "print": "印刷",
         "deleteStudySet": "学習セットを削除",
         "duplicateStudySet": "学習セットを複製",
         "studySetSettings": "学習セットの設定",
-        "share": "共有"
+        "share": "共有",
+        "edit": "編集",
+        "more": "その他",
+        "combineStudySets": "学習セットを組み合わせる"
     },
     "viewStudySet": {
         "saved": "学習セットを保存しました",
         "backToStudySets": "マイ学習セットに戻る",
         "createdBy": "作成者: {{username}}",
         "offlineCopy": "現在Quizaroniに接続できません。このデバイスに保存されたこの学習セットのコピーを表示しています。",
-        "noLabelsSelected": "ラベル未選択",
         "manageLabels": "ラベルの管理",
         "card_other": "カード",
         "noCardsCategory": "選択したカテゴリーに一致するカードがありません。",
@@ -495,7 +652,6 @@
         "none": "なし",
         "alphabeticalTerm": "名前順 - 用語",
         "alphabeticalDefinition": "名前順 - 定義",
-        "alphabeticalLabel": "名前順 - ラベル",
         "listView": "リスト表示",
         "gridView": "グリッド表示",
         "all": "すべて",
@@ -509,7 +665,6 @@
         "textColorDescription": "有効にすると、用語と定義の文字色が適用・表示されます。",
         "backgroundColorDescription": "有効にすると、カードの背景色が適用・表示されます。",
         "contentOnlyDescription": "有効にすると、すべてのカードのボタンとラベルが非表示になります。",
-        "settingStatus": "{{label}}: {{status}}",
         "resetProgress": {
             "menuItem": "学習の進捗をリセット",
             "title": "「{{title}}」の学習の進捗をリセットしますか？",
@@ -517,7 +672,9 @@
             "confirm": "進捗をリセット",
             "success": "学習の進捗をリセットしました",
             "error": "学習の進捗をリセットできませんでした。もう一度お試しください。"
-        }
+        },
+        "showMore": "もっと見る",
+        "showLess": "表示を減らす"
     },
     "publicView": {
         "createdBy": "作成者: {{username}}",
@@ -526,14 +683,17 @@
         "termImage": "用語の画像",
         "definitionImage": "定義の画像",
         "cards_other": "カード{{count}}枚",
-        "ctaTitle": "この学習セットで学びますか？",
-        "ctaSubtitle": "保存して本格的な間隔反復で学習し、進捗を記録しましょう。無料でオープンソースです。",
+        "studyTitle": "この学習セットで学習する",
+        "studyHint": "アカウントは不要です。進捗は保存されません。",
+        "ctaTitle": "進捗を残しませんか？",
+        "ctaSubtitle": "この学習セットを保存して本格的な間隔反復で学習し、進捗を記録しましょう。無料でオープンソースです。",
         "ctaButton": "無料アカウントを作成",
         "unavailableTitle": "この学習セットは利用できません",
         "unavailableBody": "非公開になっているか、リンクが正しくない可能性があります。",
         "goHome": "Quizaroniへ移動"
     },
     "create": {
+        "backToHome": "ホームに戻る",
         "backToViewing": "学習セットの表示に戻る",
         "editYourStudySet": "学習セットを編集",
         "title": "タイトル",
@@ -565,15 +725,31 @@
         "enterDefinition": "定義を入力",
         "dragToReorder": "ドラッグして並べ替え",
         "uploadImage": "画像をアップロード",
+        "addImage": "画像を追加",
+        "addImageToTerm": "用語に画像を追加、カード {{number}}",
+        "addImageToDefinition": "定義に画像を追加、カード {{number}}",
+        "termLabel": "用語、カード {{number}}",
+        "definitionLabel": "定義、カード {{number}}",
+        "saveDisabledReason": "この学習セットを保存するにはタイトルを追加してください。",
+        "saveSetForImages": "画像を追加するには、先にセットを保存してください。",
+        "uploadAudio": "音声をアップロード",
+        "recordAudio": "録音",
+        "addAudio": "音声を追加",
+        "addAudioToTerm": "用語に音声を追加、カード {{number}}",
+        "addAudioToDefinition": "定義に音声を追加、カード {{number}}",
+        "saveSetForAudio": "音声を追加するには、先にセットを保存してください。",
         "addCardBelow": "下にカードを追加",
         "keyboardShortcuts": "キーボードショートカット",
         "undo": "元に戻す",
         "hideButtons": "ボタンを隠す",
         "expandButtons": "ボタンを表示",
         "importCards": "カードをインポート",
+        "importLicenseConflict": "これらのカードを追加すると、組み合わせることのできない2つのライセンス（CC BY-SA 4.0とCC BY-NC-SA 4.0）がこの学習セットに含まれることになります。保存すると、「探す」での公開やリンクでの共有ができなくなり（すでに公開・共有している場合は停止します）、クレジットも削除できません。避けるには、カードを別の学習セットにインポートしてください。",
         "swapAll": "すべて入れ替え",
         "reverseCards": "カードを反転",
-        "errorUpdate": "学習セットの更新中にエラーが発生しました",
+        "saveFailed": "変更を保存できませんでした。このページを開いたまま、接続を確認してもう一度お試しください。",
+        "refreshFailed": "この学習セットの最新版を読み込めませんでした。表示中のカードは古い可能性があります。",
+        "notInLibrary": "編集できるのは自分のライブラリにある学習セットだけです。",
         "labelsSoftLimitWarning": "ラベルを10個以上使用すると整理しにくくなる場合があります。いくつか減らすことをご検討ください。",
         "importMethod": "インポート方法",
         "importStepInput": "カードを追加",
@@ -630,13 +806,24 @@
         "pleaseUploadApkg": ".apkgファイルをアップロードしてください",
         "parsingApkg": "Ankiパッケージを読み込み中…",
         "apkgMediaSkipped_other": "{{count}}枚のカードに含まれるメディア（画像・音声）はインポートされませんでした",
+        "apkgMediaFound_other": "{{count}}個の画像・音声ファイルを追加します",
+        "mediaReasonMissing": "パッケージに含まれていません",
+        "mediaReasonNotInPackage": "ウェブ上または埋め込みの画像のため対象外",
+        "mediaReasonUnsupported": "対応していないファイル形式",
+        "mediaReasonEmpty": "空のファイル",
+        "mediaReasonTooLarge": "25 MB超",
+        "mediaReasonUnreadable": "破損したファイル",
+        "mediaCardLeftOut": "このカードは除外されました。",
         "apkgParseFailed": "このAnkiパッケージを読み込めませんでした。ファイルを確認してもう一度お試しください。",
         "apkgTooLarge": "ファイルサイズが大きすぎるため、有効なAnkiパッケージとして処理できません。",
-        "apkgArchiveUnreadable": "このファイルをAnkiパッケージ（.apkg）アーカイブとして読み込めませんでした。",
+        "apkgArchiveUnreadable": "このファイルをAnkiパッケージとして読み込めませんでした。",
         "apkgNoCollection": "有効なAnkiパッケージではありません（コレクションデータベースが見つかりません）。",
         "apkgDecompressFailed": "このAnkiパッケージを展開できませんでした。",
         "apkgInvalidCollection": "有効なAnkiコレクションデータベースではありません。",
         "apkgNoCards": "このAnkiパッケージ内に有効なカードが見つかりませんでした。",
+        "apkgReversedCards_other": "逆向きのカードも{{count}}枚作成する",
+        "apkgImageOcclusionSkipped_other": "Image Occlusionのノート{{count}}件をスキップしました",
+        "apkgNoCardsImageOcclusion_other": "このAnkiパッケージ内に有効なカードが見つかりませんでした。Image Occlusionのノート{{count}}件をスキップしました。",
         "preview": "プレビュー",
         "previewFoundCards_other": "カードが{{count}}枚見つかりました",
         "previewDuplicateCount_other": "重複{{count}}件",
@@ -669,8 +856,15 @@
         "previewNoneSelected": "少なくとも1枚のカードを選択してください",
         "imageUploaded_other": "画像を{{count}}件アップロードしました",
         "imageUploadFailed": "画像のアップロードに失敗しました",
-        "deleteImageTitle": "画像の削除",
-        "deleteImageMessage": "「{{name}}」を削除してもよろしいですか？この操作は元に戻せません。",
+        "audioUploaded_other": "音声を{{count}}件追加しました",
+        "audioUploadFailed": "音声のアップロードに失敗しました",
+        "audioRefused": "この音声ファイルは使用できません。MP3 または WAV として保存し直してください。",
+        "fileTypeUnsupported": "カードに追加できるのは、PNG、JPEG、GIF、WebP の画像と、MP3、M4A、OGG、WAV の音声です",
+        "fileEmpty": "このファイルは空です",
+        "fileTooLarge": "ファイルは 1 件 25 MB までです",
+        "deleteFileTitle": "ファイルの削除",
+        "deleteFileMessage": "「{{name}}」を削除してもよろしいですか？この操作は元に戻せません。",
+        "deleteFile": "{{name}} を削除",
         "cardNumber": "カード {{number}}",
         "changeTextColor": "カードの文字色を変更",
         "changeBackgroundColor": "カードの背景色を変更",
@@ -679,11 +873,181 @@
         "deleteCard": "このカードを削除",
         "imageLoadFailed": "読み込めませんでした",
         "deleteImage": "画像を削除",
-        "replaceImage": "画像を差し替え"
+        "replaceImage": "画像を差し替え",
+        "conflict": {
+            "title": "この学習セットは別の場所で変更されました",
+            "body": "次の項目は、ここと別のウィンドウまたは別のデバイスの両方で編集されました。残すバージョンを選択してください。その他の変更は両方とも保持されます。",
+            "yours": "あなたのバージョン",
+            "theirs": "もう一方のバージョン",
+            "deleted": "削除済み",
+            "colorsDiffer": "カードの色が異なります",
+            "order": "カードの並び順",
+            "keepMine": "自分のバージョンを残す",
+            "keepTheirs": "もう一方のバージョンを残す"
+        },
+        "tooLarge": "この学習セットは大きすぎて保存できません。カードを減らしてください。"
+    },
+    "import": {
+        "title": "カードをインポート",
+        "intro": "ファイルや貼り付けたテキストから新しい学習セットを作成します。",
+        "dropPrompt": "ここにファイルをドロップするか、クリックして選択してください",
+        "dropOverlay": "ここにファイルをドロップ",
+        "dropTypes": "CSV、TXT、Markdown、JSON、Anki（.apkg、.colpkg）、100 MBまで",
+        "pasteHeading": "またはカードを貼り付け",
+        "oneFileOnly": "ファイルは1つずつインポートしてください。",
+        "fileTooLarge": "このファイルは100 MBを超えているため、インポートできません。Ankiのファイルは、デッキを1つずつ書き出すか、「メディアを含める」のチェックを外して画像と音声を除いてください。",
+        "unsupportedFile": "この種類のファイルはインポートできません。.csv、.txt、.md、.json、.apkg、.colpkgのいずれかを使用してください。スプレッドシートは先にCSVとして保存してください。",
+        "setTitle": "セットのタイトル",
+        "titleRequired": "タイトルを入力してください",
+        "defaultTitle": "インポートしたセット",
+        "partTitle": "{{title}}（{{part}}/{{total}}）",
+        "copyTitle": "{{title}} コピー",
+        "copyTitleNumbered": "{{title}} コピー {{number}}",
+        "newSets": "新しいセット",
+        "decksHeading": "デッキ",
+        "mergeDecks": "1つのセットにまとめる",
+        "keepSchedule": "Ankiの復習スケジュールを引き継ぐ",
+        "dueToday_other": "今日が復習日のカードは{{count}}枚です。",
+        "scheduleFailed": "セットは作成されましたが、Ankiの復習スケジュールを保存できませんでした。カードは新規として始まります。",
+        "deckToPreview": "プレビューするデッキ",
+        "setsHeading": "学習セット",
+        "selectAllSets": "すべてのセットを選択",
+        "setToPreview": "プレビューするセット",
+        "filesLeftOut_other": "{{count}}個の画像・音声ファイルは復元されません",
+        "emptySetsLeftOut_other": "{{count}}個のセットにはカードがないため、復元されません",
+        "downloadNoSets": "このアカウントデータには学習セットが含まれていません。ダウンロード元のアカウントで「プロフィール」>「アカウント」>「データをダウンロード」を開き、「ダウンロードに学習セットを含める」にチェックを入れて、もう一度ダウンロードしてください。",
+        "downloadEmpty": "このアカウントデータの学習セットには、カードが1枚もありません。",
+        "splitNotice_other": "1つのセットには大きすぎるため、{{count}}個のセットに分割されます。",
+        "cardTooLarge_other": "{{count}}枚のカードは大きすぎて保存できないため、スキップされます。",
+        "existsNotice": "このタイトルのセットはすでにあります。",
+        "existsChoice": "{{title}}の処理方法",
+        "skip": "スキップ",
+        "importAsCopy": "コピーとしてインポート",
+        "copyNamed": "「{{title}}」という名前になります",
+        "checkingLibrary": "セットを確認しています…",
+        "libraryUnchecked": "同じタイトルのセットがすでにあるか確認できませんでした。",
+        "offline": "オフラインです。セットを作成するにはインターネットに接続してください。",
+        "createSets_other": "{{count}}個のセットを作成",
+        "nothingToCreate": "作成するセットがありません",
+        "creatingHeading": "セットを作成しています",
+        "progress": "{{total}}個中{{current}}個目のセットを作成しています",
+        "mediaHeading": "画像と音声を追加しています",
+        "mediaProgress": "{{done}} / {{total}}",
+        "mediaLeft_other": "{{count}}個の画像・音声ファイルを追加できませんでした",
+        "mediaReasonSetFull": "セットの容量がいっぱいです",
+        "mediaReasonGone": "カードまたはセットが削除されました",
+        "mediaReasonOther": "問題が発生しました",
+        "createdHeading_other": "{{count}}個のセットを作成しました",
+        "failedHeading": "セットを作成できませんでした",
+        "failedList_other": "{{count}}個のセットを作成できませんでした",
+        "failedTooLarge": "このセットは大きすぎて保存できません。カードを減らしてインポートし直してください。",
+        "failedOther": "このセットの保存中に問題が発生しました。",
+        "leftFailed_other": "{{count}}個のセットを作成できませんでした。理由はインポートページで確認できます。",
+        "leftMedia_other": "{{count}}個の画像・音声ファイルを追加できませんでした。理由はインポートページで確認できます。",
+        "retry": "再試行",
+        "goToSets": "自分のセットへ",
+        "importMore": "さらにインポート",
+        "guides": {
+            "heading": "他のアプリからエクスポートする方法",
+            "notIncluded": "引き継がれないもの",
+            "quizlet": {
+                "title": "Quizlet",
+                "steps": "Quizletのウェブサイトで自分が作成したセットを開きます。その他メニュー（3つの点）を開き、「エクスポート」、「テキストをコピー」の順に選び、ここに貼り付けます。",
+                "missing": "画像、音声、学習の進捗。"
+            },
+            "anki": {
+                "title": "Anki",
+                "steps": "Ankiで「ファイル」>「書き出す」を選び、形式に「Anki デッキパッケージ」（すべてを書き出す場合は「Anki コレクションパッケージ」）を選んで書き出します。デッキパッケージで復習スケジュールを引き継ぐには、「学習スケジュール (履歴・予定) の情報を含める」にチェックを入れます。ファイルをここにドロップします。",
+                "missing": "Image Occlusionのノート。"
+            },
+            "obsidian": {
+                "title": "Obsidian",
+                "steps": "保管庫のフォルダーでノートの.mdファイルを見つけ、ここにドロップします。「用語:: 定義」のような各行がカードになります。",
+                "missing": "画像、ノート内の他のテキスト、間隔反復の日付。"
+            }
+        },
+        "elsewhereCreating": "別のページのセットをまだ作成しています。",
+        "elsewhereFailed_other": "別のページの{{count}}個のセットを作成できませんでした。",
+        "elsewhereMedia_other": "別のページの{{count}}個の画像・音声ファイルを追加できませんでした。",
+        "elsewhereLink": "そのページを開く"
+    },
+    "textbooks": {
+        "title": "教科書",
+        "intro": "無料のオープン教科書から、章またはレッスンごとに学習セットを作成します。",
+        "start": "教科書から始める",
+        "browse": "教科書を見る",
+        "learnLanguage": "言語を学ぶ",
+        "search": "本を検索",
+        "bookCount_other": "{{count}}冊",
+        "chapterCount_other": "{{count}}章",
+        "chapterCount_lesson_other": "{{count}}レッスン",
+        "missing": "この本の重要用語はありません。OpenStaxの本の中には、利用できる用語集がないものがあります。",
+        "missingNamed": "{{titles}}の重要用語はありません。OpenStaxの本の中には、利用できる用語集がないものがあります。",
+        "createSet": "セットを作成",
+        "allBooks": "すべての教科書",
+        "chooseChapters": "章を選択",
+        "chooseChapters_lesson": "レッスンを選択",
+        "checkSets": "新しいセットを確認",
+        "selectAll": "すべての章を選択",
+        "selectAll_lesson": "すべてのレッスンを選択",
+        "inLibrary": "すでにセットにあります",
+        "preview": "プレビュー",
+        "previewChapter": "第{{number}}章「{{title}}」をプレビュー",
+        "previewChapter_lesson": "レッスン{{number}}「{{title}}」をプレビュー",
+        "noneSelected": "章が選択されていません",
+        "noneSelected_lesson": "レッスンが選択されていません",
+        "selectedCount_other": "{{count}}章を選択中",
+        "selectedCount_lesson_other": "{{count}}レッスンを選択中",
+        "continue": "続ける",
+        "skipped_other": "画像や特殊な書式を含む{{count}}個の用語は除かれています。",
+        "skipped_lesson_other": "カードに適さない{{count}}個の項目は除かれています。",
+        "ownWords": "単語と訳は教科書のものです。レッスン名はQuizaroniが付けました。",
+        "byVolunteers": "Wikivoyageのボランティアが書いたものです。教師による確認は受けていません。",
+        "moreChapters": "ほかの章を選ぶ",
+        "moreChapters_lesson": "ほかのレッスンを選ぶ",
+        "leftFailed_other": "{{count}}個のセットを作成できませんでした。理由は、セットを追加したページで確認できます。",
+        "loadFailed": "教科書を読み込めませんでした。",
+        "offline": "オフラインです。教科書を見るにはインターネットに接続してください。",
+        "otherSubject": "ほかの科目に、検索に一致する本があります。",
+        "allSubjects": "すべての科目を検索",
+        "continueWith": "続ける: {{title}}",
+        "startWith": "始める: {{title}}",
+        "reviewDue_other": "復習対象の{{count}}枚を復習",
+        "studied_other": "{{count}}枚中{{studied}}枚を学習済み",
+        "due_other": "復習対象: {{count}}枚",
+        "notStarted": "未学習",
+        "allStudied": "すべてのカードを学習しました。次の復習: {{when}}。",
+        "progressFailed": "学習の進み具合を読み込めませんでした。",
+        "bookTabTitle": "{{title}}の暗記カード",
+        "lessonTabTitle": "{{title}}: {{language}}の暗記カード",
+        "tryCards_other": "カードを{{count}}枚試す",
+        "tryPosition": "カード {{number}} / {{total}}",
+        "showAnswer": "答えを表示",
+        "tryNext": "次のカード",
+        "tryAgain": "もう一度試す",
+        "showAllCards": "すべてのカードを表示",
+        "tryDone_other": "アカウントがあれば、{{count}}枚のカードをすべて学習できます。忘れそうになる直前に各カードがもう一度表示されます。",
+        "loginToStudy_other": "アカウントをお持ちの方は、ログインして{{count}}枚すべてを学習できます。",
+        "addSeveral": "複数の章を追加",
+        "addSeveral_lesson": "複数のレッスンを追加",
+        "chapterNumber": "第{{number}}章",
+        "chapterNumber_lesson": "レッスン {{number}} / {{total}}",
+        "study": "学習",
+        "copyLink": "リンクをコピー",
+        "copyFailed": "リンクをコピーできませんでした。アドレスバーからコピーしてください。",
+        "backToBook": "{{title}}に戻る",
+        "chapterIn": "{{title}} 第{{number}}章",
+        "chapterIn_lesson": "{{title}} レッスン {{number}} / {{total}}",
+        "nextChapter": "次へ: {{title}}",
+        "startOffline": "オフラインです。この章を始めるには接続してください。",
+        "startOffline_lesson": "オフラインです。このレッスンを始めるには接続してください。",
+        "startFailed": "この章を始められませんでした。もう一度お試しください。",
+        "startFailed_lesson": "このレッスンを始められませんでした。もう一度お試しください。"
     },
     "footer": {
         "socials": "SNS",
-        "copyright": "© 2026 Quizaroni"
+        "copyright": "© 2026 Quizaroni",
+        "privacy": "プライバシー（英語）"
     },
     "sync": {
         "allCaughtUp": "すべての変更を同期済み",
@@ -721,6 +1085,7 @@
             "goHome": "ホームへ移動",
             "goExplore": "「探す」へ移動",
             "flip": "カードをめくる",
+            "replay": "音声をもう一度再生",
             "gradeAgain": "評価: もう一度",
             "gradeHard": "評価: 難しい",
             "gradeGood": "評価: 良い",
@@ -731,7 +1096,9 @@
             "selectTile": "タイル 1〜9 を選択",
             "moveHighlight": "ハイライトを移動",
             "confirm": "確認 / 次へ",
-            "submit": "解答を送信"
+            "submit": "解答を送信",
+            "countRight": "正解にする",
+            "countWrong": "不正解にする"
         }
     },
     "pwa": {
@@ -759,6 +1126,7 @@
         "cardCount_other": "カード{{count}}枚",
         "combineAndGo": "組み合わせて開始",
         "failed": "セットを組み合わせられませんでした。もう一度お試しください。",
+        "licenseConflict": "これらのセットには、組み合わせることのできない2つのライセンス（CC BY-SA 4.0とCC BY-NC-SA 4.0）のカードが含まれています。新しいセットは作成できますが、公開やリンクでの共有はできず、クレジットも削除できません。",
         "currentlyCombining": "現在の組み合わせ",
         "combineOptions": "組み合わせオプション",
         "titleLabel": "組み合わせ後のセットのタイトル",
@@ -770,7 +1138,8 @@
         "noMatches": "「{{searchTerm}}」に一致するセットが見つかりませんでした",
         "defaultTitle": "組み合わせた学習セット",
         "defaultTitleFromSets": "組み合わせ: {{titles}}",
-        "defaultDescription": "組み合わせ元: {{titles}}"
+        "defaultDescription": "組み合わせ元: {{titles}}",
+        "tooLarge": "これらのセットは大きすぎて組み合わせられません。数を減らすか、小さいセットを選んでください。"
     },
     "subjects": {
         "languages": "語学",
@@ -794,20 +1163,29 @@
         "subjectLabel": "分野",
         "subjectPlaceholder": "分野を選択",
         "disclosure": "誰でも「探す」や検索エンジンでこの学習セットを見つけられるようになります。メモとラベルは非公開のままです。",
+        "licenseNote": "この学習セットにはオープンライセンスの本から作ったカードが含まれています。自分で追加したカードも含め、セット全体が{{license}}で共有されます。",
         "publish": "公開",
         "update": "分野を保存",
         "unpublish": "非公開にする",
         "success": "「探す」に公開しました",
         "unpublishSuccess": "「探す」から非公開にしました",
+        "unpublishSuccessLinkOn": "「探す」から非公開にしました。共有リンクを知っている人は引き続き開けます。",
+        "unpublishedForLicense": "「探す」から非公開になりました。この学習セットには、組み合わせることのできない2つのライセンス（CC BY-SA 4.0とCC BY-NC-SA 4.0）のカードが含まれています。",
         "unpublishedOnSave": "「探す」から非公開になりました。公開中の学習セットには、用語と定義の両方が入力されたカードが少なくとも{{required}}枚必要です（現在{{actual}}枚）。",
         "errors": {
             "invalidSubject": "分野を選択してください。",
             "notEnoughCards": "用語と定義の両方が入力されたカードを少なくとも{{required}}枚追加してください（現在{{actual}}枚）。",
+            "licenseConflict": "この学習セットには、組み合わせることのできない2つのライセンス（CC BY-SA 4.0とCC BY-NC-SA 4.0）のカードが含まれているため、公開できません。",
             "hidden": "この学習セットはモデレーターによって削除されたため、公開できません。",
+            "tooManyPublished": "このサーバーで「探す」に公開できる学習セットの上限（{{max}}）に達しました。いくつか非公開にしてから、もう一度お試しください。",
+            "publishRateLimited": "短時間に多くの学習セットを公開しました。しばらくしてからもう一度お試しください。",
             "generic": "問題が発生しました。もう一度お試しください。"
         }
     },
     "save": {
+        "andStudy": "保存して学習する",
+        "open": "ライブラリで開く",
+        "studyHint": "この学習セットを保存すると、学習して進捗を残せます。",
         "action": "保存",
         "saving": "保存中…",
         "saved": "保存済み",
@@ -846,6 +1224,12 @@
         "body": "一部の進捗がまだアカウントに保存されていません。今ログアウトすると、このデバイスから削除されます。",
         "confirm": "このままログアウト",
         "cancel": "ログインしたままにする"
+    },
+    "unsavedChanges": {
+        "title": "保存されていない変更を破棄しますか？",
+        "body": "保存されていない変更があります。このページを離れると、変更は失われます。",
+        "stay": "編集を続ける",
+        "leave": "変更を破棄"
     },
     "notFound": {
         "title": "ページが見つかりません",
@@ -894,6 +1278,6 @@
         "createdOn": "作成日: {{date}}",
         "labelCount_other": "{{count}}個のラベル",
         "setCount_other": "{{count}}個の学習セット",
-        "replaceWarning": "{{sets}}に{{labels}}を設定し、既存のラベルを置き換えます。"
+        "addNotice": "{{sets}}に{{labels}}を追加します。既存のラベルはそのまま残ります。"
     }
 }

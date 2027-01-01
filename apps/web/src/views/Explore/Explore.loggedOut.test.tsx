@@ -7,7 +7,7 @@ import {
     it,
     vi,
 } from 'vite-plus/test';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { ThemeProvider } from '@mui/material/styles';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
@@ -116,6 +116,31 @@ afterEach(() => {
 });
 
 describe('Explore, logged out', () => {
+    it.each([false, true])(
+        'links the language courses (signed in: %s)',
+        async (signedIn) => {
+            auth.isAuthenticated = signedIn;
+            const course = { slug: 'spanish-i', title: 'Spanish I' };
+            vi.stubGlobal('fetch', async (url: string) =>
+                url.endsWith('/textbooks/status')
+                    ? Response.json({ enabled: true, courses: [course] })
+                    : reply({ items: [], nextCursor: null })
+            );
+            renderExplore('/explore');
+            const link = await screen.findByRole('link', { name: 'Spanish I' });
+            expect(link.getAttribute('href')).toBe('/textbooks/spanish-i');
+            expect(heading('textbooks.learnLanguage')).toBeTruthy();
+
+            // The courses are known by now, so only the search can hide them.
+            fireEvent.change(screen.getByRole('searchbox'), {
+                target: { value: 'bio' },
+            });
+            await waitFor(() =>
+                expect(heading('textbooks.learnLanguage')).toBeNull()
+            );
+        }
+    );
+
     it('hides Featured while searching but keeps the banner and Community (#137)', async () => {
         renderExplore('/explore?q=bio');
 
@@ -131,6 +156,22 @@ describe('Explore, logged out', () => {
         ).toBeTruthy();
     });
 
+    it('leads to the textbooks on a server that has them', async () => {
+        const answer = fetchMock.getMockImplementation()!;
+        fetchMock.mockImplementation(async (url) =>
+            url.endsWith('/textbooks/status')
+                ? (Response.json({ enabled: true }) as never)
+                : answer(url)
+        );
+        renderExplore();
+
+        const link = await screen.findByRole('link', {
+            name: 'textbooks.browse',
+        });
+        expect(link.getAttribute('href')).toBe('/textbooks');
+        fetchMock.mockImplementation(answer);
+    });
+
     it('makes only unauthenticated public requests', async () => {
         renderExplore();
 
@@ -139,6 +180,8 @@ describe('Explore, logged out', () => {
 
         expect(fetchMock).toHaveBeenCalled();
         for (const [url, init] of fetchMock.mock.calls) {
+            // Whether the server has textbooks, which needs no account either.
+            if (url.endsWith('/textbooks/status')) continue;
             expect(url).toContain('/public/explore');
             expect(url).not.toContain('get-all-studysets');
             expect(init?.method).toBe('GET');
@@ -162,7 +205,7 @@ describe('Explore, logged out', () => {
         expect(heading('community.heading')).toBeTruthy();
         expect(heading('forYou.heading')).toBeNull();
         expect(
-            screen.queryByRole('button', { name: 'empty.createSet' })
+            screen.queryByRole('link', { name: 'home.createFirstStudySet' })
         ).toBeNull();
     });
 

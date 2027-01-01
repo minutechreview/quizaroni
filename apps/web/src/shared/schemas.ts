@@ -7,10 +7,15 @@ import {
     ASSIGNMENT_TIME_PER_CARD_MAX,
     ASSIGNMENT_TIME_PER_CARD_MIN,
     DEFAULT_ASSIGNMENT_SETTINGS,
+    readImageCredit,
+    readTextbookCredit,
+    readTextbookCredits,
     REPORT_REASONS,
     SUBJECT_IDS,
 } from '@quizaroni/shared-types';
 import type { PublishError } from '@quizaroni/shared-types';
+import { SOCIAL_PROVIDERS } from 'shared/auth/session/providers';
+import { DEFAULT_PRINT_CONFIG } from 'shared/constants';
 import {
     DARK_THEME_IDS,
     LIGHT_THEME_IDS,
@@ -34,17 +39,34 @@ export const SignedURLSchema = FileURLSchema;
 // #endregion
 
 // #region Studyset Schemas
+// Zod drops keys a schema doesn't list. For cards, notes and files that loses
+// data: the next save sends the cards back without the key.
 export const NoteSchema = z.object({
+    createdAt: TimestampSchema.optional().catch(undefined),
     noteUUID: UUIDSchema,
     text: z.string(),
 });
 
+// A credit that can't be read is dropped; the image is still shown.
+const ImageCreditSchema = z.unknown().transform(readImageCredit).optional();
+
+// Any string: a type this version doesn't know must not fail the whole set.
+const ContentTypeSchema = z.string().optional().catch(undefined);
+
+const TextbookCreditsSchema = z
+    .unknown()
+    .transform(readTextbookCredits)
+    .optional();
+
 export const CardFileMetadataSchema = z.object({
     association: z.enum(['term', 'definition']),
+    contentType: ContentTypeSchema,
+    credit: ImageCreditSchema,
     key: z.string(),
     name: z.string(),
     signedURL: SignedURLSchema,
     size: z.number(),
+    uploadedAt: TimestampSchema.optional().catch(undefined),
 });
 
 export const CardSchema = z.object({
@@ -59,30 +81,73 @@ export const CardSchema = z.object({
     textColor: z.string().optional(),
 });
 
+const PrintConfigSchema = z.object({
+    layout: z
+        .enum(['flashcard', 'list', 'grid'])
+        .catch(DEFAULT_PRINT_CONFIG.layout),
+    includeNotes: z.boolean().catch(DEFAULT_PRINT_CONFIG.includeNotes),
+    includeFiles: z.boolean().catch(DEFAULT_PRINT_CONFIG.includeFiles),
+    includeCategories: z
+        .boolean()
+        .catch(DEFAULT_PRINT_CONFIG.includeCategories),
+    showColors: z.boolean().catch(DEFAULT_PRINT_CONFIG.showColors),
+    importantOnly: z.boolean().catch(DEFAULT_PRINT_CONFIG.importantOnly),
+});
+
+// zod drops keys the schema doesn't list, so every setting needs an entry
+// here to survive a load (#197). The server stores settings unchecked, and
+// the settings toggles used to save null, so a bad one falls back rather than
+// failing the whole list.
+// Missing from an older server's answers.
+const SetLanguagesSchema = z
+    .object({
+        termLanguage: z.string().optional(),
+        definitionLanguage: z.string().optional(),
+    })
+    .optional()
+    .catch(undefined);
+
 export const StudysetMetadataSchema = z.object({
     backgroundColorVisible: z.boolean(),
-    cardCountVisible: z.boolean().optional(),
-    contentOnly: z.boolean().optional(),
+    cardCountVisible: z.boolean().optional().catch(true),
+    cardIndexVisible: z.boolean().optional().catch(undefined),
+    contentOnly: z.boolean().optional().catch(undefined),
     customLabelTerminology: z.string(),
     customTerminology: z.string(),
+    definitionLanguage: z.string().optional().catch(undefined),
     labelTerminology: z.string(),
-    notesDrawerInitial: z.string(),
-    notesDrawerPosition: z.enum(['left', 'right']),
+    notesDrawerInitial: z.string().catch('open'),
+    notesDrawerPosition: z.enum(['left', 'right']).catch('right'),
+    notesSortBy: z
+        .enum(['alphabetical', 'date', 'cardOrder'])
+        .optional()
+        .catch(undefined),
+    notesSortDirection: z.enum(['asc', 'desc']).optional().catch(undefined),
+    printConfig: PrintConfigSchema.optional().catch(undefined),
     publiclyViewable: z.boolean(),
+    termLanguage: z.string().optional().catch(undefined),
     terminology: z.string(),
     textColorVisible: z.boolean(),
+    textbook: z
+        .object({ slug: z.string(), chapter: z.number() })
+        .optional()
+        .catch(undefined),
+    viewSetLayout: z.enum(['list', 'grid']).optional().catch(undefined),
 });
 
 export const StudysetSchema = z.object({
     cards: z.array(CardSchema),
     categories: z.array(z.string()),
     createdAt: TimestampSchema,
+    credits: TextbookCreditsSchema,
     description: z.string(),
     favorited: z.boolean().optional(),
     labels: z.array(z.string()),
     lastViewed: TimestampSchema,
     metadata: StudysetMetadataSchema,
     publishedAt: TimestampSchema.optional(),
+    revision: z.number().int().optional(),
+    shareToken: z.string().optional().catch(undefined),
     studysetUUID: UUIDSchema,
     subject: z.enum(SUBJECT_IDS).optional(),
     title: z.string(),
@@ -181,7 +246,7 @@ export const UserMetadataSchema = z.object({
     density: z.enum(['compact', 'standard', 'comfortable']).optional(),
     fontSizeScale: z.number().min(0.75).max(1.5).optional(),
     hapticsEnabled: z.boolean().optional(),
-    homeView: z.enum(['table', 'grid', 'html']),
+    homeView: z.enum(['table', 'grid', 'html', 'folders']),
     lightTheme: z.enum(LIGHT_THEME_IDS).optional(),
     namedColors: z.array(NamedColorSchema),
     notifications: NotificationPreferencesSchema.optional(),
@@ -251,6 +316,8 @@ export const CreateStudysetResponseSchema = z.object({
 // owner's private fields and storage keys are never sent.
 export const PublicCardFileSchema = z.object({
     association: z.enum(['term', 'definition']),
+    contentType: ContentTypeSchema,
+    credit: ImageCreditSchema,
     signedURL: SignedURLSchema,
 });
 
@@ -267,6 +334,8 @@ export const PublicStudysetSchema = z.object({
     subject: z.string().nullable(),
     publishedAt: TimestampSchema.nullable(),
     updatedAt: TimestampSchema.nullable(),
+    credits: TextbookCreditsSchema,
+    languages: SetLanguagesSchema,
     cards: z.array(PublicCardSchema),
 });
 
@@ -288,6 +357,8 @@ export const ExploreSetSummarySchema = z.object({
     username: z.string().nullable(),
     publishedAt: z.string(),
     updatedAt: z.string().nullable(),
+    credits: TextbookCreditsSchema,
+    languages: SetLanguagesSchema,
 });
 
 export const ExploreFeedResponseSchema = z.object({
@@ -329,6 +400,9 @@ const PublishErrorSchema = z.discriminatedUnion('code', [
         actual: z.number(),
     }),
     z.object({ code: z.literal('hidden') }),
+    z.object({ code: z.literal('licenseConflict') }),
+    z.object({ code: z.literal('tooManyPublished'), max: z.number() }),
+    z.object({ code: z.literal('publishRateLimited') }),
 ]) satisfies z.ZodType<PublishError>;
 
 // The reverse of the `satisfies`: a PublishError the schema can't parse
@@ -344,18 +418,39 @@ const StudysetResponseSchema = BaseResponseSchema.extend({
 
 export const UpdateStudysetResponseSchema = StudysetResponseSchema.extend({
     unpublished: z.object({ errors: z.array(PublishErrorSchema) }).optional(),
+    // The save added licenses that can't be combined, so the share link is off.
+    linkTurnedOff: z.literal(true).optional(),
 });
 
 export const PublishStudysetResponseSchema = StudysetResponseSchema;
+
+/** The 409 body when a set can't be deleted because a class assigns it. */
+export const AssignedStudysetsErrorSchema = z.object({
+    code: z.literal('STUDYSET_ASSIGNED'),
+    studysets: z
+        .array(
+            z.object({
+                studysetUUID: z.string(),
+                title: z.string(),
+                classes: z.array(
+                    z.object({ id: z.string(), name: z.string() })
+                ),
+            })
+        )
+        .min(1),
+});
 
 // Notes
 export const CreateNoteRequestSchema = StudysetUUIDPayloadSchema.extend({
     cardUUID: UUIDSchema,
 });
 
-export const CreateNoteResponseSchema = z.object({
+export const CreateNoteResponseSchema = StudysetResponseSchema.extend({
     noteUUID: z.string(),
 });
+
+/** What editing or deleting a note answers with. */
+export const SaveNoteResponseSchema = StudysetResponseSchema;
 
 export const DeleteNoteRequestSchema = StudysetUUIDPayloadSchema.extend({
     cardUUID: UUIDSchema,
@@ -541,8 +636,10 @@ export const TeacherStatusResponseSchema = z.discriminatedUnion('enabled', [
         enabled: z.literal(true),
         // Optional so a newer web app tolerates an older server.
         stream: z.boolean().optional(),
+        leaderboards: z.boolean().optional(),
         policy: z.enum(['admin_approved', 'self_declared']),
         status: TeacherStatusSchema,
+        createdByTeacher: z.boolean().optional(),
     }),
 ]);
 
@@ -585,6 +682,40 @@ export const ClassResponseSchema = z.object({
         joinCode: z.string().nullable(),
         joinCodeEnabled: z.boolean().nullable(),
         joinCodeExpiresAt: TimestampSchema.nullable(),
+        // Only while the instance has leaderboards on.
+        leaderboard: z
+            .object({ enabled: z.boolean(), joined: z.boolean() })
+            .optional(),
+    }),
+});
+
+export const LeaderboardResponseSchema = z.object({
+    leaderboard: z.object({
+        enabled: z.boolean(),
+        joined: z.boolean(),
+        participants: z.number().int(),
+        top: z.array(
+            z.object({
+                place: z.number().int(),
+                name: z.string(),
+                value: z.number(),
+                isYou: z.boolean(),
+            })
+        ),
+        tied: z
+            .object({
+                place: z.number().int(),
+                count: z.number().int(),
+                value: z.number(),
+            })
+            .nullable(),
+        you: z
+            .object({
+                place: z.number().int(),
+                value: z.number(),
+                listed: z.boolean(),
+            })
+            .nullable(),
     }),
 });
 
@@ -735,6 +866,8 @@ export const ClassAssignmentSchema = z.object({
         modes: [...DEFAULT_ASSIGNMENT_SETTINGS.modes],
     })),
     attemptsByViewer: z.number().int().min(0).default(0),
+    // Defaults so a server from before #619 still parses.
+    visibleToStudents: z.boolean().default(true),
 });
 
 export const StudyAssignmentResponseSchema = z.object({
@@ -795,6 +928,18 @@ const AnswerRowResultsSchema = z.object({
 export const AnswerBatchResultSchema = z.object({
     sessions: AnswerRowResultsSchema,
     attempts: AnswerRowResultsSchema,
+});
+
+// Study that counts on class leaderboards.
+export const ActivityScopeSchema = z.object({
+    sets: z.array(
+        z.object({ studysetUUID: z.string(), joinedAt: TimestampSchema })
+    ),
+    now: TimestampSchema,
+});
+
+export const ActivityBatchResultSchema = z.object({
+    results: z.array(z.enum(['stored', 'ignored', 'invalid'])),
 });
 
 // Card review history sync (#289).
@@ -914,6 +1059,116 @@ export const PublishStatusResponseSchema = z.object({ enabled: z.boolean() });
 
 export const FeedbackStatusResponseSchema = z.object({ enabled: z.boolean() });
 
+export const DriveBackupStatusSchema = z.discriminatedUnion('enabled', [
+    z.object({ enabled: z.literal(false) }),
+    z.object({
+        enabled: z.literal(true),
+        connected: z.boolean(),
+        /** Null when Google doesn't share it. */
+        email: z.string().nullable(),
+        lastSuccessAt: z.string().nullable(),
+        nextAttemptAt: z.string().nullable(),
+        running: z.boolean(),
+        /** The last try failed, and the server will try again. */
+        retrying: z.boolean(),
+        problem: z
+            .enum(['reconnect', 'drive_full', 'too_large', 'stale'])
+            .nullable(),
+    }),
+]);
+
+// The browser is sent to this address.
+export const DriveConnectResponseSchema = z.object({
+    url: z.string().startsWith('https://accounts.google.com/'),
+});
+
+export const ImageStatusResponseSchema = z.object({ enabled: z.boolean() });
+
+export const TextbookStatusResponseSchema = z.object({
+    enabled: z.boolean(),
+    // Missing from an older server's answer.
+    courses: z
+        .array(z.object({ slug: z.string(), title: z.string() }))
+        .catch([]),
+});
+
+const TextbookCreditSchema = z.unknown().transform((value, ctx) => {
+    const credit = readTextbookCredit(value);
+    if (credit) return credit;
+    ctx.addIssue({ code: 'custom', message: 'Unusable credit' });
+    return z.NEVER;
+});
+
+const TextbookHeaderSchema = z.object({
+    slug: z.string(),
+    title: z.string(),
+    subject: z.enum(SUBJECT_IDS).catch('other'),
+    credit: TextbookCreditSchema,
+    languages: z
+        .object({ termLanguage: z.string(), definitionLanguage: z.string() })
+        .optional(),
+});
+
+const TextbookSummarySchema = TextbookHeaderSchema.extend({
+    chapters: z.number(),
+    cards: z.number(),
+    skipped: z.number(),
+});
+
+export const TextbookListSchema = z.object({
+    books: z.array(TextbookSummarySchema),
+    // Missing from an older server's answer. A newer one can list a course
+    // this version can't credit, which must not cost the others.
+    languageBooks: z
+        .array(z.unknown())
+        .catch([])
+        .transform((items) =>
+            items.flatMap((item) => {
+                const book = TextbookSummarySchema.safeParse(item);
+                return book.success ? [book.data] : [];
+            })
+        ),
+    unavailable: z.array(z.string()),
+});
+
+export const TextbookSchema = TextbookHeaderSchema.extend({
+    chapters: z.array(
+        z.object({
+            number: z.number(),
+            label: z.string().optional(),
+            title: z.string(),
+            skipped: z.number(),
+            cards: z.array(
+                z.object({ term: z.string(), definition: z.string() })
+            ),
+        })
+    ),
+});
+
+export const ImageSearchPageSchema = z.object({
+    images: z.array(
+        z.object({
+            pageId: z.number(),
+            imageUrl: z.string(),
+            credit: z.object({
+                title: z.string(),
+                author: z.string().optional(),
+                license: z.string(),
+                sourceUrl: z.string(),
+            }),
+        })
+    ),
+    nextCursor: z.string().optional(),
+    // Whether the server left out images that may not suit everyone. Missing
+    // from an older server's answer.
+    hidden: z.boolean().optional(),
+});
+
+export const ReportImageResponseSchema = z.object({
+    // allowed: an admin has already looked at it and decided to show it.
+    status: z.enum(['reported', 'allowed']),
+});
+
 export const SendFeedbackResponseSchema = z.object({ ok: z.literal(true) });
 // #endregion
 
@@ -924,16 +1179,24 @@ export const ReportSetResponseSchema = z.object({
 
 const ReportReasonSchema = z.enum(REPORT_REASONS);
 
+export const HideOwnerSetsResponseSchema = z.object({
+    status: z.literal('hidden'),
+    count: z.number().int(),
+});
+
 export const ReportedSetsResponseSchema = z.object({
     reports: z.array(
         z.object({
             studysetUUID: z.string(),
             title: z.string(),
             listed: z.boolean(),
+            shareToken: z.string().nullable().catch(null),
             owner: z.object({
+                id: z.string(),
                 name: z.string(),
                 username: z.string().nullable(),
                 email: z.string().nullable(),
+                listedSets: z.number().int(),
             }),
             reportCount: z.number().int(),
             reasons: z.array(
@@ -954,8 +1217,77 @@ export const ReportedSetsResponseSchema = z.object({
     ),
 });
 
+export const ReportedImagesResponseSchema = z.object({
+    images: z.array(
+        z.object({
+            pageId: z.number().int(),
+            state: z.enum(['reported', 'hidden', 'allowed']),
+            reportedAt: TimestampSchema,
+        })
+    ),
+});
+
+export const ImageDecisionResponseSchema = z.object({
+    status: z.enum(['hidden', 'allowed']),
+});
+
 export const ReportDecisionResponseSchema = z.object({
     status: z.enum(['hidden', 'unpublished', 'dismissed']),
+});
+// #endregion
+
+// #region Admin User Schemas
+// Drops ids this version doesn't know, so a server with a newer sign-in method
+// doesn't fail the whole response.
+const knownIds = <T extends string>(known: readonly T[]) =>
+    z
+        .array(z.string())
+        .transform((ids) => known.filter((id) => ids.includes(id)));
+
+export const AdminUsersResponseSchema = z.object({
+    users: z.array(
+        z.object({
+            id: z.string(),
+            name: z.string(),
+            username: z.string().nullable(),
+            email: z.string().nullable(),
+            role: z.string(),
+            joinedAt: TimestampSchema,
+            methods: knownIds(['password', ...SOCIAL_PROVIDERS]),
+            studysets: z.number().int(),
+            listedSets: z.number().int(),
+            bannedAt: TimestampSchema.nullable(),
+        })
+    ),
+    total: z.number().int(),
+    nextCursor: z.string().optional(),
+});
+
+export const BanUserResponseSchema = z.object({
+    status: z.literal('banned'),
+    hidden: z.number().int(),
+});
+
+export const UnbanUserResponseSchema = z.object({
+    status: z.literal('unbanned'),
+});
+
+export const UserDeletionInfoSchema = z.object({
+    name: z.string(),
+    username: z.string().nullable(),
+    email: z.string().nullable(),
+    studysets: z.number().int(),
+    publishedStudysets: z.number().int(),
+    handedOverStudysets: z.number().int(),
+    ownedClasses: z.number().int(),
+    classStudents: z.number().int(),
+    reauth: z.enum(['password', 'recent-sign-in']),
+    recentSignInSecondsLeft: z.number(),
+    providers: knownIds(SOCIAL_PROVIDERS),
+});
+
+export const DeleteUserResponseSchema = z.object({
+    status: z.literal('deleted'),
 });
 // #endregion
 
@@ -968,6 +1300,19 @@ export const AccountDeletionInfoSchema = z.object({
     lastAdmin: z.boolean(),
     studysets: z.number(),
     publishedStudysets: z.number(),
+    // Defaults so a server from before #619 still parses.
+    handedOverStudysets: z.number().default(0),
+});
+// #endregion
+
+// #region Instance Branding Schemas
+export const BrandingSchema = z.object({
+    name: z.string().nullable(),
+    // Always a data: URL, never an address to fetch from.
+    logo: z
+        .string()
+        .regex(/^data:image\/(?:png|jpeg|webp);base64,/)
+        .nullable(),
 });
 // #endregion
 
@@ -975,5 +1320,10 @@ export const AccountDeletionInfoSchema = z.object({
 export const AuthProvidersResponseSchema = z.object({
     providers: z.array(z.string()),
     registrationOpen: z.boolean(),
+    // Missing from servers that don't have the age check yet.
+    ageCheck: z.enum(['off', 'needed', 'passed', 'failed']).catch('off'),
+    // Only from servers with an OIDC provider.
+    oidcName: z.string().optional(),
+    oidcSignUp: z.boolean().optional(),
 });
 // #endregion

@@ -35,6 +35,11 @@ test.beforeAll(async ({ browser }) => {
             })),
         },
     });
+    await post(page, 'studysets/update-studyset', {
+        studysetUUID: studyset.studysetUUID,
+        updates: { notesDrawerInitial: 'open' },
+        isMetadataUpdate: true,
+    });
     setId = studyset.studysetUUID;
     cookies = await context.cookies();
     await context.close();
@@ -71,14 +76,14 @@ const brokenWords = (page: Page) =>
 const expectWholeWords = async (page: Page, where: string) => {
     await expect
         .poll(async () => (await brokenWords(page)).titles, { message: where })
-        .toBe(5);
+        .toBe(4);
     expect((await brokenWords(page)).broken, where).toEqual([]);
 };
 
 // One page load per language, resized in place: every load checks the session,
 // and the auth rate limit counts those across every smoke file that doesn't
-// send its own address. A new set opens its notes drawer on wide screens, which
-// leaves the study modes column at its narrowest.
+// send its own address. The set opens its notes panel on wide screens, which leaves
+// the study modes column at its narrowest.
 for (const lng of ['en', 'de', 'es', 'fr', 'pt-BR']) {
     test(lng, async ({ page }) => {
         await page.addInitScript(
@@ -93,7 +98,7 @@ for (const lng of ['en', 'de', 'es', 'fr', 'pt-BR']) {
         await expect(drawer).toBeVisible();
         await expectWholeWords(page, '1280px, notes open');
 
-        await drawer.getByTestId('CloseIcon').click();
+        await drawer.getByTestId('ChevronRightIcon').click();
         await expect(drawer).toHaveCount(0);
         await expectWholeWords(page, '1280px, notes closed');
 

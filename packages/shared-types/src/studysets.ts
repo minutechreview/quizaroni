@@ -1,6 +1,8 @@
 import type { Timestamp, UUID } from './primitives';
 import type { CardFileMetadata } from './files';
 import type { SubjectId } from './subjects';
+import type { SetLanguages } from './setLanguages';
+import type { TextbookCredit } from './textbookCredit';
 
 export type ViewSetLayout = 'list' | 'grid';
 
@@ -31,7 +33,7 @@ export type PrintConfig = {
     importantOnly: boolean;
 };
 
-export type StudysetMetadata = {
+export type StudysetMetadata = SetLanguages & {
     backgroundColorVisible: boolean;
     contentOnly?: boolean;
     cardCountVisible?: boolean;
@@ -47,6 +49,8 @@ export type StudysetMetadata = {
     publiclyViewable: boolean;
     terminology: string;
     textColorVisible: boolean;
+    /** The textbook chapter the set was made from. */
+    textbook?: { slug: string; chapter: number };
     viewSetLayout?: ViewSetLayout;
 };
 
@@ -60,12 +64,18 @@ export type StudysetBase = {
     cards: Card[];
     categories: string[];
     createdAt: Timestamp;
+    /** The open textbooks its cards came from. A save can only add to them. */
+    credits?: TextbookCredit[];
     description: string;
     favorited?: boolean;
     labels: string[];
     lastViewed: Timestamp;
     metadata: StudysetMetadata;
     publishedAt?: Timestamp;
+    /** Counts content changes; a save names the one it was built from. */
+    revision?: number;
+    /** Set while anyone with the link can open it. Owner only. */
+    shareToken?: string;
     studysetUUID: UUID;
     subject?: SubjectId;
     title: string;

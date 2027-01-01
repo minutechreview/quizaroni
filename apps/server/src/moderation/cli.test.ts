@@ -33,6 +33,7 @@ import {
 } from './cli';
 
 const ID = '0b9f4c1e-8f3a-4d2b-9c7e-1a2b3c4d5e6f';
+const TOKEN = '0123456789abcdef0123456789abcdef';
 const UNKNOWN_ID = '00000000-0000-4000-8000-000000000000';
 const CARDS = Array.from({ length: 4 }, (_, i) => ({
     cardUUID: `c${i}`,
@@ -93,6 +94,8 @@ describe('arguments', () => {
         ['a bad id', 'feature', ['not-an-id']],
         ['an unknown flag', 'feature', [ID, '--force']],
         ['unpublish --clear', 'unpublish', [ID, '--clear']],
+        ['unpublish --owner', 'unpublish', [ID, '--owner']],
+        ['hide --owner --clear', 'hide', [ID, '--owner', '--clear']],
         ['an empty --data-dir', 'feature', [ID, '--data-dir', '']],
     ])('%s is a usage error', (_name, command, argv) => {
         const r = run(command, argv);
@@ -114,6 +117,8 @@ test('parseSetRef', () => {
     expect(parseSetRef(` ${ID} `)).toBe(ID);
     expect(parseSetRef(`https://q.example/view/${ID}`)).toBe(ID);
     expect(parseSetRef(`https://q.example/view/${ID}/`)).toBe(ID);
+    expect(parseSetRef(TOKEN)).toBe(TOKEN);
+    expect(parseSetRef(`https://q.example/view/${TOKEN}`)).toBe(TOKEN);
     expect(parseSetRef(ID.toUpperCase())).toBeUndefined();
     expect(parseSetRef('https://q.example/explore')).toBeUndefined();
     expect(parseSetRef('https://q.example/view/%E0')).toBeUndefined();
@@ -254,7 +259,7 @@ describe('alongside a running app', () => {
         const again = cli('unpublish');
         expect(again.code).toBe(0);
         expect(again.out).toContain(
-            'is not published. Any open reports on it were cleared.'
+            'is not published or shared by link. Any open reports on it were cleared.'
         );
         expect((await ownerPublish()).status).toBe(200);
         expect(await ids(h)).toContain(id);
@@ -271,6 +276,56 @@ describe('alongside a running app', () => {
         expect(cli('hide', '--clear').code).toBe(0);
         expect((await ownerPublish()).status).toBe(200);
         expect(await ids(h)).toContain(id);
+    });
+
+    test('a share link names the set it opens', async () => {
+        const h = (harness = await createRouteHarness());
+        const { cookie } = await signUp(h);
+        const id = (await createSet(h, cookie)).studysetUUID;
+        const { studyset: shared } = await okJson<{
+            studyset: { shareToken: string };
+        }>(post(h, '/share-studyset', { cookie, body: { studysetUUID: id } }));
+        const link = `https://q.example/view/${shared.shareToken}`;
+        const open = () =>
+            apiGet(h, `/api/public/studyset/${shared.shareToken}`);
+        const cli = (command: ModerationCommand) =>
+            run(command, [link, '--data-dir', h.dataDir]);
+
+        expect((await open()).status).toBe(200);
+        const r = cli('unpublish');
+        expect(r.code).toBe(0);
+        expect(r.out).toContain(`Unpublished ${id}`);
+        expect((await open()).status).toBe(404);
+        // The link is gone, so it names nothing any more.
+        const again = cli('hide');
+        expect(again.code).toBe(1);
+        expect(again.err).toContain('No study set with the share link');
+    });
+
+    test("hide --owner takes down every listed set of the set's owner", async () => {
+        const h = (harness = await createRouteHarness());
+        const a = await signUp(h);
+        const b = await signUp(h);
+        const first = await publishListed(h, a.cookie);
+        const second = await publishListed(h, a.cookie);
+        const other = await publishListed(h, b.cookie);
+        const hideAll = (id: string) =>
+            run('hide', [id, '--owner', '--data-dir', h.dataDir]);
+
+        const r = hideAll(first);
+        expect(r.code).toBe(0);
+        expect(r.out).toContain('Hid 2 public sets');
+        expect(r.out.split('\n')).toContain(first);
+        expect(r.out.split('\n')).toContain(second);
+        expect(r.out).toContain('quizaroni hide --clear');
+        expect(await ids(h)).toEqual([other]);
+
+        const again = hideAll(first);
+        expect(again.code).toBe(0);
+        expect(again.out).toContain('has no public sets; nothing changed.');
+        const unknown = hideAll(UNKNOWN_ID);
+        expect(unknown.code).toBe(1);
+        expect(unknown.err).toContain('No study set');
     });
 
     test('feature refuses a private set and an unknown id', async () => {

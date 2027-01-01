@@ -1,11 +1,15 @@
+import { eq } from 'drizzle-orm';
 import { Hono } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import { z } from 'zod';
 import type { AuthHandle } from '../auth/auth';
+import { BRANDING_BODY_LIMIT_BYTES, saveBranding } from '../branding/branding';
 import { normalizeEmail } from '../config';
 import type { Db } from '../db';
+import { user } from '../db/schema';
 import { requireFeature } from '../http/feature-gate';
 import { INVALID_JSON, readJsonBody } from '../http/json-body';
+import { decideReportedImage, listReportedImages } from '../images/reports';
 import { noStore, requireAdmin, type SessionEnv } from '../http/session';
 import {
     createInvite,
@@ -18,13 +22,20 @@ import {
 } from '../invites/invites';
 import type { Mailer } from '../mail/mailer';
 import { inviteMessage } from '../mail/messages';
-import { hideSet, unpublishSet } from '../moderation/moderation';
+import {
+    hideOwnerSets,
+    hideSet,
+    logHiddenSets,
+    unpublishSet,
+} from '../moderation/moderation';
 import { deleteReports, listReportedSets } from '../reports/reports';
 import {
     approveTeacher,
     declineTeacher,
     listTeacherRequests,
 } from '../teachers/teachers';
+import type { AccountRemover } from '../users/delete-account';
+import { adminUserRoutes } from './user-routes';
 
 const BODY_LIMIT_BYTES = 16 * 1024;
 
@@ -39,6 +50,8 @@ export function adminRoutes(deps: {
     auth: AuthHandle;
     mailer: Mailer;
     classes: boolean;
+    removeAccount: AccountRemover;
+    onBanned: (userId: string) => void;
 }): Hono<SessionEnv> {
     const { db, mailer } = deps;
     const routes = new Hono<SessionEnv>();
@@ -54,6 +67,26 @@ export function adminRoutes(deps: {
             maxSize: BODY_LIMIT_BYTES,
             onError: (c) => c.json({ message: 'Payload too large' }, 413),
         })
+    );
+
+    routes.route('/users', adminUserRoutes(deps));
+
+    routes.put(
+        '/branding',
+        bodyLimit({
+            maxSize: BRANDING_BODY_LIMIT_BYTES,
+            onError: (c) => c.json({ message: 'Payload too large' }, 413),
+        }),
+        async (c) => {
+            const body = await readJsonBody(c);
+            if (body === INVALID_JSON) {
+                return c.json({ message: 'Invalid JSON' }, 400);
+            }
+            const result = saveBranding(db, body, new Date());
+            return result.ok
+                ? c.json(result.branding)
+                : c.json({ message: result.message }, 400);
+        }
     );
 
     routes.get('/invites', (c) => c.json({ invites: listInvites(db) }));
@@ -95,6 +128,35 @@ export function adminRoutes(deps: {
             ? c.json({ status: 'dismissed' })
             : c.json({ message: 'Not found' }, 404)
     );
+
+    // On even while image search is off, so decisions can still be changed.
+    routes.get('/image-reports', (c) =>
+        c.json({ images: listReportedImages(db) })
+    );
+
+    for (const [action, state] of [
+        ['hide', 'hidden'],
+        ['show', 'allowed'],
+    ] as const) {
+        routes.post(`/image-reports/:pageId{[0-9]+}/${action}`, (c) =>
+            decideReportedImage(db, Number(c.req.param('pageId')), state)
+                ? c.json({ status: state })
+                : c.json({ message: 'Not found' }, 404)
+        );
+    }
+
+    routes.post('/users/:userId/hide-sets', (c) => {
+        const id = c.req.param('userId');
+        const owner = db
+            .select({ id: user.id })
+            .from(user)
+            .where(eq(user.id, id))
+            .get();
+        if (!owner) return c.json({ message: 'Not found' }, 404);
+        const hidden = hideOwnerSets(db, id);
+        logHiddenSets(hidden);
+        return c.json({ status: 'hidden', count: hidden.length });
+    });
 
     routes.post('/invites', async (c) => {
         const body = await readJsonBody(c);

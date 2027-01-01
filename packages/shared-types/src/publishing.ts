@@ -1,7 +1,10 @@
 export type PublishError =
     | { code: 'invalidSubject' }
     | { code: 'notEnoughCards'; required: number; actual: number }
-    | { code: 'hidden' };
+    | { code: 'hidden' }
+    | { code: 'licenseConflict' }
+    | { code: 'tooManyPublished'; max: number }
+    | { code: 'publishRateLimited' };
 
 export type PublishErrorCode = PublishError['code'];
 

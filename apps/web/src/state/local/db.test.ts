@@ -1,30 +1,11 @@
 import 'fake-indexeddb/auto';
 import Dexie from 'dexie';
-import {
-    afterAll,
-    afterEach,
-    beforeAll,
-    describe,
-    expect,
-    it,
-} from 'vite-plus/test';
+import { afterEach, describe, expect, it } from 'vite-plus/test';
 import { getDatabase, resetDatabase } from './db';
 import { GAMIFICATION_DB_ID } from 'shared/constants';
 import { createInitialGamificationState } from 'shared/utilities/gamification';
 import { newProgress } from 'shared/utilities/srs';
-
-// Assigning TZ re-reads the zone; deleting it does not, so restore by name.
-const useTimeZone = (zone: string) => {
-    const host = Intl.DateTimeFormat().resolvedOptions().timeZone;
-    let previous: string | undefined;
-    beforeAll(() => {
-        previous = process.env.TZ;
-        process.env.TZ = zone;
-    });
-    afterAll(() => {
-        process.env.TZ = previous ?? host;
-    });
-};
+import { useTimeZone } from '../../testing/useTimeZone';
 
 // Schema and SM-2 rows as stored before the FSRS migration.
 async function seedV4(): Promise<void> {
@@ -139,7 +120,7 @@ describe('Dexie v5 FSRS migration', () => {
         await seedV4();
         const db = getDatabase();
         await db.open();
-        expect(db.verno).toBe(10);
+        expect(db.verno).toBe(12);
 
         const c1 = await db.cardProgress.get('c1');
         const c2 = await db.cardProgress.get('c2');
@@ -171,12 +152,13 @@ describe('Dexie v5 FSRS migration', () => {
         expect(due.map((p) => p.cardUUID)).toEqual(['c1']);
     });
 
-    it('opens a fresh install at v10', async () => {
+    it('opens a fresh install at v12', async () => {
         const db = getDatabase();
         await db.open();
-        expect(db.verno).toBe(10);
+        expect(db.verno).toBe(12);
         expect(await db.cardProgress.count()).toBe(0);
         expect(await db.offlineSets.count()).toBe(0);
+        expect(await db.pendingGrades.count()).toBe(0);
 
         const row = {
             ...newProgress('x'),
@@ -197,7 +179,7 @@ describe('Dexie v6 local-day streak migration', () => {
             await seedV5('2026-01-01', Date.parse('2026-01-01T23:00:00Z'));
             const db = getDatabase();
             await db.open();
-            expect(db.verno).toBe(10);
+            expect(db.verno).toBe(12);
             expect(await db.gamification.get(GAMIFICATION_DB_ID)).toMatchObject(
                 { lastStudyDate: '2026-01-02', currentStreak: 4 }
             );
@@ -235,7 +217,7 @@ describe('Dexie v7 class sets', () => {
         await seedV6('2026-01-01');
         const db = getDatabase();
         await db.open();
-        expect(db.verno).toBe(10);
+        expect(db.verno).toBe(12);
         expect(
             (await db.gamification.get(GAMIFICATION_DB_ID))?.lastStudyDate
         ).toBe('2026-01-01');
@@ -267,7 +249,7 @@ describe('Dexie v8 answer queue', () => {
 
         const db = getDatabase();
         await db.open();
-        expect(db.verno).toBe(10);
+        expect(db.verno).toBe(12);
         expect(await db.classSets.get('s1')).toMatchObject({ _cachedAt: 1 });
         expect(await db.answerSessions.count()).toBe(0);
         expect(await db.answerAttempts.count()).toBe(0);
@@ -304,7 +286,7 @@ describe('Dexie v9 card progress sync', () => {
 
         const db = getDatabase();
         await db.open();
-        expect(db.verno).toBe(10);
+        expect(db.verno).toBe(12);
         expect(await db.cardProgress.get('c1')).toEqual(row);
         expect(await db.cardProgressResets.count()).toBe(0);
         expect(await db.syncMeta.count()).toBe(0);
@@ -337,8 +319,88 @@ describe('Dexie v10 offline sets', () => {
 
         const db = getDatabase();
         await db.open();
-        expect(db.verno).toBe(10);
+        expect(db.verno).toBe(12);
         expect(await db.classSets.get('s1')).toMatchObject({ _cachedAt: 1 });
         expect(await db.offlineSets.count()).toBe(0);
+    });
+});
+
+describe('Dexie v11 pending grades', () => {
+    it('adds an empty pendingGrades table and keeps v10 progress', async () => {
+        const v10 = new Dexie('quizaroni_v1');
+        v10.version(10).stores({
+            studysets:
+                'studysetUUID, userUUID, _syncStatus, _lastModified, labels, lastViewed',
+            users: 'userUUID, _syncStatus, _lastModified',
+            sessions: 'sessionUUID, studysetUUID, completedAt, _syncStatus',
+            cardProgress:
+                'cardUUID, studysetUUID, nextReview, _syncStatus, [studysetUUID+nextReview]',
+            gamification: 'id',
+            customAchievements: 'id, unlockedAt',
+            aiChatHistory: 'studysetUUID, updatedAt',
+            classSets: 'studysetUUID, _cachedAt',
+            classSetOverlays: '[userUUID+studysetUUID], userUUID',
+            answerSessions: 'id, userId',
+            answerAttempts: 'id, sessionId, userId, _createdAt',
+            cardProgressResets: 'studysetUUID',
+            syncMeta: 'key',
+            offlineSets: 'studysetUUID, _cachedAt',
+            syncQueue: '++id, entityType, entityId, createdAt',
+        });
+        const row = {
+            ...newProgress('c1'),
+            studysetUUID: 's1',
+            _syncStatus: 'pending' as const,
+            _lastModified: 1,
+        };
+        await v10.table('cardProgress').put(row);
+        v10.close();
+
+        const db = getDatabase();
+        await db.open();
+        expect(db.verno).toBe(12);
+        expect(await db.cardProgress.get('c1')).toEqual(row);
+        expect(await db.pendingGrades.count()).toBe(0);
+    });
+});
+
+describe('Dexie v12 leaderboard activity', () => {
+    it('adds empty activity tables and keeps v11 data', async () => {
+        const v11 = new Dexie('quizaroni_v1');
+        v11.version(11).stores({
+            studysets:
+                'studysetUUID, userUUID, _syncStatus, _lastModified, labels, lastViewed',
+            users: 'userUUID, _syncStatus, _lastModified',
+            sessions: 'sessionUUID, studysetUUID, completedAt, _syncStatus',
+            cardProgress:
+                'cardUUID, studysetUUID, nextReview, _syncStatus, [studysetUUID+nextReview]',
+            gamification: 'id',
+            customAchievements: 'id, unlockedAt',
+            aiChatHistory: 'studysetUUID, updatedAt',
+            classSets: 'studysetUUID, _cachedAt',
+            classSetOverlays: '[userUUID+studysetUUID], userUUID',
+            answerSessions: 'id, userId',
+            answerAttempts: 'id, sessionId, userId, _createdAt',
+            cardProgressResets: 'studysetUUID',
+            syncMeta: 'key',
+            offlineSets: 'studysetUUID, _cachedAt',
+            pendingGrades: '++id, studysetUUID',
+            syncQueue: '++id, entityType, entityId, createdAt',
+        });
+        const row = {
+            ...newProgress('c1'),
+            studysetUUID: 's1',
+            _syncStatus: 'pending' as const,
+            _lastModified: 1,
+        };
+        await v11.table('cardProgress').put(row);
+        v11.close();
+
+        const db = getDatabase();
+        await db.open();
+        expect(db.verno).toBe(12);
+        expect(await db.cardProgress.get('c1')).toEqual(row);
+        expect(await db.activityQueue.count()).toBe(0);
+        expect(await db.activityScope.count()).toBe(0);
     });
 });

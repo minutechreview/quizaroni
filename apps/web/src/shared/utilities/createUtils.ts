@@ -1,6 +1,15 @@
-import type { TODO, Card, CardFileMetadata, UUID } from 'shared/types';
+import type {
+    TODO,
+    Card,
+    CardFileMetadata,
+    Studyset,
+    UUID,
+} from 'shared/types';
+import type { SetLanguages } from '@quizaroni/shared-types';
 import { EMPTY_CARD } from '../constants';
 import { Dispatch, SetStateAction } from 'react';
+import { swapSides } from './cardSides';
+import { same } from './mergeStudyset';
 import { randomUUID } from './uuid';
 
 type CommonCardUtility = {
@@ -27,11 +36,40 @@ export const generateEmptyCard = (): Card => {
 export const generateEmptyCards = (count: number): Card[] =>
     Array.from({ length: Math.max(0, Math.floor(count)) }, generateEmptyCard);
 
+/** A card as it was last rendered, and its position in the list. */
+export type CardPlace = { card: Card; at: number };
+
 /**
- * True when both id lists hold the same ids in the same order.
+ * Where a card is in the list, or -1. The position goes first: the list can
+ * hold two cards with one UUID (#382), or even the same object twice.
  */
-export const sameIds = (a: readonly string[], b: readonly string[]): boolean =>
-    a.length === b.length && a.every((id, i) => id === b[i]);
+export const cardIndex = (cards: Card[], { card, at }: CardPlace): number => {
+    if (cards[at]?.cardUUID === card.cardUUID) return at;
+    const same = cards.indexOf(card);
+    return same >= 0
+        ? same
+        : cards.findIndex(({ cardUUID }) => cardUUID === card.cardUUID);
+};
+
+export type EditorForm = Pick<
+    Studyset,
+    'title' | 'description' | 'labels' | 'cards'
+> & { languages: Required<SetLanguages> };
+
+/**
+ * Whether the editor's form differs from the copy it was filled from. Cards
+ * nobody edited keep their object, so the reference check keeps a keystroke
+ * on a large set cheap.
+ */
+export const formChanged = (form: EditorForm, saved: EditorForm): boolean =>
+    form.title !== saved.title ||
+    form.description !== saved.description ||
+    !same(form.labels, saved.labels) ||
+    !same(form.languages, saved.languages) ||
+    form.cards.length !== saved.cards.length ||
+    form.cards.some(
+        (card, i) => card !== saved.cards[i] && !same(card, saved.cards[i])
+    );
 
 type DeleteCardParams = ActionsStackBaseProps & CardUtilityWithIndex;
 /**
@@ -46,14 +84,25 @@ export const deleteCard = ({
 }: DeleteCardParams): void => {
     const newCreatedSetCards = [...createdSetCards];
     const cardBeingDeleted = newCreatedSetCards[index];
+    const previous = newCreatedSetCards[index - 1];
+    const next = newCreatedSetCards[index + 1];
     newCreatedSetCards.splice(index, 1);
     setStateCallback(newCreatedSetCards);
 
     const newActionsStack = [...actionsStack].concat({
         actionType: 'deleteCard',
-        undoCallback: (createdSetCards: TODO[], setStateCallback: TODO) => {
+        undoCallback: (createdSetCards: Card[], setStateCallback: TODO) => {
+            // Dragging or reversing the list can move both neighbours. Prefer
+            // the previous one, even if it was edited in the meantime.
+            // An old position may now hold a different card with the same
+            // UUID (#382). Look for the original object before its UUID.
+            const neighbour = (card?: Card) =>
+                card ? cardIndex(createdSetCards, { card, at: -1 }) : -1;
+            const before = neighbour(previous);
+            const after = neighbour(next);
             const newCreatedSetCards = [...createdSetCards];
-            newCreatedSetCards.splice(index, 0, cardBeingDeleted);
+            const at = before >= 0 ? before + 1 : after >= 0 ? after : index;
+            newCreatedSetCards.splice(at, 0, cardBeingDeleted);
             setStateCallback(newCreatedSetCards);
         },
         redoCallback: (createdSetCards: TODO[], setStateCallback: TODO) => {
@@ -107,6 +156,10 @@ export const handleReverse = ({
     setStateCallback([...createdSetCards].reverse());
 };
 
+/** No text on either side and no files. */
+export const isEmptyCard = (card: Card): boolean =>
+    !card.term?.trim() && !card.definition?.trim() && !card.files?.length;
+
 type SwapCardParams = CardUtilityWithIndex;
 /**
  * Handles the swapping of a card's term and definition
@@ -118,31 +171,8 @@ export const swapCard = ({
     index,
 }: SwapCardParams): void => {
     const newCreatedSetCards = [...createdSetCards];
-    const selectedCard = newCreatedSetCards[index];
-    newCreatedSetCards[index] = {
-        ...selectedCard,
-        term: selectedCard.definition,
-        definition: selectedCard.term,
-    };
+    newCreatedSetCards[index] = swapSides(newCreatedSetCards[index]);
     setStateCallback(newCreatedSetCards);
-};
-
-/**
- * Handles the swapping of all the cards
- */
-export const swapAllCards = ({
-    createdSetCards,
-    setStateCallback,
-}: CommonCardUtility): void => {
-    const swappedCards = createdSetCards.map((card) => {
-        const { definition, term } = card;
-        return {
-            ...card,
-            term: definition,
-            definition: term,
-        };
-    });
-    setStateCallback(swappedCards);
 };
 
 type AddCardParams = ActionsStackBaseProps & {
@@ -169,11 +199,14 @@ export const addCard = ({
 
     const newActionsStack = [...actionsStack].concat({
         actionType: 'addCard',
-        undoCallback: (createdSetCards: TODO[], setStateCallback: TODO) => {
-            const newCreatedSetCards = [...createdSetCards].filter(
-                (value) => value.cardUUID !== cardToAdd.cardUUID
-            );
-            setStateCallback(newCreatedSetCards);
+        undoCallback: (cards: Card[], setStateCallback: TODO) => {
+            // There's no redo. Only remove this card if it is still blank,
+            // including files, colours and any other edits.
+            const at = cardIndex(cards, { card: cardToAdd, at: indexToUse });
+            if (at < 0 || !same(cards[at], cardToAdd)) return;
+            const remaining = [...cards];
+            remaining.splice(at, 1);
+            setStateCallback(remaining);
         },
     });
     setActionsStack(newActionsStack);
@@ -189,7 +222,8 @@ export const addFileToCard = (
     file: CardFileMetadata
 ): Card[] =>
     cards.map((card) =>
-        card.cardUUID === cardUUID
+        card.cardUUID === cardUUID &&
+        !card.files?.some(({ key }) => key === file.key)
             ? { ...card, files: [...(card.files ?? []), file] }
             : card
     );

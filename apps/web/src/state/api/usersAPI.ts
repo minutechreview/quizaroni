@@ -3,13 +3,14 @@ import {
     useMutation,
     useQueryClient,
     UseQueryOptions,
+    type NetworkMode,
 } from '@tanstack/react-query';
 import {
     BASE_API_URL,
     fetchJson,
     getCommonPostRequestProps,
 } from './apiClient';
-import { SOCIAL_PROVIDERS } from 'shared/auth/session/sessionClient';
+import { SOCIAL_PROVIDERS } from 'shared/auth/session/providers';
 import { downloadObjectAsJSON } from 'shared/utilities/general';
 import { validate } from 'shared/validation';
 import {
@@ -90,9 +91,23 @@ export const useAccountDeletionInfo = (enabled: boolean) =>
         refetchOnWindowFocus: false,
     });
 
-export const useUpdateUserMetadata = () => {
+export const USER_METADATA_SAVE_KEY = ['user', 'metadata'];
+
+type UseUpdateUserMetadataOptions = {
+    /**
+     * By default an offline save waits for the connection. 'always' makes it
+     * fail at once, so the caller can say it isn't saved.
+     */
+    networkMode?: NetworkMode;
+};
+
+export const useUpdateUserMetadata = ({
+    networkMode,
+}: UseUpdateUserMetadataOptions = {}) => {
     const queryClient = useQueryClient();
     return useMutation({
+        networkMode,
+        mutationKey: USER_METADATA_SAVE_KEY,
         mutationFn: async ({ updates }: UpdateUserMetadataRequest) => {
             const data = await fetchJson(
                 `${BASE_API_URL}/users/update-metadata`,
@@ -201,6 +216,8 @@ export const useUploadProfilePicture = () => {
 export const useUpdateNotificationPreferences = () => {
     const queryClient = useQueryClient();
     return useMutation({
+        // One at a time, so the last of several quick changes is the one kept.
+        scope: { id: 'notification-preferences' },
         mutationFn: async ({
             updates,
         }: UpdateNotificationPreferencesRequest) => {

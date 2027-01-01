@@ -18,11 +18,13 @@ import { Link as RouterLink } from 'react-router-dom';
 import {
     type ReportedSet,
     useDismissReports,
+    useHideOwnerSets,
     useHideReportedSet,
     useReportedSets,
     useUnpublishReportedSet,
 } from 'state/api/adminAPI';
 import { usePublishEnabled } from 'state/api/publishAPI';
+import { ownerLabel } from './ownerLabel';
 
 const NAMESPACES = ['admin', 'common', 'explore'] as const;
 
@@ -31,6 +33,7 @@ type ItemProps = {
     title: string;
     busy: boolean;
     onHide: (button: HTMLElement) => void;
+    onHideOwner: (button: HTMLElement) => void;
     onUnpublish: () => void;
     onDismiss: () => void;
 };
@@ -40,14 +43,18 @@ const ReportedSetItem = ({
     title,
     busy,
     onHide,
+    onHideOwner,
     onUnpublish,
     onDismiss,
 }: ItemProps) => {
     const { t } = useTranslation(NAMESPACES);
-    // `listed` is what the database says; with publishing off, the public
-    // page is unavailable all the same.
-    const viewable = usePublishEnabled() !== false && set.listed;
-    const { name, username, email } = set.owner;
+    // What the database says; with publishing off, the public page is
+    // unavailable all the same.
+    const isPublic = set.listed || set.shareToken !== null;
+    const viewable = usePublishEnabled() !== false && isPublic;
+    const publicRef = set.listed ? set.studysetUUID : set.shareToken;
+    const { name, username, email, listedSets } = set.owner;
+    const hasOtherListedSets = listedSets > (isPublic ? 1 : 0);
 
     return (
         <Paper variant="outlined" sx={{ p: 2 }} component="li">
@@ -67,7 +74,7 @@ const ReportedSetItem = ({
                         {viewable ? (
                             <Link
                                 component={RouterLink}
-                                to={`/view/${set.studysetUUID}`}
+                                to={`/view/${publicRef}`}
                             >
                                 {title}
                             </Link>
@@ -136,7 +143,20 @@ const ReportedSetItem = ({
                     >
                         {t('reports.hide')}
                     </Button>
-                    {set.listed && (
+                    {hasOtherListedSets && (
+                        <Button
+                            size="small"
+                            color="error"
+                            disabled={busy}
+                            onClick={(e) => onHideOwner(e.currentTarget)}
+                            aria-label={t('reports.hideOwnerFor', {
+                                name: ownerLabel(set.owner),
+                            })}
+                        >
+                            {t('reports.hideOwner')}
+                        </Button>
+                    )}
+                    {isPublic && (
                         <Button
                             size="small"
                             disabled={busy}
@@ -160,7 +180,12 @@ const ReportedSetItem = ({
     );
 };
 
-type Target = { studysetUUID: string; title: string };
+type SetTarget = { studysetUUID: string; title: string };
+type ConfirmTarget =
+    | ({ kind: 'set' } & SetTarget)
+    | { kind: 'owner'; userId: string; name: string; total: number };
+
+type Callbacks = { onSuccess?: () => void; onSettled?: () => void };
 
 // Reports on public sets (#570). Every action closes all of a set's reports,
 // so its item leaves the list.
@@ -168,32 +193,60 @@ const ReportsSection = () => {
     const { t } = useTranslation(NAMESPACES);
     const reports = useReportedSets();
     const hide = useHideReportedSet();
+    const hideOwner = useHideOwnerSets();
     const unpublish = useUnpublishReportedSet();
     const dismiss = useDismissReports();
-    const decisions = [hide, unpublish, dismiss];
+    const decisions = [hide, hideOwner, unpublish, dismiss];
     const busy = decisions.some((d) => d.isPending);
 
     const headingRef = useRef<HTMLHeadingElement>(null);
-    const hideButtonRef = useRef<HTMLElement | null>(null);
+    const confirmButtonRef = useRef<HTMLElement | null>(null);
     const [done, setDone] = useState('');
     // Kept until the dialog has faded out, so the name doesn't vanish early.
-    const [hideTarget, setHideTarget] = useState<Target | null>(null);
+    const [target, setTarget] = useState<ConfirmTarget | null>(null);
     const [confirming, setConfirming] = useState(false);
+    const confirmed = target?.kind === 'owner' ? hideOwner : hide;
 
-    const decide = (
-        decision: typeof hide,
-        { studysetUUID, title }: Target,
-        o: { onSuccess?: () => void; onSettled?: () => void } = {}
-    ) => {
-        if (busy) return;
+    const start = () => {
+        if (busy) return false;
         setDone('');
         for (const d of decisions) d.reset();
+        return true;
+    };
+    const decide = (
+        decision: typeof hide,
+        { studysetUUID, title }: SetTarget,
+        o: Callbacks
+    ) => {
+        if (!start()) return;
         decision.mutate(studysetUUID, {
             onSuccess: ({ status }) => {
                 setDone(t(`reports.${status}`, { title }));
                 o.onSuccess?.();
             },
             onSettled: o.onSettled,
+        });
+    };
+    const askFirst = (button: HTMLElement, next: ConfirmTarget) => {
+        confirmButtonRef.current = button;
+        // onExited reads them; Cancel isn't a success.
+        hide.reset();
+        hideOwner.reset();
+        setTarget(next);
+        setConfirming(true);
+    };
+    const confirm = () => {
+        if (!target) return;
+        const onSettled = () => setConfirming(false);
+        if (target.kind === 'set') {
+            decide(hide, target, { onSettled });
+            return;
+        }
+        if (!start()) return;
+        const { userId, name } = target;
+        hideOwner.mutate(userId, {
+            onSuccess: () => setDone(t('reports.ownerHidden', { name })),
+            onSettled,
         });
     };
     const focusHeading = () => headingRef.current?.focus();
@@ -217,7 +270,7 @@ const ReportsSection = () => {
                 sx={{ listStyle: 'none', p: 0, m: 0 }}
             >
                 {reports.data.map((set) => {
-                    const target = {
+                    const item = {
                         studysetUUID: set.studysetUUID,
                         title: set.title || t('explore:tile.untitled'),
                     };
@@ -225,22 +278,26 @@ const ReportsSection = () => {
                         <ReportedSetItem
                             key={set.studysetUUID}
                             set={set}
-                            title={target.title}
+                            title={item.title}
                             busy={busy}
-                            onHide={(button) => {
-                                hideButtonRef.current = button;
-                                // onExited reads it; Cancel isn't a success.
-                                hide.reset();
-                                setHideTarget(target);
-                                setConfirming(true);
-                            }}
+                            onHide={(button) =>
+                                askFirst(button, { kind: 'set', ...item })
+                            }
+                            onHideOwner={(button) =>
+                                askFirst(button, {
+                                    kind: 'owner',
+                                    userId: set.owner.id,
+                                    name: ownerLabel(set.owner),
+                                    total: set.owner.listedSets,
+                                })
+                            }
                             onUnpublish={() =>
-                                decide(unpublish, target, {
+                                decide(unpublish, item, {
                                     onSuccess: focusHeading,
                                 })
                             }
                             onDismiss={() =>
-                                decide(dismiss, target, {
+                                decide(dismiss, item, {
                                     onSuccess: focusHeading,
                                 })
                             }
@@ -252,7 +309,7 @@ const ReportsSection = () => {
     };
 
     const closeConfirm = () => {
-        if (!hide.isPending) setConfirming(false);
+        if (!confirmed.isPending) setConfirming(false);
     };
 
     return (
@@ -268,7 +325,11 @@ const ReportsSection = () => {
                 {t('reports.title')}
             </Typography>
             <Typography variant="body2">{t('reports.intro')}</Typography>
-            <Typography role="status" variant="body2">
+            <Typography
+                role="status"
+                variant="body2"
+                sx={{ overflowWrap: 'anywhere' }}
+            >
                 {done}
             </Typography>
             {decisions.some((d) => d.isError) && (
@@ -284,13 +345,13 @@ const ReportsSection = () => {
                 maxWidth="xs"
                 aria-labelledby="admin-hide-title"
                 TransitionProps={{
-                    // The closing dialog puts focus back on the Hide button
-                    // itself, but after a success that button unmounts, and
+                    // The closing dialog puts focus back on the button that
+                    // opened it, but after a success that button unmounts, and
                     // after a failure it is still disabled at that point.
                     onExited: () => {
-                        if (hide.isSuccess) focusHeading();
-                        else hideButtonRef.current?.focus();
-                        setHideTarget(null);
+                        if (confirmed.isSuccess) focusHeading();
+                        else confirmButtonRef.current?.focus();
+                        setTarget(null);
                     },
                 }}
             >
@@ -298,29 +359,34 @@ const ReportsSection = () => {
                     id="admin-hide-title"
                     sx={{ overflowWrap: 'anywhere' }}
                 >
-                    {t('reports.confirmTitle', { title: hideTarget?.title })}
+                    {target?.kind === 'owner'
+                        ? t('reports.confirmOwnerTitle', { name: target.name })
+                        : t('reports.confirmTitle', { title: target?.title })}
                 </DialogTitle>
                 <DialogContent>
                     <DialogContentText>
-                        {t('reports.confirmBody')}
+                        {target?.kind === 'owner'
+                            ? t('reports.confirmOwnerBody', {
+                                  total: target.total,
+                              })
+                            : t('reports.confirmBody')}
                     </DialogContentText>
                 </DialogContent>
                 <DialogActions>
-                    <Button onClick={closeConfirm} disabled={hide.isPending}>
+                    <Button onClick={closeConfirm} disabled={confirmed.isPending}>
                         {t('common:buttons.cancel')}
                     </Button>
                     <Button
                         variant="contained"
                         color="error"
                         disabled={busy}
-                        onClick={() => {
-                            if (!hideTarget) return;
-                            decide(hide, hideTarget, {
-                                onSettled: () => setConfirming(false),
-                            });
-                        }}
+                        onClick={confirm}
                     >
-                        {t('reports.hide')}
+                        {t(
+                            target?.kind === 'owner'
+                                ? 'reports.hideOwner'
+                                : 'reports.hide'
+                        )}
                     </Button>
                 </DialogActions>
             </Dialog>

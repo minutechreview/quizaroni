@@ -10,8 +10,11 @@ import {
 import { cleanup, render, screen } from '@testing-library/react';
 import { ThemeProvider, createTheme } from '@mui/material/styles';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { DEFAULT_USER_RESPONSE, EMPTY_CARD } from 'shared/constants';
+import { EMPTY_CARD } from 'shared/constants';
 import type { Studyset } from 'shared/types';
+import useAIAllowed from 'hooks/useAIAllowed';
+import { useCardDisplay } from './useCardDisplay';
+import { useSaveCards } from './useSaveCards';
 import ViewStudySetCard from './ViewStudySetCard';
 
 const muiTheme = createTheme();
@@ -25,14 +28,8 @@ vi.mock('react-i18next', () => ({
 }));
 vi.mock('theme/useTheme', () => ({ useTheme: () => ({ muiTheme }) }));
 vi.mock('state/api/aiAPI', () => ({ useAIChatEnabled: ai.enabled }));
-vi.mock('state/api/usersAPI', () => ({
-    useGetUser: () => ({ data: DEFAULT_USER_RESPONSE }),
-}));
 vi.mock('state/api/studysetsAPI', () => ({
     useUpdateStudyset: () => ({ mutate: vi.fn() }),
-}));
-vi.mock('hooks/useSpeechSynthesis', () => ({
-    default: () => ({ cancel: vi.fn(), speak: vi.fn() }),
 }));
 vi.mock('@dnd-kit/sortable', () => ({
     useSortable: () => ({
@@ -76,15 +73,21 @@ const studyset = {
     userUUID: '33333333-3333-4333-8333-333333333333',
 } as unknown as Studyset;
 
-const renderCard = (index = 0) =>
+const Card = ({ index, set }: { index: number; set: Studyset }) => (
+    <ViewStudySetCard
+        card={{ ...EMPTY_CARD, term: 'T', definition: 'D' }}
+        index={index}
+        display={useCardDisplay(set.metadata)}
+        aiAllowed={useAIAllowed(set)}
+        saveCards={useSaveCards(set)}
+    />
+);
+
+const renderCard = (index = 0, set = studyset) =>
     render(
         <QueryClientProvider client={new QueryClient()}>
             <ThemeProvider theme={muiTheme}>
-                <ViewStudySetCard
-                    card={{ ...EMPTY_CARD, term: 'T', definition: 'D' }}
-                    index={index}
-                    selectedStudyset={studyset}
-                />
+                <Card index={index} set={set} />
             </ThemeProvider>
         </QueryClientProvider>
     );
@@ -98,7 +101,6 @@ beforeEach(() => {
 });
 
 afterEach(() => {
-    // Unmount first: the card's cleanup calls speechSynthesis.cancel().
     cleanup();
     vi.unstubAllGlobals();
 });
@@ -119,6 +121,14 @@ describe('ViewStudySetCard explain button', () => {
         expect(
             screen.getByRole('button', { name: 'aiChat.actions.explainCard' })
         ).toBeTruthy();
+    });
+
+    it('is hidden on a set with OpenStax credits', () => {
+        ai.enabled.mockReturnValue(true);
+        renderCard(0, { ...studyset, credits: [{ provider: 'openstax' }] } as Studyset);
+        expect(
+            screen.queryByRole('button', { name: 'aiChat.actions.explainCard' })
+        ).toBeNull();
     });
 
     it.each([false, undefined])('is hidden when the status is %s', (value) => {

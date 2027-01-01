@@ -1,6 +1,12 @@
 import { lazy, ReactNode, Suspense } from 'react';
 import { Box } from '@mui/material';
-import { Routes, Route, Navigate, useLocation } from 'react-router-dom';
+import {
+    Routes,
+    Route,
+    Navigate,
+    useLocation,
+    useParams,
+} from 'react-router-dom';
 import Landing from 'views/Landing/Landing';
 import LoadingIndicator from 'shared/components/LoadingIndicator/LoadingIndicator';
 import LoginForm from 'views/Login/LoginForm';
@@ -18,9 +24,15 @@ const CreateSet = lazy(() => import('views/Create/CreateSet'));
 const Profile = lazy(() => import('views/Profile/Profile'));
 const ViewStudySet = lazy(() => import('views/ViewStudySet/ViewStudySet'));
 const CombineSets = lazy(() => import('views/CombineSets/CombineSets'));
+const Import = lazy(() => import('views/Import/Import'));
+const Textbooks = lazy(() => import('views/Textbooks/Textbooks'));
+const TextbookPage = lazy(() => import('views/Textbooks/TextbookPage'));
+const AddChapters = lazy(() => import('views/Textbooks/AddChapters'));
+const ChapterPage = lazy(() => import('views/Textbooks/ChapterPage'));
 const Explore = lazy(() => import('views/Explore/Explore'));
 const NotFound = lazy(() => import('views/NotFound/NotFound'));
 const StudyMode = lazy(() => import('views/Study/StudyMode'));
+const GuestStudyMode = lazy(() => import('views/Study/GuestStudyMode'));
 const PublicStudySet = lazy(
     () => import('views/PublicStudySet/PublicStudySet')
 );
@@ -34,6 +46,13 @@ const JoinClass = lazy(() => import('views/Join/JoinClass'));
 const ChangePasswordForm = lazy(
     () => import('views/ChangePassword/ChangePasswordForm')
 );
+
+// A new editor for each set: going from /edit/:id to /create would
+// otherwise keep the old set's form, and its unsaved changes, on screen.
+const SetEditor = () => {
+    const { id } = useParams();
+    return <CreateSet key={id ?? 'new'} />;
+};
 
 const CHANGE_PASSWORD_PATH = '/change-password';
 // Signing in on one of these keeps the destination that led there, so the
@@ -93,12 +112,13 @@ const AppRoutes = () => {
     }
 
     const protectedRoutes = [
-        { path: '/create', element: <CreateSet /> },
-        { path: '/create/:id', element: <CreateSet /> },
+        { path: '/create', element: <SetEditor /> },
+        { path: '/create/:id', element: <SetEditor /> },
         { path: '/profile', element: <Profile /> },
         { path: '/combine/:id', element: <CombineSets /> },
-        { path: '/edit/:id', element: <CreateSet /> },
-        { path: '/study/:studysetId/:mode', element: <StudyMode /> },
+        { path: '/edit/:id', element: <SetEditor /> },
+        { path: '/import', element: <Import /> },
+        { path: '/textbooks/:slug/add', element: <AddChapters /> },
         { path: '/admin', element: <Admin /> },
         { path: CHANGE_PASSWORD_PATH, element: <ChangePasswordForm /> },
         { path: '/classes', element: <Classes /> },
@@ -138,9 +158,25 @@ const AppRoutes = () => {
                     }
                 />
 
+                {/* Logged out, public sets can be studied without saving
+                    progress; anything else goes to login. */}
+                <Route
+                    path="/study/:studysetId/:mode"
+                    element={authenticated ? <StudyMode /> : <GuestStudyMode />}
+                />
+
                 {/* Logged-out visitors get Featured, Community and a sign-up
                     banner (#139); Explore branches on auth itself. */}
                 <Route path="/explore" element={<Explore />} />
+
+                {/* Anyone can read a book's chapters; studying one needs an
+                    account. */}
+                <Route path="/textbooks" element={<Textbooks />} />
+                <Route path="/textbooks/:slug" element={<TextbookPage />} />
+                <Route
+                    path="/textbooks/:slug/:chapter"
+                    element={<ChapterPage />}
+                />
 
                 {/* Class join and invite links: show the class before
                     sign-up. */}

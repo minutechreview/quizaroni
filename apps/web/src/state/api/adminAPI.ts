@@ -1,20 +1,35 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import {
+    keepPreviousData,
+    useInfiniteQuery,
+    useMutation,
+    useQuery,
+    useQueryClient,
+} from '@tanstack/react-query';
 import type { z } from 'zod';
 import {
     BASE_API_URL,
     fetchJson,
+    HttpError,
     getCommonPostRequestProps,
 } from './apiClient';
 import { validate } from 'shared/validation';
 import {
+    AdminUsersResponseSchema,
+    BanUserResponseSchema,
     CreateInviteResponseSchema,
+    DeleteUserResponseSchema,
+    HideOwnerSetsResponseSchema,
     ListInvitesResponseSchema,
     OutboxResponseSchema,
+    ImageDecisionResponseSchema,
     ReportDecisionResponseSchema,
+    ReportedImagesResponseSchema,
     ReportedSetsResponseSchema,
     RevokeInviteResponseSchema,
     TeacherDecisionResponseSchema,
     TeacherRequestsResponseSchema,
+    UnbanUserResponseSchema,
+    UserDeletionInfoSchema,
 } from 'shared/schemas';
 import { TEACHER_STATUS_KEY } from './teacherAPI';
 
@@ -31,9 +46,17 @@ export type TeacherRequest = z.infer<
     typeof TeacherRequestsResponseSchema
 >['requests'][number];
 
+export type ReportedImage = z.infer<
+    typeof ReportedImagesResponseSchema
+>['images'][number];
+
 export type ReportedSet = z.infer<
     typeof ReportedSetsResponseSchema
 >['reports'][number];
+
+export type AdminUser = z.infer<
+    typeof AdminUsersResponseSchema
+>['users'][number];
 
 export type CreateInviteInput = {
     email: string;
@@ -45,6 +68,9 @@ const INVITES_KEY = ['admin', 'invites'];
 const OUTBOX_KEY = ['admin', 'outbox'];
 const TEACHER_REQUESTS_KEY = ['admin', 'teacherRequests'];
 const REPORTS_KEY = ['admin', 'reports'];
+const IMAGE_REPORTS_KEY = ['admin', 'image-reports'];
+const USERS_KEY = ['admin', 'users'];
+const USER_DELETION_KEY = ['admin', 'userDeletion'];
 // Everything that shows public sets.
 const PUBLIC_SET_KEYS = [
     ['explore-feed'],
@@ -255,6 +281,28 @@ export const useHideReportedSet = () =>
         takesDown: true,
     });
 
+export const useHideOwnerSets = () => {
+    const queryClient = useQueryClient();
+    return useMutation({
+        mutationFn: async (userId: string) =>
+            validate({
+                schema: HideOwnerSetsResponseSchema,
+                data: await fetchJson(
+                    `${BASE_API_URL}/admin/users/${encodeURIComponent(userId)}/hide-sets`,
+                    { ...(await getCommonPostRequestProps()), body: '{}' }
+                ),
+                type: 'response',
+                context: 'HideOwnerSets',
+                reThrow: true,
+            }),
+        onSettled: () => {
+            for (const queryKey of [REPORTS_KEY, ...PUBLIC_SET_KEYS]) {
+                queryClient.invalidateQueries({ queryKey });
+            }
+        },
+    });
+};
+
 export const useUnpublishReportedSet = () =>
     useReportDecision((id) => `${BASE_API_URL}/admin/reports/${id}/unpublish`, {
         takesDown: true,
@@ -264,3 +312,198 @@ export const useDismissReports = () =>
     useReportDecision((id) => `${BASE_API_URL}/admin/reports/${id}/dismiss`, {
         takesDown: false,
     });
+
+export const useReportedImages = () =>
+    useQuery({
+        queryKey: IMAGE_REPORTS_KEY,
+        queryFn: async () =>
+            validate({
+                schema: ReportedImagesResponseSchema,
+                data: await fetchJson(`${BASE_API_URL}/admin/image-reports`, {
+                    credentials: 'same-origin',
+                }),
+                type: 'response',
+                context: 'ReportedImages',
+                reThrow: true,
+            }).images,
+    });
+
+export const useDecideReportedImage = () => {
+    const queryClient = useQueryClient();
+    return useMutation({
+        mutationFn: async (o: { pageId: number; action: 'hide' | 'show' }) =>
+            validate({
+                schema: ImageDecisionResponseSchema,
+                data: await fetchJson(
+                    o.action === 'hide'
+                        ? `${BASE_API_URL}/admin/image-reports/${o.pageId}/hide`
+                        : `${BASE_API_URL}/admin/image-reports/${o.pageId}/show`,
+                    { ...(await getCommonPostRequestProps()), body: '{}' }
+                ),
+                type: 'response',
+                context: 'ImageDecision',
+                reThrow: true,
+            }),
+        // This browser's own searches would keep showing the old answer.
+        onSettled: () => {
+            queryClient.removeQueries({ queryKey: ['images', 'search'] });
+            return queryClient.invalidateQueries({
+                queryKey: IMAGE_REPORTS_KEY,
+            });
+        },
+    });
+};
+
+/** The `code` the server put in an error answer, if any. */
+export const errorCodeOf = (err: unknown): string | undefined => {
+    if (!(err instanceof HttpError)) return undefined;
+    try {
+        const { code } = JSON.parse(err.body) as { code?: unknown };
+        return typeof code === 'string' ? code : undefined;
+    } catch {
+        return undefined;
+    }
+};
+
+export const useAdminUsers = (query: string) =>
+    useInfiniteQuery({
+        queryKey: [...USERS_KEY, query],
+        initialPageParam: '',
+        queryFn: async ({ pageParam, signal }) => {
+            const params = new URLSearchParams();
+            if (query) params.set('q', query);
+            if (pageParam) params.set('cursor', pageParam);
+            return validate({
+                schema: AdminUsersResponseSchema,
+                data: await fetchJson(`${BASE_API_URL}/admin/users?${params}`, {
+                    credentials: 'same-origin',
+                    signal,
+                }),
+                type: 'response',
+                context: 'AdminUsers',
+                reThrow: true,
+            });
+        },
+        getNextPageParam: (last) => last.nextCursor,
+        placeholderData: keepPreviousData,
+    });
+
+// Never cached: the time left on a recent sign-in goes stale.
+export const useUserDeletionInfo = (userId: string, enabled: boolean) =>
+    useQuery({
+        queryKey: [...USER_DELETION_KEY, userId],
+        queryFn: async () =>
+            validate({
+                schema: UserDeletionInfoSchema,
+                data: await fetchJson(
+                    `${BASE_API_URL}/admin/users/${encodeURIComponent(userId)}/deletion`,
+                    { credentials: 'same-origin' }
+                ),
+                type: 'response',
+                context: 'UserDeletionInfo',
+                reThrow: true,
+            }),
+        enabled,
+        retry: false,
+        staleTime: 0,
+        gcTime: 0,
+        refetchOnWindowFocus: false,
+    });
+
+export const useDeleteUser = () => {
+    const queryClient = useQueryClient();
+    return useMutation({
+        mutationFn: async ({
+            userId,
+            password,
+        }: {
+            userId: string;
+            password?: string;
+        }) =>
+            validate({
+                schema: DeleteUserResponseSchema,
+                data: await fetchJson(
+                    `${BASE_API_URL}/admin/users/${encodeURIComponent(userId)}/delete`,
+                    {
+                        ...(await getCommonPostRequestProps()),
+                        body: JSON.stringify({ password }),
+                    }
+                ),
+                type: 'response',
+                context: 'DeleteUser',
+                reThrow: true,
+            }),
+        onSuccess: () => {
+            for (const queryKey of [
+                USERS_KEY,
+                REPORTS_KEY,
+                TEACHER_REQUESTS_KEY,
+                OUTBOX_KEY,
+                ...PUBLIC_SET_KEYS,
+            ]) {
+                void queryClient.invalidateQueries({ queryKey });
+            }
+        },
+        // Someone else deleted them or made them an admin.
+        onError: (err) => {
+            if (
+                (err instanceof HttpError && err.status === 404) ||
+                errorCodeOf(err) === 'ADMIN_ACCOUNT'
+            ) {
+                void queryClient.invalidateQueries({ queryKey: USERS_KEY });
+            }
+        },
+    });
+};
+
+export const useBanUser = () => {
+    const queryClient = useQueryClient();
+    return useMutation({
+        mutationFn: async ({
+            userId,
+            hideSets,
+        }: {
+            userId: string;
+            hideSets: boolean;
+        }) =>
+            validate({
+                schema: BanUserResponseSchema,
+                data: await fetchJson(
+                    `${BASE_API_URL}/admin/users/${encodeURIComponent(userId)}/ban`,
+                    {
+                        ...(await getCommonPostRequestProps()),
+                        body: JSON.stringify({ hideSets }),
+                    }
+                ),
+                type: 'response',
+                context: 'BanUser',
+                reThrow: true,
+            }),
+        onSuccess: ({ hidden }) => {
+            if (hidden === 0) return;
+            for (const queryKey of [REPORTS_KEY, ...PUBLIC_SET_KEYS]) {
+                void queryClient.invalidateQueries({ queryKey });
+            }
+        },
+        // After a failure too: the row may be out of date.
+        onSettled: () => queryClient.invalidateQueries({ queryKey: USERS_KEY }),
+    });
+};
+
+export const useUnbanUser = () => {
+    const queryClient = useQueryClient();
+    return useMutation({
+        mutationFn: async (userId: string) =>
+            validate({
+                schema: UnbanUserResponseSchema,
+                data: await fetchJson(
+                    `${BASE_API_URL}/admin/users/${encodeURIComponent(userId)}/unban`,
+                    { ...(await getCommonPostRequestProps()), body: '{}' }
+                ),
+                type: 'response',
+                context: 'UnbanUser',
+                reThrow: true,
+            }),
+        onSettled: () => queryClient.invalidateQueries({ queryKey: USERS_KEY }),
+    });
+};

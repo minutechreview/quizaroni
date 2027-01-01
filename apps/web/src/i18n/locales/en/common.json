@@ -24,11 +24,13 @@
         "explore": "Explore",
         "create": "Create",
         "createStudySet": "Create Study Set",
+        "import": "Import",
         "profile": "Profile",
         "logout": "Logout",
         "login": "Login",
         "signup": "Sign Up",
         "primaryNavigation": "Primary navigation",
+        "skipToContent": "Skip to content",
         "openMenu": "Open menu",
         "menu": "Menu",
         "darkMode": "Dark mode",
@@ -38,6 +40,7 @@
         "logoAlt": "Quizaroni logo",
         "classes": "Classes",
         "docs": "Help & docs",
+        "whatsNew": "What's new",
         "opensInNewTab": "(opens in a new tab)"
     },
     "pageTitles": {
@@ -50,7 +53,14 @@
         "profile": "Profile",
         "classes": "Classes",
         "joinClass": "Join a class",
-        "class": "Class"
+        "class": "Class",
+        "forgotPassword": "Forgot Password",
+        "resetPassword": "Reset Password",
+        "changePassword": "Change Password",
+        "admin": "Admin",
+        "study": "Study",
+        "landing": "Flashcards and quizzes",
+        "import": "Import"
     },
     "labels": {
         "title": "Title",
@@ -66,19 +76,27 @@
     "dialogs": {
         "deleteSet": {
             "title": "Delete the study set",
-            "message": "Are you sure you want to delete this set?"
+            "message": "Are you sure you want to delete this set?",
+            "success": "Successfully deleted study set",
+            "error": "Error deleting study set"
         },
         "duplicateSet": {
             "title": "Duplicate the study set",
-            "message": "Are you sure you want to duplicate this set?"
+            "message": "Are you sure you want to duplicate this set?",
+            "success": "Successfully duplicated study set",
+            "error": "Error duplicating study set"
         },
         "deleteMultiple": {
             "title": "Delete multiple study sets?",
-            "message": "The following sets will be deleted:"
+            "message": "The following sets will be deleted:",
+            "success": "Successfully deleted study sets",
+            "error": "Error deleting study sets"
         },
         "duplicateMultiple": {
             "title": "Duplicate multiple study sets?",
-            "message": "The following sets will be duplicated:"
+            "message": "The following sets will be duplicated:",
+            "success": "Successfully duplicated study sets",
+            "error": "Error duplicating study sets"
         },
         "share": {
             "title": "Share",
@@ -86,7 +104,21 @@
             "copy": "Copy link",
             "copied": "Link copied",
             "copyFailed": "Couldn't copy the link. Select it and copy it yourself.",
-            "notPublished": "Publish this set to share it.",
+            "intro": "This set is private. Create a link for the people you choose, or publish it for everyone.",
+            "anyoneTitle": "Anyone with the link",
+            "anyoneLabel": "Share link",
+            "anyoneNote": "Anyone with the link can open and study this set, even without an account. It isn't shown in Explore or search engines. Notes and labels stay private.",
+            "listedNote": "A share link keeps working if you take the set off Explore. Anyone who has it can open the set, even without an account.",
+            "createLink": "Create link",
+            "turnOff": "Turn off link",
+            "turnOffNote": "Turning it off stops this link for good. A new link will be different.",
+            "linkOff": "Link turned off",
+            "linkOffForLicense": "Link turned off. This set now has cards under two licenses that can't be combined, CC BY-SA 4.0 and CC BY-NC-SA 4.0.",
+            "errors": {
+                "licenseConflict": "This set has cards under two licenses that can't be combined, CC BY-SA 4.0 and CC BY-NC-SA 4.0, so it can't be shared by link.",
+                "hidden": "This set was removed by moderators and can't be shared.",
+                "generic": "Something went wrong. Try again."
+            },
             "publishingOff": "Public links are turned off on this server."
         },
         "confirmationCode": {
@@ -165,7 +197,12 @@
             "title": "Download Study Set",
             "chooseFormat": "Choose what format you'd like to download the study set as:",
             "includeMetadata": "Include metadata?",
-            "includeNotes": "Include notes?"
+            "includeNotes": "Include notes?",
+            "preparing": "Preparing your file…",
+            "loadFailed": "Couldn't load the exporter. Check your connection, then reload the page and try again.",
+            "buildFailed": "Couldn't create the file. Please try again.",
+            "textCut": "Some text was too long for this format, so it was cut short in the file.",
+            "tooManyCards": "PowerPoint downloads can have up to {{limit}} cards, and this set has {{total}}. Choose another format, or split the set."
         }
     },
     "terminology": {
@@ -228,79 +265,178 @@
         "notFound": "Not found",
         "unauthorized": "Unauthorized",
         "saveFailed": "Couldn't save your changes. Please try again.",
-        "createFailed": "Couldn't create a study set. Please try again."
+        "storageFull": "There isn't enough storage left on your account. Delete some images, audio or study sets, then try again.",
+        "tooManySets": "You've reached the limit of study sets on your account. Delete some, then try again."
+    },
+    "setCredit": {
+        "from": "Includes key terms from {{title}} by OpenStax, adapted into flashcards.",
+        "fromWords": "Includes words and phrases from {{title}} by {{author}}, adapted into flashcards.",
+        "short": "From {{title}}, {{publisher}}.",
+        "books": "From {{number}} books",
+        "source": "Source:",
+        "sources": "Sources ({{number}})",
+        "aiOff": "The AI assistant is off for this set, because OpenStax doesn't allow its books in AI tools."
+    },
+    "imageCredit": {
+        "author": "By {{author}}",
+        "source": "Source",
+        "restrictions": "Other restrictions: {{restrictions}}",
+        "resized": "Resized from the original",
+        "listTitle": "Image credits",
+        "card": "Card {{number}}"
+    },
+    "imageSearch": {
+        "title": "Search free images",
+        "label": "Search for",
+        "search": "Search",
+        "animatedOnly": "Animated only",
+        "notice": "Searches go to Wikimedia Commons. Adult images are filtered out, but some may get through.",
+        "results": "Search results",
+        "searching": "Searching…",
+        "resultCount_one": "{{count}} image found",
+        "resultCount_other": "{{count}} images found",
+        "noResults": "No images found. Try other words.",
+        "noResultsYet": "No images found yet. Load more to keep looking.",
+        "nothingToShow": "No images to show for this search. Try other words.",
+        "someHidden": "Some images were hidden because they may not suit everyone.",
+        "reportTitle": "Report {{title}}?",
+        "reportBody": "The image will be hidden from image search for everyone on this server until an admin has looked at it.",
+        "reportReviewed": "An admin has already checked this image and decided to show it.",
+        "busy": "Wikimedia Commons is busy. Try again in a moment.",
+        "offline": "You're offline. Connect to the internet and try again.",
+        "searchFailed": "The search didn't work. Try again.",
+        "tryAgain": "Try again",
+        "loadMore": "Load more",
+        "adding": "Adding image…",
+        "added": "Image added",
+        "addFailed": "Couldn't add the image. Try again or choose another one."
+    },
+    "cardText": {
+        "wideFormula": "Wide formula, scroll sideways"
+    },
+    "cardAudio": {
+        "listen": "Listen: {{text}}",
+        "listenShort": "Listen",
+        "stopListening": "Stop",
+        "noVoice": "This device has no voice for {{language}}.",
+        "addVoice": "Add a voice",
+        "playTerm": "Play term audio",
+        "playDefinition": "Play definition audio",
+        "stopTerm": "Stop term audio",
+        "stopDefinition": "Stop definition audio",
+        "failed": "Couldn't play",
+        "unsupported": "This card has a file that this version of Quizaroni can't show."
+    },
+    "recorder": {
+        "titleTerm": "Record audio for the term",
+        "titleDefinition": "Record audio for the definition",
+        "whoCanHear": "Anyone who can open this set can hear the recording. Copies that people save keep it, even if you delete it here.",
+        "start": "Start recording",
+        "stop": "Stop recording",
+        "again": "Record again",
+        "starting": "Waiting for the microphone…",
+        "recording": "Recording",
+        "processing": "Preparing the recording…",
+        "ready": "Your recording is ready. Listen to it, then add it.",
+        "limit": "The recording stopped at one minute, the longest it can be. Listen to it, then add it.",
+        "interrupted": "The microphone was disconnected. This is what was recorded before that.",
+        "denied": "Quizaroni can't use the microphone. Allow it for this site in your browser's settings, then try again.",
+        "noMic": "No microphone was found.",
+        "failed": "The recording didn't work. Try again.",
+        "tooShort": "That was too short. Try again.",
+        "preview": "Your recording",
+        "add": "Add to card",
+        "adding": "Adding…",
+        "discardTitle": "Discard this recording?",
+        "keep": "Keep the recording",
+        "discard": "Discard"
     },
     "imageGallery": {
+        "open": "Open image: {{name}}",
         "uploaded": "Uploaded {{date}}",
-        "loadFailed": "Failed to load image"
+        "loadFailed": "Failed to load image",
+        "pauseAnimations": "Pause animations",
+        "playAnimations": "Play animations"
     },
     "landing": {
         "hero": {
-            "headlineStart": "Learn anything.",
-            "headlineEnd": "Remember",
-            "headlineHighlight": "everything.",
-            "subheadline": "Quizaroni turns any topic into flashcards you'll actually enjoy studying — with real spaced repetition, offline access, and your data always yours.",
-            "signUpCta": "Get Started Free",
-            "exploreCta": "Explore Sets",
-            "trustLine": "Free forever • Open source • No credit card required"
+            "headlineTop": "Term in one end,",
+            "headlineBottom": "definition out the other.",
+            "body": "Quizaroni is a free flashcard app with five ways to study. Bring your decks from Quizlet or Anki, and keep going when the wifi drops.",
+            "createCta": "Make a study set",
+            "importCta": "Import a deck"
         },
-        "flashcards": {
-            "biologyLabel": "Biology",
-            "biologyTerm": "Mitochondria",
-            "biologyDefinition": "The powerhouse of the cell.",
-            "spanishLabel": "Spanish",
-            "spanishTerm": "Biblioteca",
-            "calculusLabel": "Calculus",
-            "calculusTerm": "d/dx sin(x) = ?",
-            "calculusAnswer": "cos(x)",
-            "historyLabel": "History",
-            "historyTerm": "1776"
+        "card": {
+            "showDefinition": "Show definition",
+            "showTerm": "Show term",
+            "next": "Next card"
         },
-        "features": {
-            "sectionTitle": "Everything you need to study smarter",
-            "sectionSubtitle": "Tools built for how your brain actually learns.",
-            "create": {
-                "title": "Create or import in seconds",
-                "description": "Type your cards, paste a list, or import an existing deck straight from Quizlet or Anki. Your notes become a study set in seconds."
-            },
-            "study": {
-                "title": "Study modes that stick",
-                "description": "Flip, quiz, match, and write. Switch modes to keep things fresh and memory strong."
-            },
-            "progress": {
-                "title": "Remember it with spaced repetition",
-                "description": "A proven spaced-repetition system schedules each card right before you'd forget it — with mastery stats that show your growth."
-            },
-            "share": {
-                "title": "Share it, or keep it yours",
-                "description": "Publish a set for anyone to study and browse the community in Explore, or keep it private. It all works offline, and your data exports anytime."
-            }
+        "sample": {
+            "termLanguage": "es",
+            "term": "la mariposa",
+            "definition": "the butterfly",
+            "accepted": "butterfly",
+            "wrong1": "the moth",
+            "wrong2": "the bee",
+            "wrong3": "the wing",
+            "pair1Term": "el perro",
+            "pair1Definition": "the dog",
+            "pair2Term": "el gato",
+            "pair2Definition": "the cat",
+            "pair3Term": "la casa",
+            "pair3Definition": "the house",
+            "pair4Term": "el libro",
+            "pair4Definition": "the book",
+            "acid": "sulfuric acid",
+            "mitosis": "mitosis",
+            "mitosisDefinition": "one cell divides into two identical cells"
         },
-        "howItWorks": {
-            "sectionTitle": "Get started in under a minute",
-            "step1": {
-                "title": "Sign up free",
-                "description": "Create your profile in seconds. No credit card, no catch."
-            },
-            "step2": {
-                "title": "Build your first deck",
-                "description": "Add cards any way you like — type them, paste a list, or import straight from Quizlet or Anki."
-            },
-            "step3": {
-                "title": "Start studying",
-                "description": "Pick a mode and go. Your progress saves automatically."
-            }
+        "modes": {
+            "heading": "One card comes out in five shapes.",
+            "body": "Type {{term}} once, study it five ways. Pick a shape.",
+            "label": "Study modes",
+            "match": "Pick a term, then its definition.",
+            "type": "Type the definition",
+            "check": "Check",
+            "right": "Right.",
+            "wrong": "Not that one. Try again.",
+            "matched": "All three matched.",
+            "rate": "How well did you know it?",
+            "back_one": "Back tomorrow.",
+            "back_other": "Back in {{count}} days."
         },
-        "footerCta": {
-            "headline": "Ready to learn something new?",
-            "subheadline": "Join Quizaroni free and start studying today.",
-            "button": "Get Started Free"
+        "pasta": {
+            "ravioli": "Ravioli",
+            "rigatoni": "Rigatoni",
+            "farfalle": "Farfalle",
+            "penne": "Penne",
+            "fusilli": "Fusilli"
+        },
+        "import": {
+            "heading": "Bring the deck you already have.",
+            "body": "In Quizlet, export a set and copy the text. Paste it here and every line becomes a card.",
+            "files": "Anki decks work too, as .apkg or .colpkg files. So do .csv, .txt, .md and .json. You can take any set back out as a file whenever you like."
+        },
+        "selfHost": {
+            "heading": "Run the whole thing yourself, if you want.",
+            "body": "Quizaroni is open source under the MIT license. The app on quizaroni.com is the same one you can put on your own server, with a Docker image or a single file for Windows, macOS or Linux.",
+            "link": "Read the self-hosting guide",
+            "offlineHeading": "No wifi? Keep studying.",
+            "offlineBody": "Open a set once and it stays on your device. What you study offline is saved, then synced to your account when you’re back online."
+        },
+        "closing": {
+            "heading": "Put your first term in.",
+            "compareQuizlet": "Compare with Quizlet",
+            "compareAnki": "Compare with Anki"
         }
     },
     "home": {
         "yourStudySets": "Your Study Sets",
+        "mostDue": "Most due: {{title}}",
         "toolbar": {
             "searchPlaceholder": "Search study sets...",
+            "searchLabel": "Search study sets",
+            "clearSearch": "Clear search",
             "filtersDialogTitle": "Search and sort",
             "done": "Done",
             "sortBy": "Sort by",
@@ -309,13 +445,21 @@
             "viewToggle": "Home view",
             "tableView": "Table View",
             "gridView": "Grid View",
-            "htmlView": "HTML Table View"
+            "htmlView": "HTML Table View",
+            "folderView": "Folder View"
+        },
+        "folders": {
+            "title": "Folders",
+            "all": "All folders",
+            "unlabeled": "Unlabeled",
+            "empty": "No study sets in this folder"
         },
         "saveTablePreferences": "Save Table Preferences",
         "saveColumnsAndDensity": "Save visible columns and density",
         "columns": {
             "favorited": "Favorited",
             "title": "Title",
+            "due": "Due",
             "description": "Description",
             "created": "Created",
             "lastViewed": "Last Viewed",
@@ -326,7 +470,8 @@
         "noLabels": "None",
         "rowsPerPage": "Rows per page",
         "noStudySetsTitle": "No study sets yet",
-        "noStudySetsBody": "Get started by creating your first study set! Add flashcards, organize them, and start learning.",
+        "noStudySetsBody": "Create your first study set, or import cards you already have from Quizlet, Anki or a file.",
+        "loadFailed": "Couldn't load your study sets.",
         "createFirstStudySet": "Create Your First Study Set",
         "noResultsTitle": "No results found",
         "noResultsBody": "Try adjusting your search or filters",
@@ -338,7 +483,9 @@
         "cardCount_one": "{{count}} Card",
         "cardCount_other": "{{count}} Cards",
         "viewInNewTab": "View in new tab",
-        "editInNewTab": "Edit in new tab"
+        "editInNewTab": "Edit in new tab",
+        "driveBackupStopped": "Your study sets aren't being backed up to Google Drive.",
+        "driveBackupFix": "See why"
     },
     "categories": {
         "manageCategories": "Manage Categories",
@@ -394,6 +541,16 @@
         "categoriesAssigned_one": "{{count}} category assigned",
         "categoriesAssigned_other": "{{count}} categories assigned"
     },
+    "setLanguages": {
+        "title": "Languages",
+        "termLanguage": "Term language",
+        "definitionLanguage": "Definition language",
+        "notSet": "Not set",
+        "hint": "Used for pronunciation and for checking typed answers."
+    },
+    "helpTooltip": {
+        "about": "About {{setting}}"
+    },
     "studysetSettings": {
         "title": "Studyset Settings",
         "terminology": "Terminology",
@@ -409,12 +566,23 @@
         "showCardIndex": "Show Card Index",
         "notes": "Notes",
         "notesDrawerAlignment": "Notes Drawer Alignment",
-        "notesDrawerInitialAppearance": "Notes Drawer Initial Appearance"
+        "notesDrawerInitialAppearance": "Notes Drawer Initial Appearance",
+        "help": {
+            "terminology": "What the two sides of each card are called, on this page, in printouts and in Word downloads.",
+            "labelTerminology": "The word before each card's number in List View, such as \"Card 1\" or \"Item 1\".",
+            "showCardCount": "Shows how many cards the set has, above the cards.",
+            "showCardIndex": "Shows each card's number in List View.",
+            "notesDrawerAlignment": "Which side of the page your notes open on.",
+            "notesDrawerInitialAppearance": "Whether your notes are already open when you open this set. On smaller screens they always start closed."
+        }
     },
     "notesDrawer": {
         "title": "Notes",
         "sortNotes": "Sort notes",
-        "openNotesDrawer": "Open notes drawer",
+        "closeNotesDrawer": "Close notes",
+        "searchPlaceholder": "Search notes...",
+        "searchLabel": "Search notes",
+        "clearSearch": "Clear search",
         "aToZ": "A → Z",
         "zToA": "Z → A",
         "newestFirst": "Newest First",
@@ -431,7 +599,26 @@
         "noCardsInSet": "No cards in this study set",
         "editNote": "Edit note",
         "saveNote": "Save note",
-        "deleteNote": "Delete note"
+        "deleteNote": "Delete note",
+        "deleteNoteConfirm": "This permanently deletes the note.",
+        "addFailed": "Couldn't add the note. Please try again.",
+        "editFailed": "Couldn't save your note. Please try again.",
+        "deleteFailed": "Couldn't delete the note. Please try again.",
+        "notSaved": "Not saved. Edit the note to try again.",
+        "savedText": "Saved text:",
+        "addSuccess": "Successfully created note",
+        "editSuccess": "Successfully edited note",
+        "deleteSuccess": "Successfully deleted note"
+    },
+    "manageLabels": {
+        "createSuccess": "Successfully created label",
+        "createError": "Error creating label",
+        "editSuccess": "Successfully edited label",
+        "editError": "Error editing label",
+        "deleteSuccess": "Successfully deleted label(s)",
+        "deleteError": "Error deleting label(s)",
+        "assignSuccess": "Successfully assigned labels",
+        "assignError": "Error assigning labels"
     },
     "profile": {
         "customization": "Customization",
@@ -469,7 +656,7 @@
         "hapticFeedbackDescription": "Vibrate on card flip, grade, and session completion. Android/Chromium mobile browsers only — not supported on iOS Safari.",
         "json": "JSON",
         "jsonSettingsTitle": "Settings JSON",
-        "jsonSettingsDescription": "Edit your preferences directly as JSON. Changes are validated before saving. Press Ctrl+S to save.",
+        "jsonSettingsDescription": "Edit your preferences directly as JSON. Changes are validated before saving. Press Ctrl+S to save. Tab indents. To leave the editor, press Shift+Tab to move back or Escape then Tab to move forward.",
         "jsonSettingsSaved": "Settings saved successfully",
         "jsonSettingsSaveFailed": "Failed to save settings",
         "jsonSettingsExcludedNote": "Avatar, named colors, and notification preferences are managed through their own dialogs and are excluded from this editor.",
@@ -494,6 +681,7 @@
         "oledBlack": "OLED Black",
         "familyAccessibility": "Accessibility",
         "accents": {
+            "gold": "Gold",
             "orange": "Orange",
             "blue": "Blue",
             "green": "Green",
@@ -505,22 +693,22 @@
         }
     },
     "actions": {
-        "editStudySet": "Edit Study Set",
         "download": "Download",
         "manageNotifications": "Manage Notifications",
-        "controlMenu": "Control Menu",
         "print": "Print",
         "deleteStudySet": "Delete Study Set",
         "duplicateStudySet": "Duplicate Study Set",
         "studySetSettings": "Study Set Settings",
-        "share": "Share"
+        "share": "Share",
+        "edit": "Edit",
+        "more": "More",
+        "combineStudySets": "Combine Study Sets"
     },
     "viewStudySet": {
         "saved": "Study set saved",
         "backToStudySets": "Back to Your Study Sets",
         "createdBy": "Created by {{username}}",
         "offlineCopy": "Can't reach Quizaroni right now. This is the copy of this set saved on this device.",
-        "noLabelsSelected": "No labels selected",
         "manageLabels": "Manage Labels",
         "card_one": "Card",
         "card_other": "Cards",
@@ -534,7 +722,6 @@
         "none": "None",
         "alphabeticalTerm": "Alphabetical - Term",
         "alphabeticalDefinition": "Alphabetical - Definition",
-        "alphabeticalLabel": "Alphabetical - Label",
         "listView": "List View",
         "gridView": "Grid View",
         "all": "All",
@@ -549,7 +736,6 @@
         "textColorDescription": "If enabled, text color for the term/definition will be applied/visible.",
         "backgroundColorDescription": "If enabled, background color for cards will be applied/visible.",
         "contentOnlyDescription": "If enabled, buttons and labels on all cards will be hidden.",
-        "settingStatus": "{{label}}: {{status}}",
         "resetProgress": {
             "menuItem": "Reset study progress",
             "title": "Reset study progress for \"{{title}}\"?",
@@ -557,7 +743,12 @@
             "confirm": "Reset progress",
             "success": "Study progress reset",
             "error": "Couldn't reset study progress. Try again."
-        }
+        },
+        "searchCards": "Search cards",
+        "clearSearch": "Clear search",
+        "noCardsSearch": "No cards match your search.",
+        "showMore": "Show more",
+        "showLess": "Show less"
     },
     "publicView": {
         "createdBy": "Created by {{username}}",
@@ -567,14 +758,17 @@
         "definitionImage": "Definition image",
         "cards_one": "{{count}} card",
         "cards_other": "{{count}} cards",
-        "ctaTitle": "Want to study this set?",
-        "ctaSubtitle": "Save it, study with real spaced repetition, and track your progress — free and open source.",
+        "studyTitle": "Study this set",
+        "studyHint": "No account needed. Your progress won't be saved.",
+        "ctaTitle": "Want to keep your progress?",
+        "ctaSubtitle": "Save this set, study it with real spaced repetition, and track your progress — free and open source.",
         "ctaButton": "Create a free account",
         "unavailableTitle": "This set isn't available",
         "unavailableBody": "It may be private, or the link may be incorrect.",
         "goHome": "Go to Quizaroni"
     },
     "create": {
+        "backToHome": "Back to Home",
         "backToViewing": "Back to Viewing Study Set",
         "editYourStudySet": "Edit your study set",
         "title": "Title",
@@ -608,15 +802,36 @@
         "enterDefinition": "Enter a definition",
         "dragToReorder": "Drag to reorder",
         "uploadImage": "Upload image",
+        "addImage": "Add image",
+        "addImageToTerm": "Add image to term, card {{number}}",
+        "addImageToDefinition": "Add image to definition, card {{number}}",
+        "termLabel": "Term, card {{number}}",
+        "definitionLabel": "Definition, card {{number}}",
+        "saveDisabledReason": "Add a title to save this study set.",
+        "saveSetForImages": "Save the set first to add images.",
+        "uploadAudio": "Upload audio",
+        "recordAudio": "Record",
+        "insertEquation": "Insert equation",
+        "insertEquationInTerm": "Insert equation in term, card {{number}}",
+        "insertEquationInDefinition": "Insert equation in definition, card {{number}}",
+        "mathPreview": "Preview",
+        "mathMistake": "A formula isn't finished or has a mistake, so it shows as typed.",
+        "addAudio": "Add audio",
+        "addAudioToTerm": "Add audio to term, card {{number}}",
+        "addAudioToDefinition": "Add audio to definition, card {{number}}",
+        "saveSetForAudio": "Save the set first to add audio.",
         "addCardBelow": "Add card below",
         "keyboardShortcuts": "Keyboard Shortcuts",
         "undo": "Undo",
         "hideButtons": "Hide Buttons",
         "expandButtons": "Expand Buttons",
         "importCards": "Import Cards",
+        "importLicenseConflict": "With these cards, the set would have two licenses that can't be combined, CC BY-SA 4.0 and CC BY-NC-SA 4.0. Once you save it, it can't be on Explore or shared by link, and its credits can't be removed. To avoid this, import the cards into a separate set.",
         "swapAll": "Swap All",
         "reverseCards": "Reverse Cards",
-        "errorUpdate": "Error updating study set",
+        "saveFailed": "Couldn't save your changes. Keep this page open, check your connection and try again.",
+        "refreshFailed": "Couldn't load the latest version of this set, so these cards may be out of date.",
+        "notInLibrary": "You can only edit sets in your library.",
         "labelsSoftLimitWarning": "Using more than 10 labels can make organization harder. Consider removing a few.",
         "importMethod": "Import Method",
         "importStepInput": "Add your cards",
@@ -674,13 +889,28 @@
         "parsingApkg": "Reading Anki package…",
         "apkgMediaSkipped_one": "{{count}} card had media (images/audio) that was not imported",
         "apkgMediaSkipped_other": "{{count}} cards had media (images/audio) that was not imported",
+        "apkgMediaFound_one": "{{count}} image or audio file will be added",
+        "apkgMediaFound_other": "{{count}} images and audio files will be added",
+        "mediaReasonMissing": "not in the package",
+        "mediaReasonNotInPackage": "web or embedded image, not imported",
+        "mediaReasonUnsupported": "file type not supported",
+        "mediaReasonEmpty": "empty file",
+        "mediaReasonTooLarge": "over 25 MB",
+        "mediaReasonUnreadable": "damaged file",
+        "mediaCardLeftOut": "This card was left out.",
         "apkgParseFailed": "Failed to read this Anki package. Please check the file and try again.",
         "apkgTooLarge": "This file is too large to be a valid Anki package.",
-        "apkgArchiveUnreadable": "Could not read this file as an Anki package (.apkg) archive.",
+        "apkgArchiveUnreadable": "Could not read this file as an Anki package.",
         "apkgNoCollection": "This does not look like a valid Anki package (no collection database found).",
         "apkgDecompressFailed": "Could not decompress this Anki package.",
         "apkgInvalidCollection": "This does not look like a valid Anki collection database.",
         "apkgNoCards": "No valid cards found in this Anki package.",
+        "apkgReversedCards_one": "Also make {{count}} reversed card",
+        "apkgReversedCards_other": "Also make {{count}} reversed cards",
+        "apkgImageOcclusionSkipped_one": "{{count}} Image Occlusion note was skipped",
+        "apkgImageOcclusionSkipped_other": "{{count}} Image Occlusion notes were skipped",
+        "apkgNoCardsImageOcclusion_one": "No valid cards found in this Anki package. {{count}} Image Occlusion note was skipped.",
+        "apkgNoCardsImageOcclusion_other": "No valid cards found in this Anki package. {{count}} Image Occlusion notes were skipped.",
         "preview": "Preview",
         "previewFoundCards_one": "Found {{count}} card",
         "previewFoundCards_other": "Found {{count}} cards",
@@ -720,21 +950,240 @@
         "imageUploaded_one": "{{count}} image uploaded successfully",
         "imageUploaded_other": "{{count}} images uploaded successfully",
         "imageUploadFailed": "Failed to upload image",
-        "deleteImageTitle": "Delete Image",
-        "deleteImageMessage": "Are you sure you want to delete \"{{name}}\"? This cannot be undone.",
+        "audioUploaded_one": "{{count}} audio clip added",
+        "audioUploaded_other": "{{count}} audio clips added",
+        "audioUploadFailed": "Failed to upload audio",
+        "audioRefused": "This audio file can't be used. Try saving it as an MP3 or WAV file.",
+        "fileTypeUnsupported": "Cards can hold PNG, JPEG, GIF and WebP images, and MP3, M4A, OGG and WAV audio",
+        "fileEmpty": "This file is empty",
+        "fileTooLarge": "Files can be up to 25 MB each",
+        "deleteFileTitle": "Delete File",
+        "deleteFileMessage": "Are you sure you want to delete \"{{name}}\"? This cannot be undone.",
+        "deleteFile": "Delete {{name}}",
         "cardNumber": "Card {{number}}",
         "changeTextColor": "Change card text color",
         "changeBackgroundColor": "Change card background color",
+        "namedColors": {
+            "title": "Named colors",
+            "manage": "Manage",
+            "manageLabel": "Manage named colors",
+            "empty": "No named colors yet",
+            "saveThis": "Save this color",
+            "removeColor": "Remove color",
+            "showColor": "Show color in the editor",
+            "save": "Save as a named color"
+        },
         "swapTermDefinition": "Swap term and definition",
         "duplicateCard": "Duplicate card",
         "deleteCard": "Delete this card",
         "imageLoadFailed": "Failed to load",
         "deleteImage": "Delete image",
-        "replaceImage": "Replace image"
+        "replaceImage": "Replace image",
+        "conflict": {
+            "title": "This set was changed somewhere else",
+            "body": "These were edited both here and in another window or on another device. Choose which version to keep. All other changes from both sides are kept.",
+            "yours": "Your version",
+            "theirs": "Other version",
+            "deleted": "Deleted",
+            "colorsDiffer": "Card colors differ",
+            "order": "The order of the cards",
+            "keepMine": "Keep my version",
+            "keepTheirs": "Keep the other version"
+        },
+        "tooLarge": "This study set is too large to save. Try removing some cards."
+    },
+    "import": {
+        "title": "Import cards",
+        "intro": "Turn a file or pasted text into new study sets.",
+        "dropPrompt": "Drop a file here, or click to choose one",
+        "dropOverlay": "Drop your file here",
+        "dropTypes": "CSV, TXT, Markdown, JSON or Anki (.apkg, .colpkg), up to 100 MB",
+        "pasteHeading": "Or paste your cards",
+        "oneFileOnly": "Import one file at a time.",
+        "fileTooLarge": "This file is over 100 MB, which is too large to import. For an Anki file, export one deck at a time, or untick Include media to leave out images and audio.",
+        "unsupportedFile": "This file type can't be imported. Use a .csv, .txt, .md, .json, .apkg or .colpkg file. To import a spreadsheet, save it as CSV first.",
+        "setTitle": "Set title",
+        "titleRequired": "Enter a title",
+        "defaultTitle": "Imported set",
+        "partTitle": "{{title}} ({{part}} of {{total}})",
+        "copyTitle": "{{title}} Copy",
+        "copyTitleNumbered": "{{title}} Copy {{number}}",
+        "newSets": "New sets",
+        "decksHeading": "Decks",
+        "mergeDecks": "Merge into one set",
+        "keepSchedule": "Keep my Anki review schedule",
+        "dueToday_one": "{{count}} card will be due today.",
+        "dueToday_other": "{{count}} cards will be due today.",
+        "scheduleFailed": "Your set was created, but its Anki review schedule couldn't be saved. Its cards start as new.",
+        "deckToPreview": "Deck to preview",
+        "setsHeading": "Study sets",
+        "selectAllSets": "Select all sets",
+        "setToPreview": "Set to preview",
+        "filesLeftOut_one": "{{count}} image or audio file won't be restored",
+        "filesLeftOut_other": "{{count}} image and audio files won't be restored",
+        "emptySetsLeftOut_one": "{{count}} set has no cards and won't be restored",
+        "emptySetsLeftOut_other": "{{count}} sets have no cards and won't be restored",
+        "downloadNoSets": "This account download doesn't include study sets. In the account it came from, go to Profile > Account > Download Data, tick \"Include studysets in the download\" and download it again.",
+        "downloadEmpty": "None of the study sets in this account download have cards.",
+        "splitNotice_one": "This is too big for one set, so it will be split into {{count}} set.",
+        "splitNotice_other": "This is too big for one set, so it will be split into {{count}} sets.",
+        "cardTooLarge_one": "{{count}} card is too large to save and will be skipped.",
+        "cardTooLarge_other": "{{count}} cards are too large to save and will be skipped.",
+        "existsNotice": "You already have a set with this title.",
+        "existsChoice": "What to do with {{title}}",
+        "skip": "Skip",
+        "importAsCopy": "Import as copy",
+        "copyNamed": "Will be named {{title}}",
+        "checkingLibrary": "Checking your sets…",
+        "libraryUnchecked": "Couldn't check whether you already have sets with these titles.",
+        "offline": "You're offline. Connect to the internet to create your sets.",
+        "createSets_one": "Create set",
+        "createSets_other": "Create {{count}} sets",
+        "nothingToCreate": "Nothing to create",
+        "creatingHeading": "Creating your sets",
+        "progress": "Creating set {{current}} of {{total}}",
+        "mediaHeading": "Adding images and audio",
+        "mediaProgress": "{{done}} of {{total}}",
+        "mediaLeft_one": "{{count}} image or audio file wasn't added",
+        "mediaLeft_other": "{{count}} images and audio files weren't added",
+        "mediaReasonSetFull": "the set is full",
+        "mediaReasonGone": "the card or its set was deleted",
+        "mediaReasonOther": "something went wrong",
+        "createdHeading_one": "Created {{count}} set",
+        "createdHeading_other": "Created {{count}} sets",
+        "failedHeading": "Couldn't create your sets",
+        "failedList_one": "{{count}} set wasn't created",
+        "failedList_other": "{{count}} sets weren't created",
+        "failedTooLarge": "This set is too large to save. Import it again with fewer cards.",
+        "failedOther": "Something went wrong while saving this set.",
+        "leftFailed_one": "{{count}} set wasn't created. Open the import page to see why.",
+        "leftFailed_other": "{{count}} sets weren't created. Open the import page to see why.",
+        "leftMedia_one": "{{count}} image or audio file wasn't added. Open the import page to see why.",
+        "leftMedia_other": "{{count}} images and audio files weren't added. Open the import page to see why.",
+        "retry": "Try again",
+        "goToSets": "Go to my sets",
+        "importMore": "Import more",
+        "guides": {
+            "heading": "How to export from other apps",
+            "notIncluded": "Doesn't carry over",
+            "quizlet": {
+                "title": "Quizlet",
+                "steps": "On the Quizlet website, open a set you made. Open the More menu (three dots), choose Export, then Copy text. Paste it here.",
+                "missing": "Images, audio and study progress."
+            },
+            "anki": {
+                "title": "Anki",
+                "steps": "In Anki, choose File > Export, pick Anki Deck Package, or Anki Collection Package for everything, and export. To keep your review schedule in a deck package, tick Include scheduling information. Drop the file here.",
+                "missing": "Image Occlusion notes."
+            },
+            "obsidian": {
+                "title": "Obsidian",
+                "steps": "Find the note's .md file in your vault folder and drop it here. Each line like Term:: Definition becomes a card.",
+                "missing": "Images, other text in the note and spaced repetition dates."
+            }
+        },
+        "elsewhereCreating": "Your sets from another page are still being created.",
+        "elsewhereFailed_one": "{{count}} set from another page wasn't created.",
+        "elsewhereFailed_other": "{{count}} sets from another page weren't created.",
+        "elsewhereMedia_one": "{{count}} image or audio file from another page wasn't added.",
+        "elsewhereMedia_other": "{{count}} images and audio files from another page weren't added.",
+        "elsewhereLink": "Open that page"
+    },
+    "textbooks": {
+        "title": "Textbooks",
+        "intro": "Make study sets from free open textbooks, one set for each chapter or lesson.",
+        "start": "Start from a textbook",
+        "browse": "Browse textbooks",
+        "learnLanguage": "Learn a language",
+        "search": "Search books",
+        "bookCount_one": "{{count}} book",
+        "bookCount_other": "{{count}} books",
+        "chapterCount_one": "{{count}} chapter",
+        "chapterCount_other": "{{count}} chapters",
+        "chapterCount_lesson_one": "{{count}} lesson",
+        "chapterCount_lesson_other": "{{count}} lessons",
+        "missing": "We don't have this book's key terms. Some OpenStax books have no glossary we can use.",
+        "missingNamed": "We don't have key terms for {{titles}}. Some OpenStax books have no glossary we can use.",
+        "createSet": "Create a set",
+        "allBooks": "All textbooks",
+        "chooseChapters": "Choose chapters",
+        "chooseChapters_lesson": "Choose lessons",
+        "checkSets": "Check your new sets",
+        "selectAll": "Select all chapters",
+        "selectAll_lesson": "Select all lessons",
+        "inLibrary": "Already in your sets",
+        "preview": "Preview",
+        "previewChapter": "Preview chapter {{number}}, {{title}}",
+        "previewChapter_lesson": "Preview lesson {{number}}, {{title}}",
+        "noneSelected": "No chapters selected",
+        "noneSelected_lesson": "No lessons selected",
+        "selectedCount_one": "{{count}} chapter selected",
+        "selectedCount_other": "{{count}} chapters selected",
+        "selectedCount_lesson_one": "{{count}} lesson selected",
+        "selectedCount_lesson_other": "{{count}} lessons selected",
+        "continue": "Continue",
+        "skipped_one": "{{count}} term with images or special formatting is left out.",
+        "skipped_other": "{{count}} terms with images or special formatting are left out.",
+        "skipped_lesson_one": "{{count}} entry that doesn't work as a card is left out.",
+        "skipped_lesson_other": "{{count}} entries that don't work as cards are left out.",
+        "ownWords": "The words and translations are the book's own. The lesson names are ours.",
+        "byVolunteers": "Written by Wikivoyage volunteers. Not checked by a teacher.",
+        "moreChapters": "Choose more chapters",
+        "moreChapters_lesson": "Choose more lessons",
+        "leftFailed_one": "{{count}} set wasn't created. Open the page where you added it to see why.",
+        "leftFailed_other": "{{count}} sets weren't created. Open the page where you added them to see why.",
+        "loadFailed": "Couldn't load the textbooks.",
+        "offline": "You're offline. Connect to the internet to see the textbooks.",
+        "otherSubject": "Books in other subjects match your search.",
+        "allSubjects": "Search all subjects",
+        "continueWith": "Continue: {{title}}",
+        "startWith": "Start: {{title}}",
+        "reviewDue_one": "Review {{count}} due card",
+        "reviewDue_other": "Review {{count}} due cards",
+        "studied_one": "{{studied}} of {{count}} card studied",
+        "studied_other": "{{studied}} of {{count}} cards studied",
+        "due_one": "{{count}} due",
+        "due_other": "{{count}} due",
+        "notStarted": "Not started",
+        "allStudied": "You've studied every card. Next review: {{when}}.",
+        "progressFailed": "Couldn't load your progress.",
+        "bookTabTitle": "{{title}} flashcards",
+        "lessonTabTitle": "{{title}}: {{language}} flashcards",
+        "tryCards_one": "Try {{count}} card",
+        "tryCards_other": "Try {{count}} cards",
+        "tryPosition": "Card {{number}} of {{total}}",
+        "showAnswer": "Show answer",
+        "tryNext": "Next card",
+        "tryAgain": "Try again",
+        "showAllCards": "Show all cards",
+        "tryDone_one": "With an account, you can study the whole chapter. Each card comes back just before you'd forget it.",
+        "tryDone_other": "With an account, you can study all {{count}} cards. Each card comes back just before you'd forget it.",
+        "tryDone_lesson_one": "With an account, you can study the whole lesson. Each card comes back just before you'd forget it.",
+        "tryDone_lesson_other": "With an account, you can study all {{count}} cards. Each card comes back just before you'd forget it.",
+        "loginToStudy_one": "Have an account? Log in to study this chapter.",
+        "loginToStudy_other": "Have an account? Log in to study all {{count}} cards.",
+        "loginToStudy_lesson_one": "Have an account? Log in to study this lesson.",
+        "loginToStudy_lesson_other": "Have an account? Log in to study all {{count}} cards.",
+        "addSeveral": "Add several chapters",
+        "addSeveral_lesson": "Add several lessons",
+        "chapterNumber": "Chapter {{number}}",
+        "chapterNumber_lesson": "Lesson {{number}} of {{total}}",
+        "study": "Study",
+        "copyLink": "Copy link",
+        "copyFailed": "Couldn't copy the link. Copy it from the address bar.",
+        "backToBook": "Back to {{title}}",
+        "chapterIn": "Chapter {{number}} of {{title}}",
+        "chapterIn_lesson": "Lesson {{number}} of {{total}} in {{title}}",
+        "nextChapter": "Next: {{title}}",
+        "startOffline": "You're offline. Connect to start this chapter.",
+        "startOffline_lesson": "You're offline. Connect to start this lesson.",
+        "startFailed": "Couldn't start this chapter. Try again.",
+        "startFailed_lesson": "Couldn't start this lesson. Try again."
     },
     "footer": {
         "socials": "Socials",
-        "copyright": "© 2026 Quizaroni"
+        "copyright": "© 2026 Quizaroni",
+        "privacy": "Privacy"
     },
     "sync": {
         "allCaughtUp": "All changes synced",
@@ -777,6 +1226,7 @@
             "goHome": "Go to home",
             "goExplore": "Go to explore",
             "flip": "Flip card",
+            "replay": "Replay audio",
             "gradeAgain": "Grade: Again",
             "gradeHard": "Grade: Hard",
             "gradeGood": "Grade: Good",
@@ -787,7 +1237,9 @@
             "selectTile": "Select tile 1-9",
             "moveHighlight": "Move highlight",
             "confirm": "Confirm / next",
-            "submit": "Submit answer"
+            "submit": "Submit answer",
+            "countRight": "Count as right",
+            "countWrong": "Count as wrong"
         }
     },
     "pwa": {
@@ -817,6 +1269,7 @@
         "cardCount_other": "{{count}} cards",
         "combineAndGo": "Combine & Go",
         "failed": "Couldn't combine your sets. Please try again.",
+        "licenseConflict": "These sets have cards under two licenses that can't be combined, CC BY-SA 4.0 and CC BY-NC-SA 4.0. You can still make the new set, but you can't publish it or share it by link, and its credits can't be removed.",
         "currentlyCombining": "Currently Combining",
         "combineOptions": "Combine Options",
         "titleLabel": "Combined Set Title",
@@ -828,7 +1281,8 @@
         "noMatches": "No sets found matching \"{{searchTerm}}\"",
         "defaultTitle": "Combined Studyset",
         "defaultTitleFromSets": "Combined: {{titles}}",
-        "defaultDescription": "A combination of: {{titles}}"
+        "defaultDescription": "A combination of: {{titles}}",
+        "tooLarge": "These sets are too large to combine. Try combining fewer or smaller sets."
     },
     "subjects": {
         "languages": "Languages",
@@ -852,20 +1306,29 @@
         "subjectLabel": "Subject",
         "subjectPlaceholder": "Choose a subject",
         "disclosure": "Anyone can find this set in Explore and search engines. Notes and labels stay private.",
+        "licenseNote": "This set has cards from an openly licensed book. All of it, including cards you added, is shared under {{license}}.",
         "publish": "Publish",
         "update": "Save subject",
         "unpublish": "Unpublish",
         "success": "Published to Explore",
         "unpublishSuccess": "Removed from Explore",
+        "unpublishSuccessLinkOn": "Removed from Explore. Anyone with the share link can still open it.",
+        "unpublishedForLicense": "Removed from Explore. This set now has cards under two licenses that can't be combined, CC BY-SA 4.0 and CC BY-NC-SA 4.0.",
         "unpublishedOnSave": "Removed from Explore. A published set needs at least {{required}} cards with both a term and a definition. This set has {{actual}}.",
         "errors": {
             "invalidSubject": "Choose a subject.",
             "notEnoughCards": "Add at least {{required}} cards with both a term and a definition. This set has {{actual}}.",
+            "licenseConflict": "This set has cards under two licenses that can't be combined, CC BY-SA 4.0 and CC BY-NC-SA 4.0, so it can't be published.",
             "hidden": "This set was removed by moderators and can't be published.",
+            "tooManyPublished": "You've reached this server's limit for sets in Explore ({{max}}). Unpublish some, then try again.",
+            "publishRateLimited": "You've published a lot of sets in a short time. Try again later.",
             "generic": "Something went wrong. Try again."
         }
     },
     "save": {
+        "andStudy": "Save and study",
+        "open": "Open in your library",
+        "studyHint": "Save this set to study it and keep your progress.",
         "action": "Save",
         "saving": "Saving…",
         "saved": "Saved",
@@ -904,6 +1367,12 @@
         "body": "Some of your progress hasn't been saved to your account yet. If you sign out now, it will be removed from this device.",
         "confirm": "Sign out anyway",
         "cancel": "Stay signed in"
+    },
+    "unsavedChanges": {
+        "title": "Discard unsaved changes?",
+        "body": "You have changes that haven't been saved. If you leave this page, they'll be lost.",
+        "stay": "Keep editing",
+        "leave": "Discard changes"
     },
     "notFound": {
         "title": "Page not found",
@@ -958,12 +1427,22 @@
         "labelCount_other": "{{count}} labels",
         "setCount_one": "{{count}} study set",
         "setCount_other": "{{count}} study sets",
-        "replaceWarning": "This will set {{labels}} to {{sets}}, replacing any existing labels."
+        "addNotice": "This will add {{labels}} to {{sets}}. Existing labels are kept."
     },
     "classes": {
         "title": "Classes",
         "empty": "You have no classes yet.",
         "loadFailed": "Couldn't load your classes.",
+        "teacherHint": {
+            "question": "Do you teach?",
+            "turnOn": "Turn on teacher features",
+            "ask": "Ask to be a teacher",
+            "pending": "Your request for teacher features is waiting for an admin."
+        },
+        "deleteBlocked": {
+            "single": "\"{{title}}\" wasn't deleted because it's assigned in {{classes}}. Delete its assignments there first, or ask the class owner to. Deleting an assignment also deletes its students' results.",
+            "multiple": "Nothing was deleted. These sets are assigned in a class: {{titles}}. Leave them out, or delete their assignments first. Deleting an assignment also deletes its students' results."
+        },
         "teaching": "Classes you teach",
         "enrolled": "Classes you're in",
         "memberCount_one": "{{count}} member",
@@ -1009,6 +1488,74 @@
                 "many_other": "{{count}} new posts"
             }
         },
+        "leaderboard": {
+            "tab": "Leaderboard",
+            "tableLabel": "Leaderboard",
+            "rankBy": "Rank by",
+            "metric": {
+                "days": "Days studied",
+                "time": "Study time",
+                "sessions": "Sessions finished",
+                "cards": "Cards answered"
+            },
+            "help": {
+                "days": "Days with at least {{min}} cards answered.",
+                "time": "Time spent answering cards. Long breaks don't count.",
+                "sessions": "Finished study sessions with at least {{min}} cards answered.",
+                "cards": "Each card counts once per session each day."
+            },
+            "period": {
+                "label": "Period",
+                "week": "This week",
+                "all": "All time"
+            },
+            "set": {
+                "label": "Set",
+                "all": "All sets"
+            },
+            "place": "Place",
+            "student": "Student",
+            "you": "{{name}} (you)",
+            "score": {
+                "days_one": "{{count}} day",
+                "days_other": "{{count}} days",
+                "sessions_one": "{{count}} session",
+                "sessions_other": "{{count}} sessions",
+                "cards_one": "{{count}} card",
+                "cards_other": "{{count}} cards",
+                "minutes": "{{minutes}} min",
+                "hours": "{{hours}} h {{minutes}} min"
+            },
+            "tied_one": "{{count}} student has this place",
+            "tied_other": "{{count}} students share this place",
+            "participants_one": "{{count}} student has a score.",
+            "participants_other": "{{count}} students have a score.",
+            "yourPlace": "Your place: {{place}} of {{total}}, with {{score}}. Only you can see this.",
+            "noScore": "You don't have a score here yet. Study one of the class's sets to get one.",
+            "empty": "Nobody has a score here yet.",
+            "loadFailed": "Couldn't load the leaderboard.",
+            "off": "Your teacher turned off this leaderboard. Your scores are still stored. To delete them, leave the leaderboard.",
+            "join": {
+                "title": "Join this leaderboard?",
+                "seen": "Everyone in this class can see your name and score when you're near the top. Otherwise, only you can see your place.",
+                "stored": "From now on, the server stores which of the class's sets you study, when, for how long and how many cards. If you leave the leaderboard, that's deleted.",
+                "button": "Join leaderboard",
+                "failed": "Couldn't join the leaderboard. Try again."
+            },
+            "leave": {
+                "button": "Leave leaderboard",
+                "title": "Leave this leaderboard?",
+                "body": "Your scores in this class are deleted. If you join again, you start from zero.",
+                "action": "Leave",
+                "failed": "Couldn't leave the leaderboard. Try again."
+            },
+            "teacher": {
+                "switch": "Leaderboard for this class",
+                "on": "Students choose whether to join. You see the same leaderboard as they do.",
+                "off": "Students can't see the leaderboard, and study doesn't count while it's off. Earlier scores are kept.",
+                "failed": "Couldn't change the leaderboard. Try again."
+            }
+        },
         "tabsLabel": "Class sections",
         "sets": {
             "tab": "Sets",
@@ -1043,9 +1590,15 @@
             "dueOn": "Due {{date}}",
             "noDueDate": "No due date",
             "overdue": "Overdue",
+            "notVisible": "Students can't see this",
             "start": "Start",
             "delete": "Delete {{title}}",
             "deleteFailed": "Couldn't delete the assignment. Try again.",
+            "deleteConfirm": {
+                "title": "Delete {{title}}?",
+                "body": "Students' results for this assignment are deleted too. This can't be undone.",
+                "action": "Delete assignment"
+            },
             "completed": "Completed",
             "viewProgress": "View progress",
             "progress": {
@@ -1157,13 +1710,20 @@
             "addStudents": {
                 "button": "Add students from CSV",
                 "title": "Add students from a CSV file",
-                "formatHint": "Use one row per student. A header row with name and username columns is optional; leave username blank to have one made from the name. Each student gets a temporary password to change on first sign-in. Up to 100 students at a time.",
+                "formatHint": "Use one row per student. Start with a header row: name, or first name and last name, and username if you like. Leave username out or blank to have one made from the name. Other columns are ignored. Each student gets a temporary password to change on first sign-in. Up to 100 students at a time.",
                 "chooseFile": "Choose CSV file",
                 "chooseAnother": "Choose another file",
                 "columns": {
                     "row": "#",
                     "name": "Name",
                     "username": "Username"
+                },
+                "columnsHint": "This file doesn't start with a header row that Quizaroni knows, so say what its first two columns are. If none of these fit, make the first row a header row and choose the file again.",
+                "columnsLabel": "The first two columns are",
+                "layouts": {
+                    "name_username": "Name, then username (name: {{name}}, username: {{username}})",
+                    "last_first": "Last name, then first name ({{name}})",
+                    "first_last": "First name, then last name ({{name}})"
                 },
                 "autoUsername": "Assigned automatically",
                 "submit_one": "Create {{count}} account",
@@ -1177,6 +1737,7 @@
                     "taken": "This username is already taken.",
                     "empty": "That file has no students in it.",
                     "tooMany": "That file has more than 100 students. Split it and upload each part.",
+                    "noName": "Quizaroni can't tell which column has the names. In the header row, call it name, or use first name and last name, then choose the file again.",
                     "failed": "Couldn't create the accounts. Try again.",
                     "rateLimited": "Too many uploads. Try again later."
                 },
@@ -1256,7 +1817,16 @@
             "revokeStudentInvites_other": "Also revoke all {{count}} active student invite links",
             "revokeStudentInvitesHint": "Removed students can't use them to rejoin. Co-teacher invite links keep working.",
             "newCodeFailed": "Couldn't make a new code. Try again.",
-            "settingsFailed": "Couldn't change the join settings. Try again."
+            "settingsFailed": "Couldn't change the join settings. Try again.",
+            "large": {
+                "open": "Enlarge, print or download",
+                "download": "Download QR code",
+                "print": "Print",
+                "goTo": "Scan the QR code, or go to:",
+                "closed": "Students can't join with this code right now.",
+                "posterHelp": "If this doesn't work, ask your teacher for a new code.",
+                "downloadFailed": "Couldn't make the image. Your browser may be blocking it. Try Print instead."
+            }
         },
         "invites": {
             "title": "Invite links",
@@ -1300,6 +1870,7 @@
             "signUp": "Sign up and join",
             "logIn": "Log in and join",
             "inviteOnly": "New accounts on this server need an invite. Ask your teacher or an admin for an account.",
+            "oidcSignUp": "New here? Select Log in and join, then Continue with {{provider}}.",
             "alreadyMember": "You're already in this class.",
             "openClass": "Open class",
             "submit": "Join class",

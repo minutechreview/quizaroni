@@ -1,14 +1,18 @@
-import { Tooltip, IconButton } from '@mui/material';
+import { Box, Tooltip, IconButton, Typography } from '@mui/material';
 import { SimpleFlexContainer, FlexColumn } from 'styles/AppStyles';
 import EditableTextField from 'components/EditableTextField/EditableTextField';
 import useCustomMutation from 'hooks/useCustomMutation';
+import { useConfirmDestructiveAction } from 'hooks/useConfirmDestructiveAction';
+import { useGetUser } from 'state/api/usersAPI';
 import { Card, Note } from 'shared/types';
 import { useDeleteNote } from 'state/api/studysetsAPI';
+import { failedText, useNoteEdits } from 'state/stores/noteEdits';
 import { EMPTY_NOTE_PLACEHOLDER } from 'shared/constants';
 import {
     Edit as EditIcon,
     Delete as DeleteIcon,
     Check as CheckIcon,
+    ErrorOutline as ErrorOutlineIcon,
 } from '@mui/icons-material';
 import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -31,6 +35,12 @@ const NoteList = ({
     const { t } = useTranslation();
     const [noteBeingDeleted, setNoteBeingDeleted] = useState<string>('');
     const { cardUUID } = useMemo(() => card, [card]);
+    const { data: { user } = {} } = useGetUser();
+    const edits = useNoteEdits((state) => state.byNote);
+    const confirmAction = useConfirmDestructiveAction(
+        studysetUUID,
+        user?.metadata?.confirmDestructiveActions
+    );
 
     const {
         mutate: deleteNote,
@@ -39,8 +49,8 @@ const NoteList = ({
         isError: isDeleteNoteError,
     } = useCustomMutation({
         mutation: useDeleteNote,
-        successMessage: 'Successfully deleted note',
-        errorMessage: 'Error deleting note',
+        successMessage: t('notesDrawer.deleteSuccess'),
+        errorMessage: false,
         onSuccess: () => {
             setNoteBeingDeleted('');
         },
@@ -49,21 +59,23 @@ const NoteList = ({
         },
     });
 
-    const handleDeleteNote = (noteUUID: string) => {
-        setNoteBeingDeleted(noteUUID);
-
-        deleteNote({
-            studysetUUID,
-            cardUUID,
-            noteUUID,
+    const handleDeleteNote = (noteUUID: string) =>
+        confirmAction({
+            title: t('notesDrawer.deleteNote'),
+            dialogMessage: t('notesDrawer.deleteNoteConfirm'),
+            confirmButtonText: t('buttons.delete'),
+            onConfirm: () => {
+                setNoteBeingDeleted(noteUUID);
+                deleteNote({ studysetUUID, cardUUID, noteUUID });
+            },
         });
-    };
 
     return (
         <FlexColumn sx={{ gap: '0.75rem' }}>
             {card.notes.map((note: Note, index: number) => {
                 const { noteUUID } = note;
                 const isEditing = currentEditKey === noteUUID;
+                const unsaved = failedText(edits[noteUUID]);
                 const isDeleting =
                     isDeleteNoteLoading && noteUUID === noteBeingDeleted;
 
@@ -85,28 +97,62 @@ const NoteList = ({
                             },
                         }}
                     >
-                        <EditableTextField
-                            isEditing={isEditing}
-                            value={note.text ?? 'EMPTY'}
-                            placeholder={EMPTY_NOTE_PLACEHOLDER}
-                            onBlur={(editedValue: any) =>
-                                handleEditNoteBlur({
-                                    cardUUID: card.cardUUID,
-                                    noteUUID,
-                                    currentValue: note.text,
-                                    editedValue,
-                                })
-                            }
-                            style={{
-                                '& .MuiInput-underline:after': {
-                                    borderBottomColor: 'primary.main',
-                                },
-                                '& .MuiInput-underline:hover:not(.Mui-disabled):before':
-                                    {
+                        <Box sx={{ flex: 1, minWidth: 0 }}>
+                            <EditableTextField
+                                isEditing={isEditing}
+                                value={unsaved ?? note.text ?? 'EMPTY'}
+                                placeholder={EMPTY_NOTE_PLACEHOLDER}
+                                onBlur={(editedValue: any) =>
+                                    handleEditNoteBlur({
+                                        cardUUID: card.cardUUID,
+                                        noteUUID,
+                                        currentValue: note.text,
+                                        editedValue,
+                                    })
+                                }
+                                style={{
+                                    '& .MuiInput-underline:after': {
                                         borderBottomColor: 'primary.main',
                                     },
-                            }}
-                        />
+                                    '& .MuiInput-underline:hover:not(.Mui-disabled):before':
+                                        {
+                                            borderBottomColor: 'primary.main',
+                                        },
+                                }}
+                            />
+                            {unsaved !== undefined && (
+                                <Typography
+                                    variant="caption"
+                                    color="error"
+                                    sx={{
+                                        display: 'flex',
+                                        alignItems: 'center',
+                                        gap: '0.25rem',
+                                        mt: '0.25rem',
+                                    }}
+                                >
+                                    <ErrorOutlineIcon
+                                        aria-hidden
+                                        sx={{ fontSize: '1rem' }}
+                                    />
+                                    {t('notesDrawer.notSaved')}
+                                </Typography>
+                            )}
+                            {unsaved !== undefined &&
+                                note.text &&
+                                note.text !== unsaved && (
+                                    <Typography
+                                        variant="caption"
+                                        color="text.secondary"
+                                        sx={{
+                                            display: 'block',
+                                            wordBreak: 'break-word',
+                                        }}
+                                    >
+                                        {t('notesDrawer.savedText')} {note.text}
+                                    </Typography>
+                                )}
+                        </Box>
                         <SimpleFlexContainer
                             sx={{
                                 height: 'fit-content',

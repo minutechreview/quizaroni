@@ -8,49 +8,68 @@ import {
     Zoom,
     Grow,
 } from '@mui/material';
+import { alpha } from '@mui/material/styles';
 import { CheckCircle } from '@mui/icons-material';
+import { PASTA_CONFETTI } from 'shared/theme/pasta';
 import { fireConfetti } from 'shared/utilities/confetti';
 import { isSessionFor, useStudySessionStore } from 'state/stores/studySession';
 import {
-    AnswerWith,
     Card as CardType,
-    Studyset,
+    StudiedSet,
     StudySessionResult,
     StudySessionState,
 } from 'shared/types';
 import { STUDY_MODES, SCORING } from 'shared/constants';
 import StudyHeader from './shared/StudyHeader';
+import { useGuestStudy } from './shared/GuestStudyContext';
+import StudyCredit from './shared/StudyCredit';
 import StudyResults from './shared/StudyResults';
 import SettingsDialog from './shared/SettingsDialog';
 import { useLastSessionSettings } from './shared/useLastSessionSettings';
 import { useChangeSettings } from './shared/useChangeSettings';
+import {
+    checkPair,
+    claimTile,
+    tileKey,
+    type MatchTile,
+    type PairResult,
+} from 'shared/utilities/matchingTiles';
+import {
+    cardsInRound,
+    openRound,
+    roundCount,
+} from 'shared/utilities/matchingRounds';
 import { getSides } from 'shared/utilities/studySettings';
 import { useResumeCheck } from './shared/useResumeCheck';
+import { useScrollToTop } from './shared/useScrollToTop';
+import { VisuallyHidden } from 'shared/components/VisuallyHidden/VisuallyHidden';
+import { shuffle } from 'shared/utilities/shuffle';
 import { pickCards } from 'shared/utilities/studyCardFilter';
 import { BasePage } from 'styles/AppStyles';
+import { cardTextProps } from 'shared/utilities/cardLanguage';
 import { cardTextSx } from 'styles/cardText';
 import { useShortcuts } from 'shared/keyboard/useShortcuts';
 import useHaptics from 'shared/hooks/useHaptics';
 import useTimeout from 'shared/hooks/useTimeout';
 import { useTranslation } from 'react-i18next';
 import { StudyLoading } from './shared/StudyLoadState';
+import CardText from 'components/CardText/CardText';
+
+const TILE_FADE_MS = 300;
+// How long a cleared board stays up before the next round or the results.
+const ROUND_DELAY_MS = 600;
+const FINISH_DELAY_MS = 1000;
+
+const secondsSince = (iso: string) =>
+    Math.max(0, Math.floor((Date.now() - Date.parse(iso)) / 1000));
 
 type Props = {
     studysetId: string;
-    studyset: Studyset;
+    studyset: StudiedSet;
     // The set's cards this session studies (#424), and their filter's key.
     cards: CardType[];
     cardFilter: string;
     assignmentId?: string;
-};
-
-type MatchCard = {
-    id: string;
-    text: string;
-    // Left column: what is asked; right column: what answers it (#426).
-    column: 'prompt' | 'answer';
-    cardUUID: string;
-    matched: boolean;
 };
 
 const MatchingStudy = ({
@@ -61,6 +80,7 @@ const MatchingStudy = ({
     assignmentId,
 }: Props) => {
     const { t } = useTranslation('study');
+    const guest = useGuestStudy();
 
     const {
         activeSession: storedSession,
@@ -70,18 +90,25 @@ const MatchingStudy = ({
         incrementScore,
         recordAnswer,
     } = useStudySessionStore();
-    // Every session this view starts carries the assignment tag, if any.
+    // Every session this view starts carries the assignment and guest tags,
+    // if any.
     const startSession = useCallback(
         (config: Partial<StudySessionState>) =>
-            startStoredSession({ ...config, assignmentId, cardFilter }),
-        [startStoredSession, assignmentId, cardFilter]
+            startStoredSession({
+                ...config,
+                assignmentId,
+                cardFilter,
+                ...(guest && { guest }),
+            }),
+        [startStoredSession, assignmentId, cardFilter, guest]
     );
     const activeSession = isSessionFor(
         storedSession,
         studysetId,
         STUDY_MODES.MATCHING,
         assignmentId,
-        cardFilter
+        cardFilter,
+        guest
     )
         ? storedSession
         : null;
@@ -92,12 +119,12 @@ const MatchingStudy = ({
     const changeSettings = useChangeSettings(STUDY_MODES.MATCHING, cards);
 
     const { light: hapticLight, sessionComplete: hapticSessionComplete } =
-        useHaptics();
+        useHaptics({ guest });
     const { schedule: scheduleAdvance, clear: cancelAdvance } = useTimeout();
 
-    const [termCards, setTermCards] = useState<MatchCard[]>([]);
-    const [definitionCards, setDefinitionCards] = useState<MatchCard[]>([]);
-    const [selectedCards, setSelectedCards] = useState<MatchCard[]>([]);
+    const [termCards, setTermCards] = useState<MatchTile[]>([]);
+    const [definitionCards, setDefinitionCards] = useState<MatchTile[]>([]);
+    const [selectedCards, setSelectedCards] = useState<MatchTile[]>([]);
     const [matchedPairs, setMatchedPairs] = useState<Set<string>>(new Set());
     const [timeElapsed, setTimeElapsed] = useState(0);
     const [showResults, setShowResults] = useState(false);
@@ -106,6 +133,13 @@ const MatchingStudy = ({
         useState<StudySessionResult | null>(null);
     const [incorrectAttempts, setIncorrectAttempts] = useState(0);
     const [highlightIndex, setHighlightIndex] = useState(0);
+    // The round on the board, counted from 0. Set only with its tiles.
+    const [dealt, setDealt] = useState<{
+        sessionId: string;
+        round: number;
+    } | null>(null);
+    const [announcement, setAnnouncement] = useState('');
+    const pageRef = useScrollToTop(`${dealt?.sessionId}:${dealt?.round}`);
 
     // Initialize session
     useEffect(() => {
@@ -134,13 +168,19 @@ const MatchingStudy = ({
     // are the same array, and a settings change keeps the matched tiles.
     // Matching records an answer only on a match, so answers are the matches.
     useEffect(() => {
-        if (activeSession?.cards.length) {
-            initializeCards(
-                activeSession.cards,
-                activeSession.settings.answerWith,
-                activeSession.sessionId ?? '',
-                new Set(activeSession.answers.map((a) => a.cardUUID))
-            );
+        if (!activeSession?.cards.length) return;
+        if (dealt && dealt.sessionId === (activeSession.sessionId ?? '')) {
+            dealRound(activeSession, dealt.round);
+            return;
+        }
+        // The resume check can replace a finished session right after it was
+        // dealt; its pending finish mustn't end the new one.
+        cancelAdvance();
+        const matched = new Set(activeSession.answers.map((a) => a.cardUUID));
+        dealRound(activeSession, openRound(activeSession.cards, matched));
+        // Left between the last match and the results.
+        if (activeSession.cards.every((c) => matched.has(c.cardUUID))) {
+            scheduleAdvance(handleGameComplete, FINISH_DELAY_MS);
         }
     }, [
         activeSession?.sessionId,
@@ -155,50 +195,83 @@ const MatchingStudy = ({
         missedRef.current = new Set();
     }, [activeSession?.sessionId]);
 
-    // Timer
+    // Timer. Read from the session's start, as the results are, so the two
+    // agree after a resume too.
+    const startTime = activeSession?.startTime;
     useEffect(() => {
-        if (!activeSession || showResults) return;
+        if (!startTime || showResults) return;
 
-        const interval = setInterval(() => {
-            setTimeElapsed((prev) => prev + 1);
-        }, 1000);
+        const tick = () => setTimeElapsed(secondsSince(startTime));
+        tick();
+        const interval = setInterval(tick, 1000);
 
         return () => clearInterval(interval);
-    }, [activeSession, showResults]);
+    }, [activeSession?.sessionId, startTime, showResults]);
 
-    const initializeCards = (
-        cards: CardType[],
-        answerWith: AnswerWith,
-        seed: string,
-        matched: ReadonlySet<string>
-    ) => {
-        const sides = cards.map((card) => ({
+    const dealRound = (session: StudySessionState, round: number) => {
+        const sessionId = session.sessionId ?? '';
+        const matched = new Set(session.answers.map((a) => a.cardUUID));
+        const sides = cardsInRound(session.cards, round).map((card) => ({
             card,
-            ...getSides(card, answerWith, seed),
+            ...getSides(card, session.settings.answerWith, sessionId),
         }));
-        const terms: MatchCard[] = sides.map(({ card, prompt }) => ({
-            id: `prompt-${card.cardUUID}`,
-            text: prompt,
-            column: 'prompt',
-            cardUUID: card.cardUUID,
-            matched: matched.has(card.cardUUID),
-        }));
+        const terms: MatchTile[] = sides.map(
+            ({ card, prompt, promptSide }) => ({
+                id: `prompt-${card.cardUUID}`,
+                text: prompt,
+                side: promptSide,
+                column: 'prompt',
+                cardUUID: card.cardUUID,
+                key: tileKey(card, promptSide),
+                matched: matched.has(card.cardUUID),
+            })
+        );
 
-        const definitions: MatchCard[] = sides.map(({ card, answer }) => ({
-            id: `answer-${card.cardUUID}`,
-            text: answer,
-            column: 'answer',
-            cardUUID: card.cardUUID,
-            matched: matched.has(card.cardUUID),
-        }));
+        const definitions: MatchTile[] = sides.map(
+            ({ card, answer, answerSide }) => ({
+                id: `answer-${card.cardUUID}`,
+                text: answer,
+                side: answerSide,
+                column: 'answer',
+                cardUUID: card.cardUUID,
+                key: tileKey(card, answerSide),
+                matched: matched.has(card.cardUUID),
+            })
+        );
 
         setTermCards(terms);
-        setDefinitionCards([...definitions].sort(() => Math.random() - 0.5));
-        setMatchedPairs(new Set(matched));
+        setDefinitionCards(shuffle(definitions));
+        setMatchedPairs(matched);
         setSelectedCards([]);
+        setDealt({ sessionId, round });
     };
 
-    const handleCardClick = (card: MatchCard) => {
+    const advanceRound = (round: number) => {
+        // Settings can change while the cleared board is up.
+        const { activeSession: current } = useStudySessionStore.getState();
+        if (!current) return;
+        dealRound(current, round);
+        setHighlightIndex(0);
+    };
+
+    const totalCards = activeSession?.cards.length ?? 0;
+    const rounds = roundCount(totalCards);
+    const round = dealt?.round ?? 0;
+    const roundLabel =
+        dealt && rounds > 1
+            ? t('matching.round', { round: round + 1, total: rounds })
+            : '';
+
+    // Waits until the region is on the page and the results dialog, which
+    // hides the page from screen readers, has closed.
+    useEffect(() => {
+        setAnnouncement('');
+        if (showResults || !roundLabel) return;
+        const id = setTimeout(() => setAnnouncement(roundLabel), 500);
+        return () => clearTimeout(id);
+    }, [roundLabel, showResults, dealt?.sessionId]);
+
+    const handleCardClick = (card: MatchTile) => {
         if (card.matched || selectedCards.some((c) => c.id === card.id)) return;
 
         const newSelected = [...selectedCards, card];
@@ -212,28 +285,25 @@ const MatchingStudy = ({
         }
     };
 
-    const checkMatch = (card1: MatchCard, card2: MatchCard) => {
-        const isMatch =
-            card1.cardUUID === card2.cardUUID && card1.column !== card2.column;
+    const checkMatch = (card1: MatchTile, card2: MatchTile) => {
+        const sameColumn = card1.column === card2.column;
+        const [prompt, answer] =
+            card1.column === 'prompt' ? [card1, card2] : [card2, card1];
+        const result: PairResult = sameColumn
+            ? { kind: 'wrong' }
+            : checkPair(prompt, answer, termCards, definitionCards);
 
-        if (isMatch) {
+        if (result.kind === 'match') {
             // Correct match
+            const { cardUUID } = result;
             hapticLight();
             const newMatched = new Set(matchedPairs);
-            newMatched.add(card1.cardUUID);
+            newMatched.add(cardUUID);
             setMatchedPairs(newMatched);
 
             // Update cards as matched
-            setTermCards((prev) =>
-                prev.map((c) =>
-                    c.cardUUID === card1.cardUUID ? { ...c, matched: true } : c
-                )
-            );
-            setDefinitionCards((prev) =>
-                prev.map((c) =>
-                    c.cardUUID === card1.cardUUID ? { ...c, matched: true } : c
-                )
-            );
+            setTermCards((prev) => claimTile(prev, prompt, cardUUID));
+            setDefinitionCards((prev) => claimTile(prev, answer, cardUUID));
 
             // Calculate score with time bonus
             const baseScore = SCORING.CORRECT_ANSWER;
@@ -241,42 +311,39 @@ const MatchingStudy = ({
             incrementScore(baseScore + timeBonus);
 
             // Update card progress
-            updateCardProgress(card1.cardUUID, 4);
+            updateCardProgress(cardUUID, 4);
 
             // Record answer
             recordAnswer({
-                cardUUID: card1.cardUUID,
-                correct: !missedRef.current.has(card1.cardUUID),
+                cardUUID,
+                correct: !missedRef.current.has(cardUUID),
                 timeSpent: timeElapsed,
                 hintsUsed: 0,
             });
 
-            // Check if all matched
-            if (newMatched.size === termCards.length) {
-                scheduleAdvance(() => {
-                    handleGameComplete();
-                }, 1000);
+            const cleared = termCards.every((tile) =>
+                newMatched.has(tile.cardUUID)
+            );
+            if (cleared && round + 1 < rounds) {
+                scheduleAdvance(() => advanceRound(round + 1), ROUND_DELAY_MS);
+            } else if (cleared) {
+                scheduleAdvance(handleGameComplete, FINISH_DELAY_MS);
 
                 // Trigger confetti
                 fireConfetti({
                     particleCount: 150,
                     spread: 100,
                     origin: { y: 0.6 },
-                    colors: [
-                        '#FFA000',
-                        '#FF6B6B',
-                        '#4ECDC4',
-                        '#FFD93D',
-                        '#95E1D3',
-                    ],
+                    colors: PASTA_CONFETTI,
                 });
             }
 
             setSelectedCards([]);
         } else {
             // Incorrect match. Two tiles from the same column aren't a
-            // guess at a pair, so they don't count as a miss.
-            if (card1.column !== card2.column) {
+            // guess at a pair, so they don't count as a miss. Neither does a
+            // right pair whose card is already matched.
+            if (!sameColumn && result.kind === 'wrong') {
                 missedRef.current.add(card1.cardUUID);
                 missedRef.current.add(card2.cardUUID);
             }
@@ -409,7 +476,7 @@ const MatchingStudy = ({
         headers[activeSession?.settings.answerWith ?? 'definition'];
 
     const progress =
-        termCards.length > 0 ? (matchedPairs.size / termCards.length) * 100 : 0;
+        totalCards > 0 ? (matchedPairs.size / totalCards) * 100 : 0;
 
     if (
         !activeSession ||
@@ -426,6 +493,8 @@ const MatchingStudy = ({
 
     return (
         <BasePage
+            ref={pageRef}
+            data-study-page
             sx={{
                 mt: 0,
                 display: 'flex',
@@ -440,20 +509,23 @@ const MatchingStudy = ({
                 studysetTitle={studyset.title || ''}
                 studysetUUID={studysetId}
                 currentCard={matchedPairs.size}
-                totalCards={termCards.length}
+                totalCards={totalCards}
                 score={activeSession.score}
                 streak={activeSession.streak}
                 audioEnabled={activeSession.settings.audioEnabled}
                 onToggleAudio={handleAudioToggle}
                 onSettings={() => setShowSettings(true)}
             />
+            <StudyCredit credits={studyset.credits} />
 
             {/* Timer and Progress */}
             <Box sx={{ px: '2rem', py: '1rem' }}>
                 <Box
                     sx={{
                         display: 'flex',
+                        flexWrap: 'wrap',
                         justifyContent: 'space-between',
+                        columnGap: '1rem',
                         mb: '0.5rem',
                     }}
                 >
@@ -462,13 +534,21 @@ const MatchingStudy = ({
                             time: `${Math.floor(timeElapsed / 60)}:${(timeElapsed % 60).toString().padStart(2, '0')}`,
                         })}
                     </Typography>
+                    {roundLabel && (
+                        <Typography variant="body2" color="text.secondary">
+                            {roundLabel}
+                        </Typography>
+                    )}
                     <Typography variant="body2" color="text.secondary">
                         {t('matching.matched', {
                             matched: matchedPairs.size,
-                            total: termCards.length,
+                            total: totalCards,
                         })}
                     </Typography>
                 </Box>
+                <VisuallyHidden role="status" aria-live="polite">
+                    {announcement}
+                </VisuallyHidden>
                 <LinearProgress
                     variant="determinate"
                     value={progress}
@@ -506,6 +586,7 @@ const MatchingStudy = ({
                 >
                     <Typography
                         variant="h6"
+                        component="h2"
                         sx={{
                             fontWeight: 600,
                             textAlign: 'center',
@@ -515,7 +596,7 @@ const MatchingStudy = ({
                         {t(promptHeader)}
                     </Typography>
                     {termCards.map((card, index) => (
-                        <Grow in key={card.id} timeout={300 + index * 50}>
+                        <Grow in key={card.id} timeout={TILE_FADE_MS}>
                             <Card
                                 ref={
                                     highlightIndex === index
@@ -537,7 +618,11 @@ const MatchingStudy = ({
                                     transition: 'all 0.3s ease',
                                     borderRadius: '0.75rem',
                                     backgroundColor: card.matched
-                                        ? 'rgba(76, 175, 80, 0.1)'
+                                        ? (theme) =>
+                                              alpha(
+                                                  theme.palette.success.main,
+                                                  0.1
+                                              )
                                         : selectedCards.some(
                                                 (c) => c.id === card.id
                                             )
@@ -578,13 +663,18 @@ const MatchingStudy = ({
                                 >
                                     <Typography
                                         variant="body1"
+                                        {...(card.side &&
+                                            cardTextProps(
+                                                studyset.metadata,
+                                                card.side
+                                            ))}
                                         sx={{
                                             fontWeight: 500,
                                             ...cardTextSx,
                                             flex: 1,
                                         }}
                                     >
-                                        {card.text}
+                                        <CardText text={card.text} />
                                     </Typography>
                                     <Zoom in={card.matched}>
                                         <CheckCircle
@@ -610,6 +700,7 @@ const MatchingStudy = ({
                 >
                     <Typography
                         variant="h6"
+                        component="h2"
                         sx={{
                             fontWeight: 600,
                             textAlign: 'center',
@@ -619,7 +710,7 @@ const MatchingStudy = ({
                         {t(answerHeader)}
                     </Typography>
                     {definitionCards.map((card, index) => (
-                        <Grow in key={card.id} timeout={300 + index * 50}>
+                        <Grow in key={card.id} timeout={TILE_FADE_MS}>
                             <Card
                                 ref={
                                     highlightIndex === termCards.length + index
@@ -642,7 +733,11 @@ const MatchingStudy = ({
                                     transition: 'all 0.3s ease',
                                     borderRadius: '0.75rem',
                                     backgroundColor: card.matched
-                                        ? 'rgba(76, 175, 80, 0.1)'
+                                        ? (theme) =>
+                                              alpha(
+                                                  theme.palette.success.main,
+                                                  0.1
+                                              )
                                         : selectedCards.some(
                                                 (c) => c.id === card.id
                                             )
@@ -683,13 +778,18 @@ const MatchingStudy = ({
                                 >
                                     <Typography
                                         variant="body1"
+                                        {...(card.side &&
+                                            cardTextProps(
+                                                studyset.metadata,
+                                                card.side
+                                            ))}
                                         sx={{
                                             fontWeight: 500,
                                             ...cardTextSx,
                                             flex: 1,
                                         }}
                                     >
-                                        {card.text}
+                                        <CardText text={card.text} />
                                     </Typography>
                                     <Zoom in={card.matched}>
                                         <CheckCircle
@@ -710,7 +810,7 @@ const MatchingStudy = ({
             <StudyResults
                 open={showResults}
                 result={sessionResult}
-                onClose={() => setShowResults(false)}
+                credits={studyset.credits}
                 onStudyAgain={handleStudyAgain}
                 // Assignment accuracy is per session, so no partial retries.
                 onRetryMissed={assignmentId ? undefined : handleRetryMissed}

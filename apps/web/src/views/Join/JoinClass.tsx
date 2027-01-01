@@ -12,8 +12,10 @@ import {
     useParams,
 } from 'react-router-dom';
 import { toast } from 'react-toastify';
+import { providerName } from 'shared/auth/session/providers';
 import { useSession } from 'shared/auth/session/SessionProvider';
 import { LoadingIndicator } from 'shared/components';
+import OrgBrand from 'shared/components/OrgBrand/OrgBrand';
 import useBrowserTitle from 'shared/hooks/useBrowserTitle';
 import { isHttpStatus } from 'state/api/apiClient';
 import { useAuthProviders } from 'state/api/authProvidersAPI';
@@ -27,7 +29,10 @@ import NotFound from 'views/NotFound/NotFound';
 
 const Page = ({ children }: { children: React.ReactNode }) => (
     <Container maxWidth="sm" sx={{ py: 6 }}>
-        <Stack spacing={2}>{children}</Stack>
+        <Stack spacing={2}>
+            <OrgBrand />
+            {children}
+        </Stack>
     </Container>
 );
 
@@ -76,7 +81,11 @@ const SignInButtons = () => {
             </Stack>
             {providers && !providers.registrationOpen && (
                 <Typography variant="body2" color="text.secondary">
-                    {t('classes.join.inviteOnly')}
+                    {providers.oidcSignUp
+                        ? t('classes.join.oidcSignUp', {
+                              provider: providerName('oidc', providers),
+                          })
+                        : t('classes.join.inviteOnly')}
                 </Typography>
             )}
         </>

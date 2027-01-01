@@ -11,12 +11,7 @@ import {
 } from '@mui/material';
 import { styled } from '@mui/system';
 import { alpha } from '@mui/material/styles';
-import {
-    BasePage,
-    FlexColumn,
-    SimpleFlexContainer,
-    SpacedFlexContainer,
-} from 'styles/AppStyles';
+import { BasePage, FlexColumn, SimpleFlexContainer } from 'styles/AppStyles';
 
 export const CreateSetPage = styled(BasePage)(({ theme }) => ({
     marginTop: '0',
@@ -157,9 +152,8 @@ export const AddCardIcon = styled(AddCircleOutline)({
     fontSize: '1.5rem',
 });
 
-export const NewCardInputs = styled(SpacedFlexContainer)({
+export const NewCardInputs = styled('div')({
     position: 'relative',
-    marginTop: '1rem',
 });
 
 export const NewCardInputField = styled(TextField)(({ theme }) => ({
@@ -179,18 +173,19 @@ export const NewCardHeader = styled('div')({
     justifyContent: 'space-between',
 });
 
-export const CenterActions = styled(SimpleFlexContainer)({
+export const CardActions = styled(SimpleFlexContainer)({
     position: 'relative',
-    justifyContent: 'center',
-    gap: '1rem',
+    gap: '0.25rem',
+    // Lines the last icon, not its button's padding, up with the fields.
+    marginRight: '-0.5rem',
 });
-
-export const RightActions = styled(SimpleFlexContainer)({});
 
 export const BottomActions = styled(SimpleFlexContainer)({
     position: 'absolute',
-    top: '100%',
-    left: '47.5%',
+    // Centers the button on the card's bottom edge.
+    top: 'calc(100% + 2rem)',
+    left: '50%',
+    transform: 'translate(-50%, -50%)',
 });
 
 export const AddCardBelowButton = styled(IconButton)(({ theme }) => ({
@@ -203,52 +198,51 @@ export const AddCardBelowButton = styled(IconButton)(({ theme }) => ({
 
 export const NewCardLabel = styled(Typography)(({ theme }) => ({
     color: theme.palette.primary.main,
+})) as typeof Typography;
+
+export const NewCardFieldHeader = styled(SimpleFlexContainer)({
+    gap: '0.25rem',
+    // Lines the last icon, not its button's padding, up with the field.
+    marginRight: '-0.3125rem',
+    '& > :first-child': { marginRight: 'auto' },
+});
+
+export const NewCardTerm = styled(FlexColumn)(({ theme }) => ({
+    // Not 0 when stacked: it would then be the height, and hide the fields.
+    flex: '1 1 auto',
+    gap: '0.5rem',
+    minWidth: '0',
+    [theme.breakpoints.up('sm')]: { flexBasis: 0 },
 }));
 
-export const NewCardTerm = styled(FlexColumn)({
-    flex: '1 1 0',
-    gap: '0.5rem',
-    minWidth: '0',
-    overflow: 'hidden',
-});
-
-export const NewCardDefinition = styled(FlexColumn)({
-    flex: '1 1 0',
-    gap: '0.5rem',
-    minWidth: '0',
-    overflow: 'hidden',
-});
+export const NewCardDefinition = styled(NewCardTerm)(({ theme }) => ({
+    [theme.breakpoints.down('sm')]: {
+        paddingTop: '1.25rem',
+        borderTop: `1px solid ${theme.palette.divider}`,
+    },
+}));
 
 export const NewCardRow = styled('div')(({ theme }) => ({
     display: 'flex',
     // Stack term and definition on narrow screens; side by side once there's
-    // room. The divider follows: horizontal when stacked, vertical when not.
+    // room. Stacked, the definition's top border divides them.
     flexDirection: 'column',
     alignItems: 'stretch',
     gap: '1.25rem',
     padding: '0 1.5rem',
     position: 'relative',
-    '&::after': {
-        content: '""',
-        position: 'absolute',
-        left: '1.5rem',
-        right: '1.5rem',
-        top: '50%',
-        height: '1px',
-        backgroundColor: theme.palette.divider,
-        transform: 'translateY(-50%)',
-    },
     [theme.breakpoints.up('sm')]: {
         flexDirection: 'row',
         alignItems: 'flex-start',
         gap: '2rem',
         '&::after': {
+            content: '""',
+            position: 'absolute',
             left: '50%',
-            right: 'auto',
             top: '0',
             bottom: '0',
             width: '1px',
-            height: 'auto',
+            backgroundColor: theme.palette.divider,
             transform: 'translateX(-50%)',
         },
     },

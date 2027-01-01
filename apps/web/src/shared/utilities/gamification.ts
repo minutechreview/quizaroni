@@ -122,6 +122,13 @@ type EvaluationContext = {
     session: StudySessionResult;
 };
 
+// Count distinct cards, not attempts. Older results lack an answered count.
+export const skippedCardCount = (session: StudySessionResult): number =>
+    Math.max(
+        0,
+        session.totalCards - (session.answeredCards ?? session.totalCards)
+    );
+
 const getMetricValue = (
     metric: AchievementMetric,
     context: EvaluationContext,
@@ -129,7 +136,9 @@ const getMetricValue = (
 ): number => {
     const { gamification, statistics, session } = context;
     const projectedSessions = statistics.totalSessions + 1;
-    const projectedCards = statistics.totalCardsStudied + session.totalCards;
+    const projectedCards =
+        statistics.totalCardsStudied +
+        (session.answeredCards ?? session.totalCards);
 
     switch (metric) {
         case 'daily_streak':
@@ -141,7 +150,11 @@ const getMetricValue = (
         case 'session_streak':
             return session.streak;
         case 'perfect_session':
-            return session.accuracy >= 100 && session.totalCards > 0 ? 1 : 0;
+            return session.accuracy >= 100 &&
+                session.totalCards > 0 &&
+                skippedCardCount(session) === 0
+                ? 1
+                : 0;
         case 'studyset_sessions':
             if (!studysetUUID) return 0;
             return (gamification.studysetSessionCounts[studysetUUID] ?? 0) + 1;

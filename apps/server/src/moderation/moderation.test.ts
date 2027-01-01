@@ -10,6 +10,7 @@ import { addUser, openTestDb, rowOf, T1, T2 } from '../testing/studysets';
 import {
     featureSet,
     featuredCount,
+    hideOwnerSets,
     hideSet,
     unfeatureSet,
     unhideSet,
@@ -17,6 +18,7 @@ import {
 } from './moderation';
 
 const T3 = new Date('2026-11-04T10:00:00.000Z');
+const TOKEN = '0123456789abcdef0123456789abcdef';
 const UNKNOWN_ID = '00000000-0000-4000-8000-000000000000';
 const CARDS = Array.from({ length: 4 }, (_, i) => ({
     cardUUID: `c${i}`,
@@ -101,6 +103,59 @@ test.each([
     expect(op(db())).toEqual({ status: 'not_found' });
 });
 
+describe('hideOwnerSets', () => {
+    test("hides that owner's public sets and nothing else", () => {
+        const d = db();
+        const [a, b] = [addUser(d, 'a'), addUser(d, 'b')];
+        const first = listed(d, a, { featuredAt: T1 });
+        // Shared by link only.
+        const second = listed(d, a, { isPublic: false, shareToken: TOKEN });
+        const others = [
+            listed(d, a, { isPublic: false }),
+            listed(d, a, { isPublic: false, hiddenAt: T1 }),
+            listed(d, b),
+        ];
+        const before = others.map((id) => rowOf(d, id));
+
+        expect(hideOwnerSets(d, a, T2).sort()).toEqual([first, second].sort());
+        for (const id of [first, second]) {
+            expect(rowOf(d, id)).toMatchObject({
+                hiddenAt: T2,
+                isPublic: false,
+                featuredAt: null,
+                shareToken: null,
+                updatedAt: T2,
+                publishedAt: T1,
+            });
+            expect(publishStudyset(d, a, id, 'science')).toEqual({
+                status: 'refused',
+                errors: [{ code: 'hidden' }],
+            });
+        }
+        expect(others.map((id) => rowOf(d, id))).toEqual(before);
+        expect(hideOwnerSets(d, a, T3)).toEqual([]);
+    });
+
+    test('closes reports on the sets it hides only', () => {
+        const d = db();
+        const [a, reporterId] = [addUser(d, 'a'), addUser(d, 'r')];
+        const [open, unlisted] = [listed(d, a), listed(d, a)];
+        for (const studysetUUID of [open, unlisted]) {
+            createReport(d, {
+                studysetUUID,
+                reporterId,
+                reason: 'spam',
+                details: null,
+            });
+        }
+        unpublishStudyset(d, a, unlisted);
+        expect(hideOwnerSets(d, a, T2)).toEqual([open]);
+        expect(listReportedSets(d).map((s) => s.studysetUUID)).toEqual([
+            unlisted,
+        ]);
+    });
+});
+
 test('unfeatureSet clears featuredAt once', () => {
     const d = db();
     const id = listed(d, addUser(d, 'a'), { featuredAt: T1 });
@@ -135,6 +190,20 @@ describe('hideSet', () => {
         expect(hideSet(d, id, T3).status).toBe('unchanged');
         expect(rowOf(d, id)?.hiddenAt).toEqual(T2);
     });
+});
+
+test.each([
+    ['hideSet', hideSet],
+    ['unpublishSet', unpublishSet],
+])('%s turns off the share link of a set that is not on Explore', (_name, op) => {
+    const d = db();
+    const id = listed(d, addUser(d, 'a'), {
+        isPublic: false,
+        shareToken: TOKEN,
+    });
+    expect(op(d, id, T2).status).toBe('changed');
+    expect(rowOf(d, id)?.shareToken).toBeNull();
+    expect(op(d, id, T3).status).toBe('unchanged');
 });
 
 test('unhideSet lets the owner publish again', () => {

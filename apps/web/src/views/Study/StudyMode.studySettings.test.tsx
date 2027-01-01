@@ -15,6 +15,7 @@ import {
     cleanup,
     fireEvent,
 } from '@testing-library/react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { useStudySessionStore } from 'state/stores/studySession';
 import { useStudySettingsStore } from 'state/stores/studySettings';
 import { DEFAULT_STUDY_SETTINGS } from 'shared/constants';
@@ -84,8 +85,14 @@ let routeParams: { studysetId: string; mode: string } = {
 let routeSearch = new URLSearchParams();
 let dueByStudyset: Record<string, string[]> = {};
 
+vi.mock('views/Textbooks/useSetChapter', () => ({
+    useNextChapter: () => undefined,
+}));
 vi.mock('react-i18next', () => ({
-    useTranslation: () => ({ t: (k: string) => k }),
+    useTranslation: () => ({
+        t: (k: string) => k,
+        i18n: { language: 'en' },
+    }),
 }));
 vi.mock('react-router-dom', () => ({
     useNavigate: () => vi.fn(),
@@ -126,7 +133,8 @@ vi.mock('state/local/repositories', () => ({
                 )
             ),
         })),
-        upsert: vi.fn(async () => undefined),
+        addPendingGrade: vi.fn(async () => 1),
+        applyPendingGrades: vi.fn(async () => undefined),
     },
 }));
 vi.mock('components/ImageGallery/ImageGallery', () => ({
@@ -190,6 +198,21 @@ vi.mock('shared/utilities/confetti', () => ({ fireConfetti: vi.fn() }));
 const active = () => useStudySessionStore.getState().activeSession;
 const totalSessions = () =>
     useStudySessionStore.getState().statistics.totalSessions;
+
+const advance = (ms: number) =>
+    act(() => {
+        vi.advanceTimersByTime(ms);
+    });
+
+const gradeFlashcard = async (term: string, grade: string) => {
+    fireEvent.click(screen.getByText(term));
+    await act(async () => {});
+    fireEvent.click(
+        screen.getByRole('button', { name: new RegExp(`ratings.${grade}`) })
+    );
+    advance(500);
+    await act(async () => {});
+};
 
 const open = (mode: string) => {
     routeParams = { studysetId: SET_A, mode };
@@ -322,7 +345,8 @@ describe('StudyMode remembered settings (#425)', () => {
         expect(
             screen.getByText('typeWriteStudy.feedbackIncorrect')
         ).toBeTruthy();
-        expect(active()?.answers).toHaveLength(1);
+        // Still open: the student can say they were right.
+        expect(active()?.answers).toHaveLength(0);
         // The closing dialog still hides the page from role queries.
         expect(screen.getByDisplayValue('nothing like it')).toBeTruthy();
     });
@@ -430,6 +454,95 @@ describe('StudyMode Answer with (#426)', () => {
         fireEvent.click(screen.getByText('Alpha one def'));
         await act(async () => {});
         expect(spoken).toEqual(['Alpha one']);
+    });
+
+    describe('with a clip on both sides of the first card', () => {
+        const clip = (association: string, key = association) => ({
+            association,
+            contentType: 'audio/wav',
+            key,
+            name: 'clip.wav',
+            signedURL: `/api/files/${key}`,
+            // Unknown, so it streams.
+            size: 0,
+        });
+        const played: string[] = [];
+
+        beforeEach(() => {
+            played.length = 0;
+            vi.stubGlobal(
+                'Audio',
+                class {
+                    src = '';
+                    pause() {}
+                    play() {
+                        played.push(this.src);
+                        return Promise.resolve();
+                    }
+                }
+            );
+            const [first, second, ...rest] = original.cards;
+            sets[SET_A] = {
+                ...original,
+                cards: [
+                    { ...first, files: [clip('term'), clip('definition')] },
+                    { ...second, files: [clip('term', 'second-term')] },
+                    ...rest,
+                ],
+            };
+        });
+
+        it('flashcards: plays the front on arrival and the answer on flip', async () => {
+            rememberAnswerWith('flashcards', 'definition', {
+                audioEnabled: true,
+            });
+            open('flashcards');
+            await act(async () => {});
+            expect(played).toEqual(['/api/files/term']);
+            fireEvent.click(screen.getByText('Alpha one'));
+            await act(async () => {});
+            expect(played).toEqual([
+                '/api/files/term',
+                '/api/files/definition',
+            ]);
+            expect(spoken).toEqual([]);
+
+            // Auto-advance moves on from a timer; the next card's front
+            // plays, and its answer must not be read before it is flipped.
+            fireEvent.click(
+                screen.getByRole('button', { name: /ratings.good/ })
+            );
+            await act(async () => vi.advanceTimersByTime(1000));
+            screen.getByText('Alpha two');
+            expect(spoken).toEqual([]);
+            expect(played.slice(2)).toEqual(['/api/files/second-term']);
+        });
+
+        it('flashcards: plays nothing by itself while Audio is off', async () => {
+            rememberAnswerWith('flashcards', 'definition', {
+                audioEnabled: false,
+            });
+            open('flashcards');
+            await act(async () => {});
+            fireEvent.click(screen.getByText('Alpha one'));
+            await act(async () => {});
+            expect(played).toEqual([]);
+        });
+
+        it.each(['multiple-choice', 'type-write'])(
+            '%s: offers only the clip of what is asked',
+            async (mode) => {
+                rememberAnswerWith(mode as never, 'definition');
+                open(mode);
+                await act(async () => {});
+                screen.getByRole('button', { name: 'cardAudio.playTerm' });
+                expect(
+                    screen.queryByRole('button', {
+                        name: 'cardAudio.playDefinition',
+                    })
+                ).toBeNull();
+            }
+        );
     });
 
     it('multiple-choice: Term asks the definition and offers terms', async () => {
@@ -577,6 +690,33 @@ describe('StudyMode Answer with (#426)', () => {
         expect(new Set(options).size).toBe(4);
         expect(options).not.toContain('multipleChoice.optionPlaceholder');
     });
+
+    it('multiple-choice: a language set never offers a second right answer', async () => {
+        useStudySettingsStore.setState({
+            byMode: { 'multiple-choice': { shuffleCards: false } },
+        });
+        sets[SET_A] = {
+            ...original,
+            metadata: { termLanguage: 'es', definitionLanguage: 'en' },
+            cards: [
+                { ...card('a1', 'banco'), definition: 'bank' },
+                { ...card('a2', 'banco'), definition: 'bench' },
+                { ...card('a3', 'agua'), definition: 'water' },
+                { ...card('a4', 'mesa'), definition: 'table' },
+            ],
+        };
+        routeParams = { studysetId: SET_A, mode: 'multiple-choice' };
+        // Listen looks up the account's voice.
+        render(
+            <QueryClientProvider client={new QueryClient()}>
+                {ui()}
+            </QueryClientProvider>
+        );
+        await act(async () => {});
+        expect(screen.getByText('bank')).toBeTruthy();
+        expect(screen.getByText('water')).toBeTruthy();
+        expect(screen.queryByText('bench')).toBeNull();
+    });
 });
 
 describe('StudyMode card subsets (#424)', () => {
@@ -695,6 +835,26 @@ describe('StudyMode card subsets (#424)', () => {
     });
 });
 
+describe('StudyMode headings (#500)', () => {
+    beforeEach(() => {
+        cleanup();
+        useStudySessionStore.setState({ activeSession: null });
+        useStudySettingsStore.setState({ byMode: {} });
+        dueByStudyset = {};
+        routeSearch = new URLSearchParams();
+    });
+
+    it.each(['flashcards', 'multiple-choice', 'matching', 'type-write'])(
+        '%s: the set title is the only h1',
+        async (mode) => {
+            open(mode);
+            await act(async () => {});
+            const h1s = screen.getAllByRole('heading', { level: 1 });
+            expect(h1s.map((h) => h.textContent)).toEqual(['Set A']);
+        }
+    );
+});
+
 describe('StudyMode page scroll (#413)', () => {
     beforeEach(() => {
         cleanup();
@@ -714,7 +874,7 @@ describe('StudyMode page scroll (#413)', () => {
         async (mode) => {
             open(mode);
             await act(async () => {});
-            const page = screen.getByRole('main');
+            const page = document.querySelector('[data-study-page]')!;
             page.scrollTop = 100;
 
             await answerFirstCard[mode]!();
@@ -745,10 +905,6 @@ describe('StudyMode retry missed cards (#427)', () => {
         vi.useRealTimers();
     });
 
-    const advance = (ms: number) =>
-        act(() => {
-            vi.advanceTimersByTime(ms);
-        });
     const retryButton = () => screen.queryByText('results.studyMissed');
     const sessionIds = () => active()?.cards.map((c) => c.cardUUID);
 
@@ -769,16 +925,6 @@ describe('StudyMode retry missed cards (#427)', () => {
             );
             advance(2000);
         }
-    };
-
-    const gradeFlashcard = async (term: string, grade: string) => {
-        fireEvent.click(screen.getByText(term));
-        await act(async () => {});
-        fireEvent.click(
-            screen.getByRole('button', { name: new RegExp(`ratings.${grade}`) })
-        );
-        advance(500);
-        await act(async () => {});
     };
 
     it('multiple-choice: retries exactly the missed cards in the same mode', async () => {
@@ -822,7 +968,12 @@ describe('StudyMode retry missed cards (#427)', () => {
             fireEvent.click(
                 screen.getByRole('button', { name: 'actions.submitAnswer' })
             );
-            advance(2500);
+            // A wrong answer waits for the student.
+            const next = screen.getByRole('button', {
+                name: /^actions\.(nextCard|finish)$/,
+            });
+            if (value === 'wrong') fireEvent.click(next);
+            else advance(2500);
         }
 
         fireEvent.click(retryButton()!);
@@ -927,8 +1078,53 @@ describe('StudyMode retry missed cards (#427)', () => {
         expect(screen.queryByText('review.caughtUp')).toBeNull();
 
         await gradeFlashcard('Alpha one', 'good');
-        fireEvent.click(screen.getByText('results.studyAgain'));
+        await act(async () => {});
+        expect(screen.getByRole('status').textContent).toBe('review.caughtUp');
+        expect(retryButton()).toBeNull();
+    });
+});
+
+describe('textbook credit', () => {
+    const credit = {
+        provider: 'openstax',
+        title: 'Biology 2e',
+        license: 'CC BY-NC-SA 4.0',
+        licenseUrl: 'https://creativecommons.org/licenses/by-nc-sa/4.0/',
+        url: 'https://openstax.org/books/biology-2e/pages/1-introduction',
+    };
+    beforeEach(() => {
+        vi.useFakeTimers();
+        sets[SET_A].credits = [credit];
+    });
+    afterEach(() => {
+        vi.useRealTimers();
+        delete sets[SET_A].credits;
+    });
+    const bookLinks = (root: Element) =>
+        root.querySelectorAll(`a[href="${credit.url}"]`).length;
+
+    it.each(['flashcards', 'multiple-choice', 'matching', 'type-write'])(
+        '%s shows it inside the page that scrolls',
+        (mode) => {
+            open(mode);
+            const page = document.querySelector('[data-study-page]')!;
+            expect(bookLinks(page)).toBe(1);
+        }
+    );
+
+    it('review shows it on the caught-up page', async () => {
+        dueByStudyset = { [SET_A]: [] };
+        open('review');
         await act(async () => {});
         expect(screen.getByText('review.caughtUp')).toBeTruthy();
+        expect(bookLinks(document.body)).toBe(1);
+    });
+
+    it('review shows it with the results', async () => {
+        dueByStudyset = { [SET_A]: ['a1'] };
+        open('review');
+        await act(async () => {});
+        await gradeFlashcard('Alpha one', 'good');
+        expect(bookLinks(screen.getByRole('dialog'))).toBe(1);
     });
 });

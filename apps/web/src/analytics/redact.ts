@@ -9,6 +9,15 @@ export const UMAMI_BEFORE_SEND = 'quizaroniUmamiBeforeSend';
 // /reset-password?token=. No other page reads these names.
 const SECRET_PARAMS = ['invite', 'token'];
 
+// Private text a user wrote: /?label= names the folder open on Home,
+// /explore?q= is a search, and /study/...?category= names a set's category.
+const PRIVATE_PARAMS = ['label', 'q', 'category'];
+
+// A share link's token (shared-types' shareLink.ts), alone or with something
+// stuck to it, such as the full stop after a pasted link. A set's id has
+// hyphens, so it never matches.
+const SHARE_TOKEN_IN = /[0-9a-f]{32}/i;
+
 function decodeSegment(segment: string): string {
     try {
         return decodeURIComponent(segment);
@@ -17,19 +26,29 @@ function decodeSegment(segment: string): string {
     }
 }
 
-// /join/:code and /join/invite/:token, matched the way React Router does:
+// /join/:code, /join/invite/:token, /textbooks/:slug and a share link's
+// /view/:token or /study/:token/:mode, matched the way React Router does:
 // case-insensitive, each segment decoded.
 function redactPath(pathname: string): string | null {
-    const [root, first, second] = pathname.split('/');
+    const [root, first, second, ...rest] = pathname.split('/');
     if (root !== '' || first === undefined || !second) return null;
-    if (decodeSegment(first).toLowerCase() !== 'join') return null;
+    const page = decodeSegment(first).toLowerCase();
+    // Which book someone studies is theirs to know.
+    if (page === 'textbooks') return '/textbooks';
+    if (page === 'view' || page === 'study') {
+        return SHARE_TOKEN_IN.test(decodeSegment(second))
+            ? ['', page, 'link', ...rest].join('/')
+            : null;
+    }
+    if (page !== 'join') return null;
     return decodeSegment(second).toLowerCase() === 'invite'
         ? '/join/invite'
         : '/join';
 }
 
 /**
- * Strips join codes, class invite tokens and invite/reset tokens from a URL.
+ * Strips join codes, class invite tokens, share link tokens, invite/reset
+ * tokens, label and category names, textbooks and searches from a URL.
  * A URL with nothing to strip comes back as the same string, so other page
  * views are reported exactly as before.
  */
@@ -47,7 +66,7 @@ export function redactUrl(value: string): string {
         url.pathname = path;
         changed = true;
     }
-    for (const param of SECRET_PARAMS) {
+    for (const param of [...SECRET_PARAMS, ...PRIVATE_PARAMS]) {
         if (url.searchParams.has(param)) {
             url.searchParams.delete(param);
             changed = true;
@@ -76,9 +95,11 @@ export function umamiBeforeSend(
 ): UmamiPayload | false {
     if (!payload || typeof payload !== 'object') return payload;
     try {
-        const { url, referrer } = payload;
+        // The page title names the open study set, even a private one.
+        const { title: _title, ...rest } = payload;
+        const { url, referrer } = rest;
         return {
-            ...payload,
+            ...rest,
             ...(typeof url === 'string' && { url: redactUrl(url) }),
             ...(typeof referrer === 'string' && {
                 referrer: redactUrl(referrer),

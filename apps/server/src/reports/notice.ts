@@ -1,13 +1,11 @@
 import type { ReportReason } from '@quizaroni/shared-types';
-import { FixedWindowLimiter } from '../http/rate-limit';
+import { cappedNotices, type NoticeLimit } from '../mail/capped-notices';
 import type { Mailer } from '../mail/mailer';
 import { oneLine } from '../mail/signup-notice';
 
 export const REPORT_NOTICE_SUBJECT = 'A study set was reported on Quizaroni';
 // Bounds the operator's inbox when many sets are reported at once.
 export const REPORT_NOTICE_LIMIT = { windowMs: 60 * 60_000, max: 30 };
-
-const TOTAL_KEY = 'all';
 
 const REASON_LABELS: Record<ReportReason, string> = {
     spam: 'Spam or advertising',
@@ -19,6 +17,8 @@ const REASON_LABELS: Record<ReportReason, string> = {
 
 type ReportEvent = {
     studysetUUID: string;
+    /** What opened it, in /view/<ref>: its id or its share link's token. */
+    ref: string;
     title: string;
     reason: ReportReason;
     details: string | null;
@@ -34,7 +34,9 @@ export function reportNoticeMessage(
             `A study set was reported on the Quizaroni server at ${o.publicUrl}.`,
             '',
             `Title: ${oneLine(o.title).trim() || '(untitled)'}`,
-            `Link: ${o.publicUrl}/view/${o.studysetUUID}`,
+            `Link: ${o.publicUrl}/view/${o.ref}`,
+            // Still finds the set once its owner turns the share link off.
+            `Study set id: ${o.studysetUUID}`,
             `Reason: ${REASON_LABELS[o.reason]}`,
             ...(o.details === null ? [] : [`Details: ${oneLine(o.details)}`]),
             `Time: ${o.at.toISOString()}`,
@@ -47,35 +49,21 @@ export function reportNoticeMessage(
     };
 }
 
-export function createReportNotifier(o: {
+export const createReportNotifier = (o: {
     mailer: Mailer;
     to: string;
     publicUrl: () => string;
-    limit?: { windowMs: number; max: number };
-}): (event: ReportEvent) => void {
-    const { windowMs, max } = o.limit ?? REPORT_NOTICE_LIMIT;
-    const limiter = new FixedWindowLimiter({ windowMs, max });
-    let warned = false;
-
-    return (event) => {
-        if (!limiter.take(TOTAL_KEY).ok) {
-            if (!warned) {
-                console.warn(
-                    `Report notices are capped at ${max} per ${Math.round(windowMs / 60_000)} minutes; dropping the rest until the window passes.`
-                );
-            }
-            warned = true;
-            return;
-        }
-        warned = false;
-        o.mailer.notify({
-            ...reportNoticeMessage({
+    limit?: NoticeLimit;
+}) =>
+    cappedNotices<ReportEvent>({
+        mailer: o.mailer,
+        label: 'report notice',
+        limit: o.limit ?? REPORT_NOTICE_LIMIT,
+        message: (event) =>
+            reportNoticeMessage({
                 ...event,
                 to: o.to,
                 publicUrl: o.publicUrl(),
                 at: new Date(),
             }),
-            label: 'report notice',
-        });
-    };
-}
+    });

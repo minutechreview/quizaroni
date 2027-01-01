@@ -12,6 +12,7 @@ import type { Db } from '../db';
 import {
     classroomAssignment,
     classroomMember,
+    classroomStudyset,
     studyAttempt,
     studyset,
     studySession,
@@ -22,12 +23,13 @@ import { isPlaceholderEmail } from '../users/placeholder-email';
 import { type ClassAssignmentView, getAssignmentView } from './assignments';
 import { canManage, memberRole } from './classes';
 import {
+    activeSeconds,
     ATTEMPT_PROMPT_MAX,
     type AnswerBatchResult,
     type AnswerRejectReason,
     type AnswerRowResults,
     DEFAULT_ASSIGNMENT_SETTINGS,
-    normalizeText,
+    plainLine,
     resolveAssignmentSettings,
     truncateText,
 } from '@quizaroni/shared-types';
@@ -36,8 +38,6 @@ import {
 // page's load.
 export const SESSIONS_PER_ASSIGNMENT_MAX = 500;
 export const ATTEMPTS_PER_ASSIGNMENT_MAX = 20_000;
-// An idle open tab doesn't count as study time past this.
-export const IDLE_GAP_CAP_MS = 5 * 60_000;
 export const MISSED_CARDS_MAX = 10;
 export const STUDY_MODES = [
     'flashcards',
@@ -109,24 +109,6 @@ export type MissedCardView = CardMissStats & {
     // No longer in the set: prompt is the latest snapshot.
     deleted: boolean;
 };
-
-// Sum of the gaps between a session's events, each capped.
-export function activeSeconds(
-    startedAt: Date,
-    answeredAt: Date[],
-    completedAt: Date | null,
-    gapCapMs = IDLE_GAP_CAP_MS
-): number {
-    const events = [startedAt, ...answeredAt];
-    if (completedAt) events.push(completedAt);
-    const times = events.map((d) => d.getTime()).sort((a, b) => a - b);
-    let ms = 0;
-    for (let i = 1; i < times.length; i++) {
-        const gap = (times[i] ?? 0) - (times[i - 1] ?? 0);
-        ms += Math.min(Math.max(gap, 0), gapCapMs);
-    }
-    return Math.round(ms / 1000);
-}
 
 // One per card: the earliest answer, a tie going to the smaller id.
 export function firstAnswers(attempts: ScoredAttempt[]): ScoredAttempt[] {
@@ -234,7 +216,7 @@ function cardTerms(cards: unknown): Map<string, string> {
         if (typeof card !== 'object' || card === null) continue;
         const { cardUUID, term } = card as Record<string, unknown>;
         if (typeof cardUUID === 'string') {
-            terms.set(cardUUID, normalizeText(term));
+            terms.set(cardUUID, plainLine(term));
         }
     }
     return terms;
@@ -472,11 +454,25 @@ export function recordAnswers(
                         assignmentId: studySession.assignmentId,
                         studysetUUID: studySession.studysetUUID,
                         classId: classroomAssignment.classroomId,
+                        sharedSet: classroomStudyset.studysetUUID,
                     })
                     .from(studySession)
                     .leftJoin(
                         classroomAssignment,
                         eq(classroomAssignment.id, studySession.assignmentId)
+                    )
+                    .leftJoin(
+                        classroomStudyset,
+                        and(
+                            eq(
+                                classroomStudyset.classroomId,
+                                classroomAssignment.classroomId
+                            ),
+                            eq(
+                                classroomStudyset.studysetUUID,
+                                classroomAssignment.studysetUUID
+                            )
+                        )
                     )
                     .where(eq(studySession.id, a.sessionId))
                     .get();
@@ -502,9 +498,14 @@ export function recordAnswers(
                     reject(into, a.id, 'too_many');
                     continue;
                 }
-                const term = termsOf(owner.studysetUUID).get(a.cardUUID);
+                // Once the class loses the set, its later edits aren't the
+                // class's to see: keep the term the student studied.
+                const term =
+                    owner.sharedSet === null
+                        ? undefined
+                        : termsOf(owner.studysetUUID).get(a.cardUUID);
                 const prompt = truncateText(
-                    term || normalizeText(a.prompt),
+                    term || plainLine(a.prompt),
                     ATTEMPT_PROMPT_MAX
                 );
                 tx.insert(studyAttempt)
@@ -647,10 +648,22 @@ export function assignmentProgress(
                       .where(eq(studyset.studysetUUID, assignment.studysetUUID))
                       .get()?.cards
               );
+    // Edits made after the class lost the set aren't the class's to see.
+    const shared =
+        db
+            .select({ id: classroomStudyset.studysetUUID })
+            .from(classroomStudyset)
+            .where(
+                and(
+                    eq(classroomStudyset.classroomId, classId),
+                    eq(classroomStudyset.studysetUUID, assignment.studysetUUID)
+                )
+            )
+            .get() !== undefined;
     const missedCards = ranked.map((stats): MissedCardView => {
         const term = terms.get(stats.cardUUID);
         // Not truthiness: an image-only card in the set has an empty term.
-        if (term !== undefined) {
+        if (shared && term !== undefined) {
             return {
                 ...stats,
                 prompt: truncateText(term, ATTEMPT_PROMPT_MAX),
@@ -674,7 +687,11 @@ export function assignmentProgress(
             .orderBy(desc(studyAttempt.answeredAt), desc(studyAttempt.id))
             .limit(1)
             .get();
-        return { ...stats, prompt: latest?.prompt ?? '', deleted: true };
+        return {
+            ...stats,
+            prompt: latest?.prompt ?? '',
+            deleted: shared && term === undefined,
+        };
     });
 
     return {

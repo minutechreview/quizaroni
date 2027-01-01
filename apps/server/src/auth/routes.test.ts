@@ -460,14 +460,18 @@ describe('rate limits', () => {
         expect((await signIn(h, { body: wrong })).status).toBe(401);
     });
 
-    test('the 6th sign-up from one IP within ten minutes gets 429', async () => {
+    test('40 sign-up tries from one IP go through, and the 41st gets 429', async () => {
         const h = await harness();
         setRegistrationMode(h.db, 'open');
         const ip = nextTestIp();
-        for (let i = 0; i < 5; i++) {
-            expect((await signUp(h, {}, { ip })).status).toBe(200);
+        // Refused tries count too, and are quicker than hashing 40 passwords.
+        for (let i = 0; i < 39; i++) {
+            const refused = await signUp(h, { password: 'short' }, { ip });
+            expect(refused.status).toBe(400);
         }
+        expect((await signUp(h, {}, { ip })).status).toBe(200);
         expect((await signUp(h, {}, { ip })).status).toBe(429);
+        expect((await signUp(h)).status).toBe(200);
     });
 });
 
@@ -1160,6 +1164,182 @@ const changePassword = (
         cookie,
         body: { currentPassword, newPassword, revokeOtherSessions: true },
     });
+
+describe('a sign-in that overlaps a password change', () => {
+    const NEW_PASSWORD = 'river-pass-9';
+
+    const sessionCount = (h: Harness) =>
+        h.db.select().from(session).all().length;
+
+    // Stands in for a sign-in with the old password that finishes just before
+    // the new one is stored.
+    const signInJustBefore = (h: Harness) =>
+        h.sqlite.run(
+            "CREATE TRIGGER late_session BEFORE UPDATE OF password ON account BEGIN INSERT INTO session (id, token, user_id, expires_at, created_at, updated_at) VALUES ('late', 'late', OLD.user_id, 4102444800000, 0, 0); END"
+        );
+
+    // Stores another password once the sign-in has checked the old one.
+    async function changeMeanwhile(h: Harness, password: string) {
+        const hash = await hashPassword(password);
+        h.sqlite.run(
+            `CREATE TRIGGER change_meanwhile AFTER INSERT ON session BEGIN UPDATE account SET password = '${hash}' WHERE user_id = NEW.user_id; END`
+        );
+    }
+
+    async function resetRiver(h: Harness): Promise<Response> {
+        await requestReset(h, 'river@example.com');
+        await h.mailer.flush();
+        return call(h, '/reset-password', {
+            body: {
+                token: tokenOf(onlyOutboxLink(h)),
+                newPassword: NEW_PASSWORD,
+            },
+        });
+    }
+
+    test('gets no session when the password changed after it was checked', async () => {
+        const h = await harness();
+        await seedRiver(h);
+        await changeMeanwhile(h, NEW_PASSWORD);
+        const res = await signInRiver(h, 'river_song');
+        expect(res.status).toBe(401);
+        expect(await errorCode(res)).toBe('INVALID_EMAIL_OR_PASSWORD');
+        expect(res.headers.getSetCookie()).toEqual([]);
+        expect(sessionCount(h)).toBe(0);
+    });
+
+    test('an ordinary sign-in checks the password only once', async () => {
+        const h = await harness();
+        await seedRiver(h);
+        const verify = spyOn(Bun.password, 'verify');
+        try {
+            expect((await signInRiver(h, 'river_song')).status).toBe(200);
+            expect(verify).toHaveBeenCalledTimes(1);
+        } finally {
+            verify.mockRestore();
+        }
+    });
+
+    test('still works when only the stored hash changed', async () => {
+        const h = await harness();
+        await seedRiver(h);
+        await changeMeanwhile(h, RIVER_PASSWORD);
+        const res = await signInRiver(h, 'river_song');
+        expect(res.status).toBe(200);
+        expect(await getSession(h, cookieFrom(res))).not.toBeNull();
+    });
+
+    test('is signed out by a reset that stores its password just after', async () => {
+        const h = await harness();
+        await seedRiver(h);
+        const admin = cookieFrom(await signIn(h));
+        signInJustBefore(h);
+        expect((await resetRiver(h)).status).toBe(200);
+        expect(sessionCount(h)).toBe(1);
+        expect(await getSession(h, admin)).not.toBeNull();
+        expect((await signInRiver(h, 'river_song', NEW_PASSWORD)).status).toBe(
+            200
+        );
+    });
+
+    test('is signed out by a password change, which keeps its own session', async () => {
+        const h = await harness();
+        await seedRiver(h);
+        const admin = cookieFrom(await signIn(h));
+        const cookie = cookieFrom(await signInRiver(h, 'river_song'));
+        signInJustBefore(h);
+        const res = await changePassword(
+            h,
+            cookie,
+            RIVER_PASSWORD,
+            NEW_PASSWORD
+        );
+        expect(res.status).toBe(200);
+        expect(sessionCount(h)).toBe(2);
+        expect(await getSession(h, cookieFrom(res))).not.toBeNull();
+        expect(await getSession(h, admin)).not.toBeNull();
+    });
+
+    // The first check is Better Auth's, the second is the one before storing.
+    test.each([
+        [1, true],
+        [1, false],
+        [2, true],
+        [2, false],
+    ])(
+        'a password change cannot replace a reset that finished during check %p (ending other sessions: %p)',
+        async (check, revokeOtherSessions) => {
+            const h = await harness();
+            await seedRiver(h);
+            const cookie = cookieFrom(await signInRiver(h, 'river_song'));
+            const { verify } = Bun.password;
+            const spy = spyOn(Bun.password, 'verify');
+            let owner = '';
+            spy.mockImplementation(async (...args) => {
+                const ok = await verify(...args);
+                if (spy.mock.calls.length !== check) return ok;
+                expect((await resetRiver(h)).status).toBe(200);
+                owner = cookieFrom(
+                    await signInRiver(h, 'river_song', NEW_PASSWORD)
+                );
+                return ok;
+            });
+            try {
+                const res = await call(h, '/change-password', {
+                    cookie,
+                    body: {
+                        currentPassword: RIVER_PASSWORD,
+                        newPassword: 'river-pass-8',
+                        revokeOtherSessions,
+                    },
+                });
+                expect(res.status).toBe(400);
+                expect(await errorCode(res)).toBe('INVALID_PASSWORD');
+            } finally {
+                spy.mockRestore();
+            }
+            expect(sessionCount(h)).toBe(1);
+            expect(await getSession(h, owner)).not.toBeNull();
+            expect(
+                (await signInRiver(h, 'river_song', 'river-pass-8')).status
+            ).toBe(401);
+            expect(
+                (await signInRiver(h, 'river_song', NEW_PASSWORD)).status
+            ).toBe(200);
+        }
+    );
+
+    test('a reset ends the sessions even if its outbox link cannot be cleared', async () => {
+        const h = await harness();
+        await seedRiver(h, true);
+        const cookie = cookieFrom(await signInRiver(h, 'river_song'));
+        signInJustBefore(h);
+        h.sqlite.run(
+            "CREATE TRIGGER keep_outbox BEFORE DELETE ON mail_outbox BEGIN SELECT RAISE(ABORT, 'busy'); END"
+        );
+        await resetRiver(h);
+        expect(sessionCount(h)).toBe(0);
+        expect(await getSession(h, cookie)).toBeNull();
+        const res = await signInRiver(h, 'river_song', NEW_PASSWORD);
+        expect(await mustChange(h, cookieFrom(res))).toBe(false);
+    });
+
+    test('a password change gets no session when a reset lands before it ends', async () => {
+        const h = await harness();
+        await seedRiver(h);
+        const cookie = cookieFrom(await signInRiver(h, 'river_song'));
+        await changeMeanwhile(h, NEW_PASSWORD);
+        const res = await changePassword(
+            h,
+            cookie,
+            RIVER_PASSWORD,
+            'river-pass-8'
+        );
+        expect(res.status).toBe(400);
+        expect(res.headers.getSetCookie()).toEqual([]);
+        expect(sessionCount(h)).toBe(0);
+    });
+});
 
 describe('sign in by username', () => {
     test('a username signs in, ignoring case', async () => {

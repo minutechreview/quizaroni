@@ -133,6 +133,20 @@ describe('/api', () => {
 });
 
 describe('web app', () => {
+    test.each([
+        '/study/abc123/flashcards',
+        '/join/abc123',
+        '/textbooks',
+        '/textbooks/biology-2e/4',
+    ])(
+        '%s serves the shell, kept out of search results',
+        async (path) => {
+            const res = await app.request(path);
+            expect(res.status).toBe(200);
+            expect(res.headers.get('X-Robots-Tag')).toBe('noindex');
+        }
+    );
+
     test('GET / serves the shell without long-term caching', async () => {
         const res = await app.request('/');
         expect(res.status).toBe(200);

@@ -1,4 +1,11 @@
-import { useState, useEffect, useMemo, useCallback, useRef } from 'react';
+import {
+    useState,
+    useEffect,
+    useMemo,
+    useCallback,
+    useRef,
+    useId,
+} from 'react';
 import {
     Alert,
     Box,
@@ -157,6 +164,34 @@ const validateJson = (
     return { data: null, errors };
 };
 
+const indentJson = (editor: HTMLTextAreaElement) => {
+    const {
+        value,
+        selectionStart: start,
+        selectionEnd: end,
+        selectionDirection,
+    } = editor;
+    const indent = '    ';
+    const from =
+        start === end ? start : value.slice(0, start).lastIndexOf('\n') + 1;
+    const selected = value.slice(from, end);
+    // A trailing newline puts the selection just before the next line.
+    const text = indent + selected.replace(/\n(?!$)/g, '\n' + indent);
+
+    // A native edit keeps the whole indent in the browser's undo history.
+    editor.setSelectionRange(from, end);
+    if (!document.execCommand?.('insertText', false, text)) {
+        editor.setRangeText(text, from, end, 'end');
+        editor.dispatchEvent(new Event('input', { bubbles: true }));
+    }
+
+    editor.setSelectionRange(
+        start === from && start !== end ? start : start + indent.length,
+        from + text.length,
+        selectionDirection
+    );
+};
+
 type Props = {
     userData: User;
 };
@@ -165,6 +200,9 @@ const JsonSettingsTab = ({ userData }: Props) => {
     const { t } = useTranslation();
     const { mutateAsync: updateUserMetadata } = useUpdateUserMetadata();
     const fileInputRef = useRef<HTMLInputElement>(null);
+    const releaseTab = useRef(false);
+    const hintId = useId();
+    const errorsId = useId();
 
     const originalJson = useMemo(
         () => formatMetadataForEditor(userData.metadata),
@@ -261,6 +299,10 @@ const JsonSettingsTab = ({ userData }: Props) => {
 
     const handleKeyDown = useCallback(
         (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
+            // Escape lets the next Tab move focus instead of indenting.
+            const leaveEditor = releaseTab.current;
+            releaseTab.current = e.key === 'Escape';
+
             // Ctrl/Cmd+S to save
             if ((e.ctrlKey || e.metaKey) && e.key === 's') {
                 e.preventDefault();
@@ -269,24 +311,19 @@ const JsonSettingsTab = ({ userData }: Props) => {
                 }
             }
 
-            // Tab key inserts spaces instead of changing focus
-            if (e.key === 'Tab') {
+            if (
+                e.key === 'Tab' &&
+                !leaveEditor &&
+                !e.shiftKey &&
+                !e.ctrlKey &&
+                !e.altKey &&
+                !e.metaKey
+            ) {
                 e.preventDefault();
-                const target = e.target as HTMLTextAreaElement;
-                const start = target.selectionStart;
-                const end = target.selectionEnd;
-                const newValue =
-                    editorValue.substring(0, start) +
-                    '    ' +
-                    editorValue.substring(end);
-                setEditorValue(newValue);
-                // Restore cursor position after React re-render
-                requestAnimationFrame(() => {
-                    target.selectionStart = target.selectionEnd = start + 4;
-                });
+                indentJson(e.currentTarget);
             }
         },
-        [isDirty, errors, handleSave, editorValue]
+        [isDirty, errors, handleSave]
     );
 
     return (
@@ -300,7 +337,7 @@ const JsonSettingsTab = ({ userData }: Props) => {
                             gap: '0.75rem',
                         }}
                     >
-                        <Typography variant="h6">
+                        <Typography variant="h6" component="h2">
                             {t('profile.jsonSettingsTitle')}
                         </Typography>
                         {isDirty && (
@@ -355,12 +392,12 @@ const JsonSettingsTab = ({ userData }: Props) => {
                     </ButtonRow>
                 </EditorHeader>
 
-                <Typography variant="body2" color="text.secondary">
+                <Typography id={hintId} variant="body2" color="text.secondary">
                     {t('profile.jsonSettingsDescription')}
                 </Typography>
 
                 {errors.length > 0 && (
-                    <ErrorList>
+                    <ErrorList id={errorsId}>
                         {errors.map((error, i) => (
                             <Typography
                                 key={i}
@@ -376,9 +413,17 @@ const JsonSettingsTab = ({ userData }: Props) => {
                 )}
 
                 <StyledTextarea
+                    aria-label={t('profile.jsonSettingsTitle')}
+                    aria-describedby={
+                        errors.length > 0 ? `${hintId} ${errorsId}` : hintId
+                    }
+                    aria-invalid={errors.length > 0}
                     value={editorValue}
                     onChange={handleChange}
                     onKeyDown={handleKeyDown}
+                    onBlur={() => {
+                        releaseTab.current = false;
+                    }}
                     hasError={errors.length > 0}
                     spellCheck={false}
                     autoComplete="off"

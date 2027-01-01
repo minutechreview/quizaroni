@@ -85,10 +85,23 @@ describe('ProfileDropdown', () => {
             name: /nav\.docs.*nav\.opensInNewTab/,
         });
         expect(docs.getAttribute('href')).toBe(
-            'https://docs.quizaroni.yusufaf.dev'
+            'https://docs.quizaroni.com'
         );
         expect(docs.getAttribute('target')).toBe('_blank');
         expect(docs.getAttribute('rel')).toBe('noopener noreferrer');
         expect(docs.getAttribute('hreflang')).toBe('en');
+    });
+
+    it('links to what is new in a new tab, announced as such', () => {
+        renderMenu();
+        const link = screen.getByRole('menuitem', {
+            name: /nav\.whatsNew.*nav\.opensInNewTab/,
+        });
+        expect(link.getAttribute('href')).toBe(
+            'https://docs.quizaroni.com/whats-new/'
+        );
+        expect(link.getAttribute('target')).toBe('_blank');
+        expect(link.getAttribute('rel')).toBe('noopener noreferrer');
+        expect(link.getAttribute('hreflang')).toBe('en');
     });
 });

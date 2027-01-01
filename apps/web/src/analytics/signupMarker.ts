@@ -1,13 +1,20 @@
 import {
     SOCIAL_PROVIDERS,
     type SocialProvider,
-} from 'shared/auth/session/sessionClient';
-import { trackEvent } from './events';
+} from 'shared/auth/session/providers';
+import { trackEvent, type SignupSource } from './events';
 
 export const SIGNUP_PARAM = 'signup';
 
 const isProvider = (value: string | null): value is SocialProvider =>
     (SOCIAL_PROVIDERS as readonly (string | null)[]).includes(value);
+
+/** Read from the page sign-up returns to. */
+export const signupSource = (returnPath: unknown): SignupSource => {
+    if (typeof returnPath !== 'string') return 'other';
+    if (returnPath.startsWith('/view/')) return 'public-set';
+    return returnPath.startsWith('/textbooks') ? 'textbook' : 'other';
+};
 
 /** Where Better Auth sends a sign-in that created an account: the return path with the provider added as ?signup=. */
 export function newAccountPath(path: string, provider: SocialProvider): string {
@@ -31,5 +38,7 @@ export function consumeSignupMarker(): void {
         '',
         url.pathname + url.search + url.hash
     );
-    if (isProvider(method)) trackEvent('signup', { method });
+    if (isProvider(method)) {
+        trackEvent('signup', { method, source: signupSource(url.pathname) });
+    }
 }

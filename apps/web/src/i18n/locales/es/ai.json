@@ -1,7 +1,6 @@
 {
     "aiChat": {
         "title": "Asistente de Estudio de IA",
-        "openPanel": "Abrir Asistente de IA",
         "closePanel": "Cerrar Asistente de IA",
         "modes": {
             "chat": "Chat",
@@ -49,7 +48,8 @@
             "title": "Configurar Funciones de IA",
             "description": "Configura tu proveedor de IA y tu clave API para empezar a usar las funciones de estudio.",
             "goToSettings": "Ir a Configuración de IA",
-            "noApiKey": "No hay clave API configurada"
+            "noApiKey": "No hay clave API configurada",
+            "apiKeyNotFound": "No se encontró la clave API"
         }
     },
     "aiSettings": {
@@ -66,6 +66,10 @@
         "apiKeyMasked": "Clave configurada",
         "saveKey": "Guardar Clave",
         "deleteKey": "Borrar Clave",
+        "deleteKeyConfirm": "¿Quieres borrar de este navegador la clave API guardada para este proveedor?",
+        "deleteKeySuccess": "Se borró la clave API.",
+        "deleteKeyError": "No se pudo borrar la clave API. Inténtalo de nuevo.",
+        "showApiKey": "Mostrar clave API",
         "testConnection": "Probar Conexión",
         "testSuccess": "¡Conexión exitosa!",
         "testError": "Error de conexión. Por favor revisa tu clave API.",

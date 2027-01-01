@@ -1,12 +1,7 @@
 import { styled } from '@mui/system';
 import { Button, IconButton, Paper } from '@mui/material';
 import { alpha, type SxProps, type Theme } from '@mui/material/styles';
-import {
-    AccountCircle,
-    DarkMode,
-    LightMode,
-    KeyboardArrowDown,
-} from '@mui/icons-material';
+import { DarkMode, LightMode, KeyboardArrowDown } from '@mui/icons-material';
 import { NavLink } from 'react-router-dom';
 
 export const activeNavLinkSx: SxProps<Theme> = {
@@ -17,6 +12,7 @@ export const activeNavLinkSx: SxProps<Theme> = {
     color: 'text.secondary',
     '&.active': {
         color: 'primary.main',
+        '& .MuiTypography-root': { fontWeight: 700 },
         backgroundColor: (theme) =>
             alpha(
                 theme.palette.primary.main,
@@ -25,15 +21,6 @@ export const activeNavLinkSx: SxProps<Theme> = {
     },
 };
 
-// TODO: Change logo styling
-export const AppLogo = styled('img')({
-    position: 'absolute',
-    height: '13rem',
-    width: '13rem',
-    left: '-1rem',
-    marginTop: '1.25rem',
-});
-
 export const LoginButtonsContainer = styled('div')({
     display: 'flex',
     gap: '0.75rem',
@@ -41,19 +28,20 @@ export const LoginButtonsContainer = styled('div')({
 
 export const StyledNavLink = styled(NavLink)(({ theme }) => ({
     fontSize: '1rem',
-    fontWeight: 500,
+    fontWeight: 600,
     textDecoration: 'none',
     cursor: 'pointer',
-    padding: '0.5rem 1rem',
-    borderRadius: '2rem',
-    transition: 'all 0.2s ease',
-    color: theme.palette.text.secondary,
+    padding: '0.5rem 0.75rem',
+    borderRadius: '0.625rem',
+    color: theme.palette.text.primary,
     '&:hover': {
-        color: theme.palette.text.primary,
         backgroundColor: theme.palette.action.hover,
     },
     '&.active': {
         color: theme.palette.primary.main,
+        textDecoration: 'underline',
+        textDecorationThickness: '0.1875rem',
+        textUnderlineOffset: '0.375rem',
         backgroundColor: alpha(
             theme.palette.primary.main,
             theme.palette.mode === 'dark' ? 0.12 : 0.08
@@ -68,7 +56,7 @@ export const StyledDarkModeIcon = styled(DarkMode)(({ theme }) => ({
 }));
 
 export const StyledLightModeIcon = styled(LightMode)(({ theme }) => ({
-    color: '#FFB74D',
+    color: theme.palette.text.secondary,
     fontSize: '1.5rem',
     transition: 'color 0.2s ease',
 }));
@@ -84,22 +72,38 @@ export const ProfileIconContainer = styled('div')(({ theme }) => ({
     },
 }));
 
-export const NavItemsContainer = styled('div')({
+export const NavItemsContainer = styled('div')(({ theme }) => ({
     display: 'flex',
     alignItems: 'center',
-    width: '100%',
-    marginLeft: '3rem',
+    flex: '1 1 auto',
+    marginLeft: '1rem',
     padding: '0.5rem 0',
     transition: '0.2s ease',
     userSelect: 'none',
-});
+    // From here the bar may also hold the organization (NavBar.tsx), which
+    // shortens instead of a label wrapping. Below it, wrapping is the way out.
+    [theme.breakpoints.up(1080)]: {
+        whiteSpace: 'nowrap',
+    },
+    [theme.breakpoints.up('lg')]: {
+        marginLeft: '3rem',
+    },
+}));
 
-export const NavLinksContainer = styled('div')({
+export const NavLinksContainer = styled('nav')(({ theme }) => ({
     display: 'flex',
     flexDirection: 'row',
     alignItems: 'center',
     gap: '0.5rem',
-});
+    // Below lg the longest labels (German, with a streak badge) only fit with
+    // tighter spacing.
+    [theme.breakpoints.down('lg')]: {
+        gap: '0.25rem',
+        '& > a': { paddingLeft: '0.5rem', paddingRight: '0.5rem' },
+        '& > .MuiButton-root': { padding: '0.5rem 0.75rem' },
+        '& > .MuiButton-root .MuiButton-startIcon': { display: 'none' },
+    },
+}));
 
 export const NavRightActions = styled('div')({
     display: 'flex',
@@ -109,34 +113,15 @@ export const NavRightActions = styled('div')({
     marginLeft: 'auto',
 });
 
-export const AuthenticationButton = styled(Button)(({ theme }) => ({
-    textTransform: 'none',
-    display: 'flex',
-    alignItems: 'center',
-    fontSize: '0.9375rem',
-    borderRadius: '2rem',
+export const AuthenticationButton = styled(Button)({
+    minHeight: '2.5rem',
     padding: '0.375rem 1rem',
-}));
+});
 
-export const CreateStudySetButton = styled(Button)(({ theme }) => ({
-    textTransform: 'none',
-    fontSize: '0.9375rem',
-    fontWeight: 600,
-    borderRadius: '2rem',
-    padding: '0.5rem 1.25rem',
-    boxShadow:
-        theme.palette.mode === 'dark'
-            ? `0 0 1rem ${alpha(theme.palette.other.accentFill.main, 0.2)}`
-            : `0 0.125rem 0.5rem ${alpha(theme.palette.other.accentFill.main, 0.3)}`,
-    transition: 'all 0.2s ease',
-    '&:hover': {
-        boxShadow:
-            theme.palette.mode === 'dark'
-                ? `0 0 1.25rem ${alpha(theme.palette.other.accentFill.main, 0.35)}`
-                : `0 0.25rem 0.75rem ${alpha(theme.palette.other.accentFill.main, 0.4)}`,
-        transform: 'translateY(-0.0625rem)',
-    },
-}));
+export const CreateStudySetButton = styled(Button)({
+    minHeight: '2.5rem',
+    padding: '0.375rem 1.125rem',
+}) as typeof Button;
 
 export const LogoutIconButton = styled(IconButton)(({ theme }) => ({
     color: theme.palette.text.secondary,
@@ -144,15 +129,6 @@ export const LogoutIconButton = styled(IconButton)(({ theme }) => ({
     '&:hover': {
         color: theme.palette.text.primary,
         backgroundColor: theme.palette.action.hover,
-    },
-}));
-
-export const StyledAccountIcon = styled(AccountCircle)(({ theme }) => ({
-    fontSize: '2rem',
-    color: theme.palette.text.secondary,
-    transition: 'color 0.2s ease',
-    '&:hover': {
-        color: theme.palette.text.primary,
     },
 }));
 

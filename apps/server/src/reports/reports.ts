@@ -6,7 +6,8 @@ import {
 import { and, asc, count, desc, eq, inArray, min } from 'drizzle-orm';
 import type { Db } from '../db';
 import { studyset, studysetReport, user, userProfile } from '../db/schema';
-import { isListed, LISTED } from '../studysets/gate';
+import { isLinkShared, isListed, OPEN_TO_ANYONE } from '../studysets/gate';
+import { openedBy } from '../studysets/share-link';
 import { isPlaceholderEmail } from '../users/placeholder-email';
 
 const LIST_MAX = 200;
@@ -14,14 +15,28 @@ const TITLE_MAX_CHARS = 200;
 
 export type ReportResult =
     | { status: 'not_found' | 'own_set' | 'already_reported' }
-    | { status: 'created'; firstOpen: boolean; title: string };
+    | {
+          status: 'created';
+          firstOpen: boolean;
+          studysetUUID: string;
+          title: string;
+      };
 
 export type ReportedSetView = {
     studysetUUID: string;
     title: string;
     /** The stored rule; QZ_PUBLISH being off isn't counted. */
     listed: boolean;
-    owner: { name: string; username: string | null; email: string | null };
+    /** Its share link's token, while the link works; the set may be listed too. */
+    shareToken: string | null;
+    owner: {
+        id: string;
+        name: string;
+        username: string | null;
+        email: string | null;
+        /** How many of their sets anyone can open now, listed or by a share link. */
+        listedSets: number;
+    };
     reportCount: number;
     reasons: { reason: ReportReason; count: number }[];
     details: { reason: ReportReason; text: string; createdAt: string }[];
@@ -31,6 +46,7 @@ export type ReportedSetView = {
 export function createReport(
     db: Db,
     o: {
+        /** The set's id or its share link's token. */
         studysetUUID: string;
         reporterId: string;
         reason: ReportReason;
@@ -40,28 +56,44 @@ export function createReport(
 ): ReportResult {
     return db.transaction(
         (tx): ReportResult => {
-            const set = tx
-                .select({ ownerId: studyset.ownerId, title: studyset.title })
-                .from(studyset)
-                .where(and(eq(studyset.studysetUUID, o.studysetUUID), LISTED))
-                .get();
+            const opened = openedBy(o.studysetUUID);
+            const set =
+                opened &&
+                tx
+                    .select({
+                        studysetUUID: studyset.studysetUUID,
+                        ownerId: studyset.ownerId,
+                        title: studyset.title,
+                    })
+                    .from(studyset)
+                    .where(opened)
+                    .get();
             if (!set) return { status: 'not_found' };
             if (set.ownerId === o.reporterId) return { status: 'own_set' };
             const open = tx
                 .select({ reporterId: studysetReport.reporterId })
                 .from(studysetReport)
-                .where(eq(studysetReport.studysetUUID, o.studysetUUID))
+                .where(eq(studysetReport.studysetUUID, set.studysetUUID))
                 .limit(1)
                 .get();
             const inserted = tx
                 .insert(studysetReport)
-                .values({ ...o, createdAt: now })
+                .values({
+                    ...o,
+                    studysetUUID: set.studysetUUID,
+                    createdAt: now,
+                })
                 .onConflictDoNothing()
                 .returning({ reporterId: studysetReport.reporterId })
                 .all();
             return inserted.length === 0
                 ? { status: 'already_reported' }
-                : { status: 'created', firstOpen: !open, title: set.title };
+                : {
+                      status: 'created',
+                      firstOpen: !open,
+                      studysetUUID: set.studysetUUID,
+                      title: set.title,
+                  };
         },
         { behavior: 'immediate' }
     );
@@ -91,6 +123,8 @@ export function listReportedSets(db: Db): ReportedSetView[] {
                     isPublic: studyset.isPublic,
                     publishedAt: studyset.publishedAt,
                     hiddenAt: studyset.hiddenAt,
+                    shareToken: studyset.shareToken,
+                    ownerId: studyset.ownerId,
                     name: user.name,
                     email: user.email,
                     username: userProfile.username,
@@ -101,6 +135,21 @@ export function listReportedSets(db: Db): ReportedSetView[] {
                 .where(inArray(studyset.studysetUUID, ids))
                 .all()
                 .map((s) => [s.studysetUUID, s])
+        );
+        const ownerIds = new Set([...sets.values()].map((s) => s.ownerId));
+        const listedSets = new Map(
+            tx
+                .select({ ownerId: studyset.ownerId, sets: count() })
+                .from(studyset)
+                .where(
+                    and(
+                        inArray(studyset.ownerId, [...ownerIds]),
+                        OPEN_TO_ANYONE
+                    )
+                )
+                .groupBy(studyset.ownerId)
+                .all()
+                .map((o) => [o.ownerId, o.sets])
         );
         const reports = Map.groupBy(
             tx
@@ -133,10 +182,13 @@ export function listReportedSets(db: Db): ReportedSetView[] {
                         TITLE_MAX_CHARS
                     ),
                     listed: isListed(set),
+                    shareToken: isLinkShared(set) ? set.shareToken : null,
                     owner: {
+                        id: set.ownerId,
                         name: set.name,
                         username: set.username,
                         email: isPlaceholderEmail(set.email) ? null : set.email,
+                        listedSets: listedSets.get(set.ownerId) ?? 0,
                     },
                     reportCount,
                     reasons: [...reasons]

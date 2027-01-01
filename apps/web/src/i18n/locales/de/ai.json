@@ -1,7 +1,6 @@
 {
     "aiChat": {
         "title": "KI-Lernassistent",
-        "openPanel": "KI-Assistent öffnen",
         "closePanel": "KI-Assistent schließen",
         "modes": {
             "chat": "Chat",
@@ -66,6 +65,9 @@
         "apiKeyMasked": "Schlüssel konfiguriert",
         "saveKey": "Schlüssel speichern",
         "deleteKey": "Schlüssel löschen",
+        "deleteKeyConfirm": "Den gespeicherten API-Schlüssel für diesen Anbieter aus diesem Browser entfernen?",
+        "deleteKeySuccess": "API-Schlüssel gelöscht.",
+        "deleteKeyError": "Der API-Schlüssel konnte nicht gelöscht werden. Bitte versuche es erneut.",
         "testConnection": "Verbindung testen",
         "testSuccess": "Verbindung erfolgreich!",
         "testError": "Verbindung fehlgeschlagen. Bitte überprüfe deinen API-Schlüssel.",

@@ -42,9 +42,17 @@ describe('loadConfig', () => {
             trustProxy: false,
             insecureCookies: false,
             aiChat: true,
+            imageSearch: false,
+            textbooks: false,
+            driveBackup: false,
             publish: true,
+            minAge: 0,
             classes: false,
             stream: false,
+            leaderboards: false,
+            storageQuotaBytes: 1_000_000_000,
+            maxSets: 1000,
+            maxPublishedSets: 100,
             openBrowser: false,
         });
     });
@@ -71,9 +79,17 @@ describe('loadConfig', () => {
             trustProxy: false,
             insecureCookies: false,
             aiChat: true,
+            imageSearch: false,
+            textbooks: false,
+            driveBackup: false,
             publish: true,
+            minAge: 0,
             classes: false,
             stream: false,
+            leaderboards: false,
+            storageQuotaBytes: 1_000_000_000,
+            maxSets: 1000,
+            maxPublishedSets: 100,
             openBrowser: false,
         });
     });
@@ -111,9 +127,17 @@ describe('loadConfig', () => {
             trustProxy: false,
             insecureCookies: false,
             aiChat: true,
+            imageSearch: false,
+            textbooks: false,
+            driveBackup: false,
             publish: true,
+            minAge: 0,
             classes: false,
             stream: false,
+            leaderboards: false,
+            storageQuotaBytes: 1_000_000_000,
+            maxSets: 1000,
+            maxPublishedSets: 100,
             openBrowser: false,
         });
     });
@@ -133,6 +157,9 @@ describe('loadConfig', () => {
                 QZ_PUBLISH: '',
                 QZ_CLASSES: '',
                 QZ_STREAM: '',
+                QZ_STORAGE_QUOTA_MB: '',
+                QZ_MAX_SETS: '',
+                QZ_MAX_PUBLISHED_SETS: '',
                 QZ_OPEN_BROWSER: '',
             },
             CWD
@@ -274,6 +301,77 @@ describe('proxy trust and insecure cookies', () => {
             configError(() => loadConfig(['--insecure-cookies', ''], {}, CWD))
                 .message
         ).toContain('--insecure-cookies');
+    });
+});
+
+describe('account limits', () => {
+    test('read from env and flags, and the flag wins', () => {
+        const env = {
+            QZ_STORAGE_QUOTA_MB: '250',
+            QZ_MAX_SETS: '40',
+            QZ_MAX_PUBLISHED_SETS: '30',
+        };
+        const fromEnv = loadConfig([], env, CWD);
+        expect(fromEnv.storageQuotaBytes).toBe(250_000_000);
+        expect(fromEnv.maxSets).toBe(40);
+        expect(fromEnv.maxPublishedSets).toBe(30);
+        const fromFlags = loadConfig(
+            [
+                '--storage-quota-mb',
+                '5',
+                '--max-sets',
+                '7',
+                '--max-published-sets',
+                '6',
+            ],
+            env,
+            CWD
+        );
+        expect(fromFlags.storageQuotaBytes).toBe(5_000_000);
+        expect(fromFlags.maxSets).toBe(7);
+        expect(fromFlags.maxPublishedSets).toBe(6);
+    });
+
+    test('0 turns a limit off', () => {
+        const config = loadConfig(
+            [],
+            {
+                QZ_STORAGE_QUOTA_MB: '0',
+                QZ_MAX_SETS: '0',
+                QZ_MAX_PUBLISHED_SETS: '0',
+            },
+            CWD
+        );
+        expect(config.storageQuotaBytes).toBe(0);
+        expect(config.maxSets).toBe(0);
+        expect(config.maxPublishedSets).toBe(0);
+    });
+
+    test.each([['-1'], ['1.5'], ['abc'], ['1000000001']])(
+        'reject %s, naming the source',
+        (value) => {
+            expect(
+                configError(() =>
+                    loadConfig([], { QZ_STORAGE_QUOTA_MB: value }, CWD)
+                ).message
+            ).toContain('QZ_STORAGE_QUOTA_MB');
+            expect(
+                configError(() =>
+                    loadConfig([`--max-sets=${value}`], {}, CWD)
+                ).message
+            ).toContain('--max-sets');
+            expect(
+                configError(() =>
+                    loadConfig([], { QZ_MAX_PUBLISHED_SETS: value }, CWD)
+                ).message
+            ).toContain('QZ_MAX_PUBLISHED_SETS');
+        }
+    );
+
+    test('are in the usage text', () => {
+        expect(USAGE).toContain('QZ_STORAGE_QUOTA_MB');
+        expect(USAGE).toContain('QZ_MAX_SETS');
+        expect(USAGE).toContain('QZ_MAX_PUBLISHED_SETS');
     });
 });
 
@@ -501,6 +599,42 @@ describe('resolvePublicUrl', () => {
     });
 });
 
+describe('image search toggle', () => {
+    test('is off by default and can be turned on from env or flags', () => {
+        expect(loadConfig([], {}, CWD).imageSearch).toBe(false);
+        expect(
+            loadConfig([], { QZ_IMAGE_SEARCH: 'true' }, CWD).imageSearch
+        ).toBe(true);
+        expect(
+            loadConfig(['--image-search', 'true'], {}, CWD).imageSearch
+        ).toBe(true);
+    });
+});
+
+describe('textbooks toggle', () => {
+    test('is off by default and can be turned on from env or flags', () => {
+        expect(loadConfig([], {}, CWD).textbooks).toBe(false);
+        expect(loadConfig([], { QZ_TEXTBOOKS: 'true' }, CWD).textbooks).toBe(
+            true
+        );
+        expect(loadConfig(['--textbooks', 'true'], {}, CWD).textbooks).toBe(
+            true
+        );
+    });
+});
+
+describe('Drive backup toggle', () => {
+    test('is off by default and can be turned on from env or flags', () => {
+        expect(loadConfig([], {}, CWD).driveBackup).toBe(false);
+        expect(
+            loadConfig([], { QZ_DRIVE_BACKUP: 'true' }, CWD).driveBackup
+        ).toBe(true);
+        expect(
+            loadConfig(['--drive-backup', 'true'], {}, CWD).driveBackup
+        ).toBe(true);
+    });
+});
+
 describe('AI chat toggle', () => {
     test('is on by default', () => {
         expect(loadConfig([], {}, CWD).aiChat).toBe(true);
@@ -543,6 +677,31 @@ describe('publishing toggle', () => {
     });
 });
 
+describe('minimum age', () => {
+    test('is off by default', () => {
+        expect(loadConfig([], {}, CWD).minAge).toBe(0);
+    });
+
+    test('is read from env, and a flag wins', () => {
+        const env = { QZ_MIN_AGE: '13' };
+        expect(loadConfig([], env, CWD).minAge).toBe(13);
+        expect(loadConfig(['--min-age', '16'], env, CWD).minAge).toBe(16);
+        expect(loadConfig(['--min-age', '0'], env, CWD).minAge).toBe(0);
+    });
+
+    test.each(['-1', '1.5', 'abc', '100'])(
+        'rejects %p, naming the source',
+        (value) => {
+            const { message } = configError(() =>
+                loadConfig([], { QZ_MIN_AGE: value }, CWD)
+            );
+            expect(message).toBe(
+                `QZ_MIN_AGE must be a whole number from 0 to 99, 0 for off (got "${value}")`
+            );
+        }
+    );
+});
+
 describe('classes toggle', () => {
     test('is off by default', () => {
         expect(loadConfig([], {}, CWD).classes).toBe(false);
@@ -582,6 +741,27 @@ describe('stream toggle', () => {
             configError(() => loadConfig([], { QZ_STREAM: 'maybe' }, CWD))
                 .message
         ).toContain('QZ_STREAM');
+    });
+});
+
+describe('leaderboards toggle', () => {
+    test('is off by default', () => {
+        expect(loadConfig([], {}, CWD).leaderboards).toBe(false);
+    });
+
+    test('can be turned on from env or flags, flags winning', () => {
+        expect(loadConfig([], { QZ_LEADERBOARDS: 'true' }, CWD).leaderboards).toBe(true);
+        expect(loadConfig(['--leaderboards', 'yes'], {}, CWD).leaderboards).toBe(true);
+        expect(
+            loadConfig(['--leaderboards', 'false'], { QZ_LEADERBOARDS: '1' }, CWD).leaderboards
+        ).toBe(false);
+    });
+
+    test('rejects a value that is not a boolean, naming the source', () => {
+        expect(
+            configError(() => loadConfig([], { QZ_LEADERBOARDS: 'maybe' }, CWD))
+                .message
+        ).toContain('QZ_LEADERBOARDS');
     });
 });
 
@@ -656,6 +836,11 @@ describe('USAGE', () => {
         expect(USAGE).toContain('QZ_PUBLISH');
     });
 
+    test('documents the minimum age', () => {
+        expect(USAGE).toContain('--min-age');
+        expect(USAGE).toContain('QZ_MIN_AGE');
+    });
+
     test('documents the classes toggle', () => {
         expect(USAGE).toContain('QZ_CLASSES');
     });
@@ -663,6 +848,11 @@ describe('USAGE', () => {
     test('documents the stream toggle', () => {
         expect(USAGE).toContain('--stream');
         expect(USAGE).toContain('QZ_STREAM');
+    });
+
+    test('documents the leaderboards toggle', () => {
+        expect(USAGE).toContain('--leaderboards');
+        expect(USAGE).toContain('QZ_LEADERBOARDS');
     });
 
     test('documents the browser launch setting', () => {

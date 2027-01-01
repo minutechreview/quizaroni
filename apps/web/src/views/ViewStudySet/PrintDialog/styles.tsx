@@ -1,16 +1,31 @@
 import { DialogContent, Button } from '@mui/material';
 import styled from '@emotion/styled';
 
-export const StyledDialogContent = styled(DialogContent)({
+export const StyledDialogContent = styled(DialogContent)(({ theme }) => ({
     display: 'grid',
     gridTemplateColumns: '60% 40%',
+    gridTemplateAreas: '"preview settings"',
     gap: '2rem',
     height: 'calc(100vh - 4rem)',
     padding: '1.5rem',
     overflow: 'hidden',
-});
+    // On phones the two columns squeezed the options off the right edge.
+    // Stack them with the options first and let the preview take whatever
+    // height is left, scrolling inside its own panel.
+    [theme.breakpoints.down('sm')]: {
+        gridTemplateColumns: 'minmax(0, 1fr)',
+        gridTemplateRows: 'auto minmax(0, 1fr)',
+        gridTemplateAreas: '"settings" "preview"',
+        gap: '1rem',
+        height: 'calc(100dvh - 4rem)',
+        padding: '1rem',
+    },
+}));
 
 export const PreviewPanel = styled('div')(({ theme }) => ({
+    gridArea: 'preview',
+    minHeight: 0,
+    minWidth: 0,
     border: `0.0625rem solid ${theme.palette.divider}`,
     borderRadius: '0.5rem',
     overflow: 'auto',
@@ -25,20 +40,43 @@ export const PreviewPanel = styled('div')(({ theme }) => ({
     },
 }));
 
-export const SettingsPanel = styled('div')({
+export const SettingsPanel = styled('div')(({ theme }) => ({
+    gridArea: 'settings',
     display: 'flex',
     flexDirection: 'column',
     gap: '1.5rem',
     overflow: 'auto',
     padding: '1rem',
-});
+    minHeight: 0,
+    minWidth: 0,
+    // Compact enough that every option and the download button fit on a
+    // phone screen above the preview.
+    [theme.breakpoints.down('sm')]: {
+        gap: '0.5rem',
+        padding: '0.5rem',
+        '& .MuiTypography-subtitle1': {
+            fontSize: '0.875rem',
+            lineHeight: 1.4,
+        },
+        '& .MuiToggleButton-root': {
+            padding: '0.25rem 0.75rem',
+        },
+    },
+}));
 
-export const PrintButton = styled(Button)({
+export const PrintButton = styled(Button)(({ theme }) => ({
     marginTop: 'auto',
     padding: '0.75rem 2rem',
     fontSize: '1rem',
     textTransform: 'none',
-});
+    // Keep the button in view even if the options ever need to scroll.
+    [theme.breakpoints.down('sm')]: {
+        marginTop: '0.25rem',
+        position: 'sticky',
+        bottom: 0,
+        flexShrink: 0,
+    },
+}));
 
 export const PrintPreviewContainer = styled('div')({
     minHeight: '100%',

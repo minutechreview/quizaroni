@@ -11,7 +11,11 @@ import {
 } from '@mui/material/';
 import { toast } from 'react-toastify';
 import { useTranslation } from 'react-i18next';
-import { SUBJECT_IDS } from '@quizaroni/shared-types';
+import {
+    hasLicenseConflict,
+    setLicense,
+    SUBJECT_IDS,
+} from '@quizaroni/shared-types';
 import type { PublishError, SubjectId } from '@quizaroni/shared-types';
 import StandardDialogTitle from 'components/StandardDialogTitle/StandardDialogTitle';
 import { Studyset } from 'shared/types';
@@ -63,6 +67,20 @@ const PublishDialog = ({ open, onClose, studyset }: Props) => {
         }
     };
 
+    const errorText = (error: PublishError) => {
+        switch (error.code) {
+            case 'notEnoughCards':
+                return t('publish.errors.notEnoughCards', {
+                    required: error.required,
+                    actual: error.actual,
+                });
+            case 'tooManyPublished':
+                return t('publish.errors.tooManyPublished', { max: error.max });
+            default:
+                return t(`publish.errors.${error.code}`);
+        }
+    };
+
     const handlePublish = () => {
         if (!subject) return;
         clearErrors();
@@ -86,15 +104,23 @@ const PublishDialog = ({ open, onClose, studyset }: Props) => {
             { studysetUUID: studyset.studysetUUID },
             {
                 onSuccess: () => {
-                    toast.success(t('publish.unpublishSuccess'), {
-                        position: toast.POSITION.BOTTOM_LEFT,
-                    });
+                    toast.success(
+                        t(
+                            studyset.shareToken
+                                ? 'publish.unpublishSuccessLinkOn'
+                                : 'publish.unpublishSuccess'
+                        ),
+                        { position: toast.POSITION.BOTTOM_LEFT }
+                    );
                     onClose();
                 },
                 onError: handleError,
             }
         );
     };
+
+    const license = setLicense(studyset.credits);
+    const licenseConflict = hasLicenseConflict(studyset.credits);
 
     return (
         <Dialog open={open} onClose={onClose} fullWidth maxWidth="sm">
@@ -127,6 +153,17 @@ const PublishDialog = ({ open, onClose, studyset }: Props) => {
                     <Typography variant="body2">
                         {t('publish.disclosure')}
                     </Typography>
+                    {licenseConflict ? (
+                        <Alert severity="warning">
+                            {t('publish.errors.licenseConflict')}
+                        </Alert>
+                    ) : (
+                        license && (
+                            <Typography variant="body2">
+                                {t('publish.licenseNote', { license })}
+                            </Typography>
+                        )
+                    )}
                     {(errors.length > 0 || genericError) && (
                         <Alert severity="error">
                             {genericError ? (
@@ -135,12 +172,7 @@ const PublishDialog = ({ open, onClose, studyset }: Props) => {
                                 <ul style={{ margin: 0, paddingLeft: '1.25rem' }}>
                                     {errors.map((error) => (
                                         <li key={error.code}>
-                                            {error.code === 'notEnoughCards'
-                                                ? t('publish.errors.notEnoughCards', {
-                                                      required: error.required,
-                                                      actual: error.actual,
-                                                  })
-                                                : t(`publish.errors.${error.code}`)}
+                                            {errorText(error)}
                                         </li>
                                     ))}
                                 </ul>
@@ -163,7 +195,7 @@ const PublishDialog = ({ open, onClose, studyset }: Props) => {
                 <Button
                     variant="contained"
                     onClick={handlePublish}
-                    disabled={!subject || isPending}
+                    disabled={!subject || isPending || licenseConflict}
                 >
                     {t(isPublished ? 'publish.update' : 'publish.publish')}
                 </Button>

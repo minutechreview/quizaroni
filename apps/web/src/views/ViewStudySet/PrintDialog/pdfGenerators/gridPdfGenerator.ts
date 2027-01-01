@@ -1,6 +1,7 @@
 import jsPDF from 'jspdf';
 import { Studyset, Card, PrintConfig } from 'shared/types';
 import { BasePdfGenerator } from './basePdfGenerator';
+import { getTerminology } from 'shared/utilities/terminology';
 
 /**
  * GridPdfGenerator - Compact 2-3 cards per row in a grid layout
@@ -13,13 +14,13 @@ export class GridPdfGenerator extends BasePdfGenerator {
     private readonly MARGIN = 40;
     private readonly GAP = 20;
 
-    async generate(
+    protected async render(
         studyset: Studyset,
         cards: Card[],
         settings: PrintConfig
     ): Promise<jsPDF> {
         const doc = new jsPDF('portrait', 'pt', 'letter');
-        const [term1Label, term2Label] = this.getTerminology(studyset);
+        const [term1Label, term2Label] = getTerminology(studyset);
         const cardLabel = this.getLabelTerminology(studyset);
 
         // Render header
@@ -27,6 +28,8 @@ export class GridPdfGenerator extends BasePdfGenerator {
         yPos += 20;
 
         let xPos = this.MARGIN;
+        const bottom =
+            doc.internal.pageSize.getHeight() - this.bottomMargin(42);
 
         for (const [i, card] of cards.entries()) {
             // Check if we need to start a new row
@@ -36,7 +39,7 @@ export class GridPdfGenerator extends BasePdfGenerator {
             }
 
             // Check if we need a new page
-            if (yPos + this.CARD_HEIGHT > 750) {
+            if (yPos + this.CARD_HEIGHT > bottom) {
                 doc.addPage();
                 yPos = this.MARGIN;
                 xPos = this.MARGIN;
@@ -97,11 +100,11 @@ export class GridPdfGenerator extends BasePdfGenerator {
         doc.setFontSize(10);
         doc.setFont('helvetica', 'bold');
         const headerText = `${cardLabel} ${cardNumber}`;
-        doc.text(headerText, x + 8, currentY);
+        this.drawText(doc, headerText, x + 8, currentY);
 
         if (card.important) {
             doc.setFontSize(14);
-            doc.text('⭐', x + this.CARD_WIDTH - 24, currentY);
+            this.drawText(doc, '⭐', x + this.CARD_WIDTH - 24, currentY);
         }
 
         currentY += 20;
@@ -110,7 +113,7 @@ export class GridPdfGenerator extends BasePdfGenerator {
         doc.setFontSize(9);
         doc.setFont('helvetica', 'bold');
         doc.setTextColor(100, 100, 100);
-        doc.text(`${term1Label}:`, x + 8, currentY);
+        this.drawText(doc, `${term1Label}:`, x + 8, currentY);
         currentY += 12;
 
         this.setTextColor(doc, textColor);
@@ -121,7 +124,7 @@ export class GridPdfGenerator extends BasePdfGenerator {
         truncatedTermLines.forEach((line) => {
             if (currentY < y + this.CARD_HEIGHT - 40) {
                 // Check space
-                doc.text(line, x + 8, currentY);
+                this.drawText(doc, line, x + 8, currentY);
                 currentY += 13;
             }
         });
@@ -132,7 +135,7 @@ export class GridPdfGenerator extends BasePdfGenerator {
         doc.setFontSize(9);
         doc.setFont('helvetica', 'bold');
         doc.setTextColor(100, 100, 100);
-        doc.text(`${term2Label}:`, x + 8, currentY);
+        this.drawText(doc, `${term2Label}:`, x + 8, currentY);
         currentY += 12;
 
         this.setTextColor(doc, textColor);
@@ -147,7 +150,7 @@ export class GridPdfGenerator extends BasePdfGenerator {
         truncatedDefLines.forEach((line) => {
             if (currentY < y + this.CARD_HEIGHT - 20) {
                 // Check space
-                doc.text(line, x + 8, currentY);
+                this.drawText(doc, line, x + 8, currentY);
                 currentY += 13;
             }
         });
@@ -171,7 +174,7 @@ export class GridPdfGenerator extends BasePdfGenerator {
             const truncatedCatLines = categoryLines.slice(0, 1); // Max 1 line
             truncatedCatLines.forEach((line) => {
                 if (currentY < y + this.CARD_HEIGHT - 10) {
-                    doc.text(line, x + 8, currentY);
+                    this.drawText(doc, line, x + 8, currentY);
                     currentY += 10;
                 }
             });
@@ -196,7 +199,7 @@ export class GridPdfGenerator extends BasePdfGenerator {
             const truncatedNoteLines = noteLines.slice(0, 1); // Max 1 line
             truncatedNoteLines.forEach((line) => {
                 if (currentY < y + this.CARD_HEIGHT - 10) {
-                    doc.text(line, x + 8, currentY);
+                    this.drawText(doc, line, x + 8, currentY);
                     currentY += 10;
                 }
             });

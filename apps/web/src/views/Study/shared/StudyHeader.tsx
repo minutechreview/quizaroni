@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react';
-import { ArrowBack, VolumeUp, Settings } from '@mui/icons-material';
+import { ArrowBack, Settings, VolumeOff, VolumeUp } from '@mui/icons-material';
 import {
     AppBar,
     Toolbar,
@@ -38,18 +38,18 @@ const StudyHeader = ({
     onSettings,
 }: Props) => {
     const navigate = useNavigate();
-    const { t } = useTranslation('study');
+    const { t } = useTranslation(['study', 'common']);
     // An assignment can hide the score from students (#280).
     const hideResults = useAssignmentSession()?.settings.hideResults ?? false;
     const progress = totalCards > 0 ? (currentCard / totalCards) * 100 : 0;
     const barRef = useRef<HTMLElement>(null);
 
-    // The header sticks inside the study page's <main>, which scrolls on its
-    // own. Focus scrolling there stops below the header's live height, which
-    // grows when its text wraps (WCAG 2.4.11).
+    // The header sticks inside the study page ([data-study-page]), which scrolls
+    // on its own. Focus scrolling there stops below the header's live height,
+    // which grows when its text wraps (WCAG 2.4.11).
     useEffect(() => {
         const bar = barRef.current;
-        const scroller = bar?.closest('main');
+        const scroller = bar?.closest<HTMLElement>('[data-study-page]');
         if (!bar || !scroller || typeof ResizeObserver === 'undefined') return;
         const update = () => {
             scroller.style.scrollPaddingTop = `${Math.ceil(bar.getBoundingClientRect().height) + 8}px`;
@@ -86,11 +86,21 @@ const StudyHeader = ({
                     display: 'flex',
                     justifyContent: 'space-between',
                     alignItems: 'center',
-                    gap: '1rem',
+                    gap: { xs: '0.25rem 1rem', md: '1rem' },
+                    // Below md the score and card count get their own row, so
+                    // the buttons always fit (#764).
+                    flexWrap: { xs: 'wrap', md: 'nowrap' },
+                    py: { xs: '0.5rem', md: 0 },
                 }}
             >
                 <Box
-                    sx={{ display: 'flex', alignItems: 'center', gap: '1rem' }}
+                    sx={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: { xs: '0.5rem', md: '1rem' },
+                        flex: { xs: '1 1 0', md: '0 1 auto' },
+                        minWidth: 0,
+                    }}
                 >
                     <Tooltip title={t('header.backToStudySet')}>
                         <IconButton onClick={handleBack} color="primary">
@@ -99,6 +109,7 @@ const StudyHeader = ({
                     </Tooltip>
                     <Typography
                         variant="h6"
+                        component="h1"
                         sx={{
                             fontWeight: 600,
                             maxWidth: '20rem',
@@ -107,7 +118,7 @@ const StudyHeader = ({
                             whiteSpace: 'nowrap',
                         }}
                     >
-                        {studysetTitle}
+                        {studysetTitle.trim() || t('common:home.untitledSet')}
                     </Typography>
                 </Box>
 
@@ -115,8 +126,10 @@ const StudyHeader = ({
                     sx={{
                         display: 'flex',
                         alignItems: 'center',
-                        gap: '2rem',
-                        flex: 1,
+                        gap: { xs: '0.5rem 1rem', md: '2rem' },
+                        order: { xs: 1, md: 0 },
+                        flex: { xs: '1 0 100%', md: 1 },
+                        flexWrap: { xs: 'wrap', md: 'nowrap' },
                         justifyContent: 'center',
                     }}
                 >
@@ -126,11 +139,13 @@ const StudyHeader = ({
                                 display: 'flex',
                                 alignItems: 'center',
                                 gap: '0.5rem',
-                                px: '1rem',
-                                py: '0.5rem',
+                                px: { xs: '0.75rem', md: '1rem' },
+                                py: { xs: '0.25rem', md: '0.5rem' },
                                 borderRadius: '1.5rem',
-                                backgroundColor: 'rgba(255, 107, 107, 0.1)',
-                                border: '0.0625rem solid rgba(255, 107, 107, 0.3)',
+                                backgroundColor: (theme) =>
+                                    alpha(theme.palette.error.main, 0.1),
+                                border: (theme) =>
+                                    `0.0625rem solid ${alpha(theme.palette.error.main, 0.3)}`,
                             }}
                         >
                             <Typography sx={{ fontSize: '1.25rem' }}>
@@ -151,8 +166,8 @@ const StudyHeader = ({
                                 display: 'flex',
                                 alignItems: 'center',
                                 gap: '0.5rem',
-                                px: '1rem',
-                                py: '0.5rem',
+                                px: { xs: '0.75rem', md: '1rem' },
+                                py: { xs: '0.25rem', md: '0.5rem' },
                                 borderRadius: '1.5rem',
                                 backgroundColor: (theme) =>
                                     alpha(theme.palette.primary.main, 0.1),
@@ -181,12 +196,14 @@ const StudyHeader = ({
                         gap: '0.5rem',
                     }}
                 >
-                    <Tooltip title={t(audioEnabled ? 'header.audioOn' : 'header.audioOff')}>
+                    <Tooltip title={t('header.audio')}>
                         <IconButton
                             onClick={onToggleAudio}
+                            aria-label={t('header.audio')}
+                            aria-pressed={audioEnabled}
                             color={audioEnabled ? 'primary' : 'default'}
                         >
-                            <VolumeUp />
+                            {audioEnabled ? <VolumeUp /> : <VolumeOff />}
                         </IconButton>
                     </Tooltip>
                     <Tooltip title={t('header.settings')}>
@@ -200,6 +217,10 @@ const StudyHeader = ({
             <LinearProgress
                 variant="determinate"
                 value={progress}
+                aria-label={t('header.progress', {
+                    current: currentCard,
+                    total: totalCards,
+                })}
                 sx={{
                     height: '0.25rem',
                     '& .MuiLinearProgress-bar': {

@@ -6,12 +6,19 @@ export const BASE_API_URL = '/api';
 export class HttpError extends Error {
     constructor(
         public status: number,
-        message: string
+        message: string,
+        public body = ''
     ) {
         super(message);
         this.name = 'HttpError';
     }
 }
+
+/** Never matches a set, so the server refuses the save instead of guessing. */
+export const UNKNOWN_REVISION = -1;
+
+// A 409 answers with a whole study set, too much for a console line.
+const MAX_BODY_IN_MESSAGE = 500;
 
 export const isHttpStatus = (error: unknown, status: number): boolean =>
     error instanceof HttpError && error.status === status;
@@ -43,8 +50,9 @@ export const fetchJson = async <T>(
         throw new HttpError(
             response.status,
             `Request to ${url} failed with status ${response.status}${
-                bodyText ? `: ${bodyText}` : ''
-            }`
+                bodyText ? `: ${bodyText.slice(0, MAX_BODY_IN_MESSAGE)}` : ''
+            }`,
+            bodyText
         );
     }
     return response.json();
@@ -61,6 +69,8 @@ export const getCommonPostRequestProps = async (): Promise<RequestInit> => ({
 type InitiateMultipartUploadProps = {
     contentType: string;
     fileName: string;
+    /** In bytes, so the server can refuse early when there's no room. */
+    size: number;
     studysetUUID?: UUID;
 };
 
@@ -72,10 +82,11 @@ export const initiateMultipartUpload = async ({
     contentType,
     fileName,
     studysetUUID = '',
+    size,
 }: InitiateMultipartUploadProps): Promise<InitiateMultipartUploadResponse> => {
     const url = `${BASE_API_URL}/files/initiate-multipart-upload`;
     return await fetchJson(url, {
-        body: JSON.stringify({ studysetUUID, fileName, contentType }),
+        body: JSON.stringify({ studysetUUID, fileName, contentType, size }),
         ...(await getCommonPostRequestProps()),
     });
 };
@@ -111,7 +122,10 @@ type CompleteMultipartUploadProps = {
     uploadId: string;
 };
 
-type CompleteMultipartUploadResponse = FileMetadata;
+type CompleteMultipartUploadResponse = FileMetadata & {
+    /** Whether the server added the file to its card. */
+    attached?: boolean;
+};
 export const completeMultipartUpload = async ({
     association,
     cardUUID,

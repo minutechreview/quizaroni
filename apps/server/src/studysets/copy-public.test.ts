@@ -67,7 +67,8 @@ function publishedSource(db: Db, owner: string) {
             publishedAt: T1,
             subject: 'science',
             featuredAt: T1,
-            metadata: { authorNote: 'x' },
+            shareToken: '0123456789abcdef0123456789abcdef',
+            metadata: { authorNote: 'x', termLanguage: 'es' },
         })
         .where(eq(studyset.studysetUUID, SET_ID))
         .run();
@@ -125,9 +126,12 @@ describe('buildPublicCopy', () => {
             subject: null,
             publishedAt: null,
             hiddenAt: null,
+            shareToken: null,
             featuredAt: null,
         });
         expect(copy.metadata).not.toHaveProperty('authorNote');
+        expect(copy.metadata.termLanguage).toBe('es');
+        expect(copy.metadata.notesDrawerInitial).toBe('closed');
     });
 });
 

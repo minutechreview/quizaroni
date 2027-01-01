@@ -1,9 +1,4 @@
 {
-  "src/shared/components/CustomColorPicker/CustomColorPicker.tsx": {
-    "hardcoded: Add to named colors": 1,
-    "hardcoded: Apply color": 1,
-    "hardcoded: Reset color": 1
-  },
   "src/shared/components/ManageLabelsDialog/LabelsCreateTab.tsx": {
     "hardcoded: Apply to current study set": 1,
     "hardcoded: Create": 1,
@@ -38,9 +33,6 @@
   "src/views/Footer/Footer.tsx": {
     "hardcoded: GitHub": 2,
     "hardcoded: LinkedIn": 2
-  },
-  "src/views/Landing/sections/Hero.tsx": {
-    "concatenation: Avoid splitting text across multiple translations (<Trans> or t()). Use a single translation with placeholders instead.": 1
   },
   "src/views/NavBar/NavBar.tsx": {
     "hardcoded: Quizaroni": 1
@@ -81,7 +73,6 @@
   },
   "src/views/ViewStudySet/NotesDrawer/NotesDrawer.tsx": {
     "hardcoded: No notes found": 1,
-    "hardcoded: Search notes...": 1,
     "hardcoded: Try a different search term": 1
   },
   "src/views/ViewStudySet/StudysetSettings/FormatTerminologies.tsx": {

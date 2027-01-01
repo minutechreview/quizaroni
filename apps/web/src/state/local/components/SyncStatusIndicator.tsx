@@ -80,7 +80,8 @@ export function SyncStatusIndicator() {
           aria-label={tooltip}
         >
           <Badge
-            badgeContent={pendingCount > 0 ? pendingCount : 0}
+            // A 0 would be hidden but still in the button's text.
+            badgeContent={pendingCount > 0 ? pendingCount : null}
             color="error"
           >
             <Icon
@@ -89,6 +90,9 @@ export function SyncStatusIndicator() {
                 "@keyframes spin": {
                   from: { transform: "rotate(0deg)" },
                   to: { transform: "rotate(360deg)" },
+                },
+                "@media (prefers-reduced-motion: reduce)": {
+                  animation: "none",
                 },
               }}
             />

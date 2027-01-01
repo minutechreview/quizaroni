@@ -10,34 +10,55 @@ import {
     LinearProgress,
     Chip,
 } from '@mui/material';
+import { alpha } from '@mui/material/styles';
 import { EmojiEvents, CheckCircle, Timer, Whatshot } from '@mui/icons-material';
 import { motion, AnimatePresence } from 'framer-motion';
+import { PASTA_CONFETTI } from 'shared/theme/pasta';
 import { fireConfetti } from 'shared/utilities/confetti';
-import { StudySessionResult } from 'shared/types';
+import { skippedCardCount } from 'shared/utilities/gamification';
+import type { Studyset, StudySessionResult } from 'shared/types';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
-import { meetsTarget } from '@quizaroni/shared-types';
+import { meetsTarget, wholePercent } from '@quizaroni/shared-types';
 import { PRESET_ACHIEVEMENTS } from 'shared/constants';
 import { useGamificationStore } from 'state/stores/gamification';
+import type { NextChapter } from 'views/Textbooks/useSetChapter';
 import { useAssignmentSession } from './AssignmentSessionContext';
+import GuestResults from './GuestResults';
+import StudyCredit from './StudyCredit';
+
+type ReviewCounts = { dueCount: number; newCount: number };
+
+// What a finished Review leaves in the set, and what of it the next session
+// takes. 'loading' while the last grades save and the queue reloads.
+export type ReviewLeft =
+    | 'loading'
+    | 'failed'
+    | (ReviewCounts & { next: ReviewCounts });
 
 type Props = {
     open: boolean;
     result: StudySessionResult | null;
-    onClose: () => void;
     onStudyAgain: () => void;
     // Offered only when the result has missed cards (#427).
     onRetryMissed?: () => void;
+    credits: Studyset['credits'];
+    // Review only: says what is left instead of giving a score.
+    reviewLeft?: ReviewLeft;
+    // Offered once a review leaves nothing to do in a textbook chapter.
+    nextChapter?: NextChapter;
 };
 
 const StudyResults = ({
     open,
     result,
-    onClose,
     onStudyAgain,
     onRetryMissed,
+    credits,
+    reviewLeft,
+    nextChapter,
 }: Props) => {
-    const { t } = useTranslation(['study', 'profile']);
+    const { t, i18n } = useTranslation(['study', 'profile']);
     const navigate = useNavigate();
     // An assignment's settings (#280): hidden results leave out every score,
     // and after the last attempt the only way on is home, so the session
@@ -46,7 +67,6 @@ const StudyResults = ({
     const hideResults = assignment?.settings.hideResults ?? false;
     const target = assignment?.settings.targetAccuracy ?? null;
     const lastAttempt = assignment?.attemptsLeft === 0;
-    const close = lastAttempt ? () => navigate('/') : onClose;
     const getAchievementById = useGamificationStore(
         (s) => s.getAchievementById
     );
@@ -72,29 +92,41 @@ const StudyResults = ({
         return getAchievementById(achievementId)?.icon ?? '🏅';
     };
 
+    const skipped = result ? skippedCardCount(result) : 0;
+
     useEffect(() => {
-        if (open && result && !hideResults && result.accuracy >= 80) {
+        if (
+            open &&
+            result &&
+            !hideResults &&
+            skipped === 0 &&
+            wholePercent(result.accuracy) >= 80
+        ) {
             // Trigger confetti for high scores
             fireConfetti({
                 particleCount: 100,
                 spread: 70,
                 origin: { y: 0.6 },
-                colors: ['#FFA000', '#FF6B6B', '#4ECDC4', '#FFD93D', '#95E1D3'],
+                colors: PASTA_CONFETTI,
             });
         }
-    }, [open, result, hideResults]);
+    }, [open, result, hideResults, skipped]);
 
     if (!result) return null;
+
+    // Escape and a click outside do the same as the button (#763).
+    const close = () =>
+        navigate(lastAttempt ? '/' : `/view/${result.studysetUUID}`);
 
     const {
         totalCards,
         correctAnswers,
         score,
         timeSpent,
-        accuracy,
         streak,
         achievements,
     } = result;
+    const accuracy = wholePercent(result.accuracy);
     const missedCount = result.missedCardUUIDs?.length ?? 0;
     const firstTry = result.assignmentAccuracy;
     const showTarget =
@@ -107,9 +139,35 @@ const StudyResults = ({
         return t('results.keepPracticing');
     };
 
+    const left = typeof reviewLeft === 'object' ? reviewLeft : null;
+    const nextSize = left ? left.next.dueCount + left.next.newCount : 0;
+    const isDone = left !== null && nextSize === 0;
+    const describeCounts = ({ dueCount, newCount }: ReviewCounts) =>
+        new Intl.ListFormat(i18n.language, {
+            type: 'unit',
+            style: 'short',
+        }).format([
+            ...(dueCount > 0
+                ? [t('review.dueCount', { count: dueCount })]
+                : []),
+            ...(newCount > 0
+                ? [t('review.newCount', { count: newCount })]
+                : []),
+        ]);
+    const getReviewStatus = () => {
+        if (reviewLeft === 'loading') return t('loading');
+        if (!left) return '';
+        return nextSize > 0
+            ? t('results.stillToDo', { cards: describeCounts(left) })
+            : t('review.caughtUp');
+    };
+    const canStudyAgain = !lastAttempt && reviewLeft !== 'loading';
+
     const formatTime = (seconds: number) => {
-        const mins = Math.floor(seconds / 60);
-        const secs = seconds % 60;
+        // Round first so 119.6s reads as 2m 0s, never 1m 60s (#781).
+        const totalSeconds = Math.round(seconds);
+        const mins = Math.floor(totalSeconds / 60);
+        const secs = totalSeconds % 60;
         return mins > 0 ? `${mins}m ${secs}s` : `${secs}s`;
     };
 
@@ -138,10 +196,16 @@ const StudyResults = ({
                     <EmojiEvents
                         sx={{ fontSize: '2rem', color: 'primary.main' }}
                     />
-                    <Typography variant="h5" sx={{ fontWeight: 700 }}>
+                    <Typography
+                        variant="h5"
+                        component="span"
+                        sx={{ fontWeight: 700 }}
+                    >
                         {hideResults
                             ? t('results.hiddenTitle')
-                            : getPerformanceMessage()}
+                            : reviewLeft || skipped > 0
+                              ? t('results.sessionDone')
+                              : getPerformanceMessage()}
                     </Typography>
                 </Box>
             </DialogTitle>
@@ -155,13 +219,33 @@ const StudyResults = ({
                         py: '1rem',
                     }}
                 >
+                    {result.guest && (
+                        <GuestResults studysetUUID={result.studysetUUID} />
+                    )}
                     {hideResults && (
                         <Typography color="text.secondary" textAlign="center">
                             {t('results.hiddenBody')}
                         </Typography>
                     )}
+                    {reviewLeft && (
+                        <Box sx={{ textAlign: 'center' }}>
+                            <Typography variant="h6" component="p">
+                                {t('results.cardsStudied', {
+                                    count: result.answeredCards ?? totalCards,
+                                })}
+                            </Typography>
+                            <Typography role="status" color="text.secondary">
+                                {getReviewStatus()}
+                            </Typography>
+                        </Box>
+                    )}
+                    {!hideResults && skipped > 0 && (
+                        <Typography color="text.secondary" textAlign="center">
+                            {t('results.cardsSkipped', { count: skipped })}
+                        </Typography>
+                    )}
                     {/* Score Display */}
-                    {!hideResults && (
+                    {!hideResults && !reviewLeft && (
                         <Box
                             sx={{
                                 display: 'flex',
@@ -203,7 +287,8 @@ const StudyResults = ({
                                     gap: '0.5rem',
                                     p: '1rem',
                                     borderRadius: '0.75rem',
-                                    backgroundColor: 'rgba(76, 175, 80, 0.1)',
+                                    backgroundColor: (theme) =>
+                                        alpha(theme.palette.success.main, 0.1),
                                 }}
                             >
                                 <CheckCircle
@@ -214,14 +299,12 @@ const StudyResults = ({
                                 />
                                 <Typography
                                     variant="h6"
+                                    component="p"
                                     sx={{ fontWeight: 600 }}
                                 >
                                     {correctAnswers}/{totalCards}
                                 </Typography>
-                                <Typography
-                                    variant="body2"
-                                    color="text.secondary"
-                                >
+                                <Typography variant="body2">
                                     {t('results.correct')}
                                 </Typography>
                             </Box>
@@ -237,17 +320,19 @@ const StudyResults = ({
                                     gap: '0.5rem',
                                     p: '1rem',
                                     borderRadius: '0.75rem',
-                                    backgroundColor: 'rgba(255, 160, 0, 0.1)',
+                                    backgroundColor: 'other.surface',
                                 }}
                             >
                                 <Typography
                                     variant="h6"
+                                    component="p"
                                     sx={{ fontWeight: 600 }}
                                 >
                                     {accuracy}%
                                 </Typography>
                                 <LinearProgress
                                     variant="determinate"
+                                    aria-label={t('results.accuracy')}
                                     value={accuracy}
                                     sx={{
                                         width: '100%',
@@ -255,10 +340,7 @@ const StudyResults = ({
                                         borderRadius: '0.25rem',
                                     }}
                                 />
-                                <Typography
-                                    variant="body2"
-                                    color="text.secondary"
-                                >
+                                <Typography variant="body2">
                                     {t('results.accuracy')}
                                 </Typography>
                             </Box>
@@ -273,16 +355,21 @@ const StudyResults = ({
                                 gap: '0.5rem',
                                 p: '1rem',
                                 borderRadius: '0.75rem',
-                                backgroundColor: 'rgba(78, 205, 196, 0.1)',
+                                backgroundColor: (theme) =>
+                                    alpha(theme.palette.info.main, 0.1),
                             }}
                         >
                             <Timer
-                                sx={{ fontSize: '2rem', color: '#4ECDC4' }}
+                                sx={{ fontSize: '2rem', color: 'info.main' }}
                             />
-                            <Typography variant="h6" sx={{ fontWeight: 600 }}>
+                            <Typography
+                                variant="h6"
+                                component="p"
+                                sx={{ fontWeight: 600 }}
+                            >
                                 {formatTime(timeSpent)}
                             </Typography>
-                            <Typography variant="body2" color="text.secondary">
+                            <Typography variant="body2">
                                 {t('results.time')}
                             </Typography>
                         </Box>
@@ -297,22 +384,24 @@ const StudyResults = ({
                                     gap: '0.5rem',
                                     p: '1rem',
                                     borderRadius: '0.75rem',
-                                    backgroundColor: 'rgba(255, 107, 107, 0.1)',
+                                    backgroundColor: (theme) =>
+                                        alpha(theme.palette.error.main, 0.1),
                                 }}
                             >
                                 <Whatshot
-                                    sx={{ fontSize: '2rem', color: '#FF6B6B' }}
+                                    sx={{
+                                        fontSize: '2rem',
+                                        color: 'error.main',
+                                    }}
                                 />
                                 <Typography
                                     variant="h6"
+                                    component="p"
                                     sx={{ fontWeight: 600 }}
                                 >
                                     {streak}
                                 </Typography>
-                                <Typography
-                                    variant="body2"
-                                    color="text.secondary"
-                                >
+                                <Typography variant="body2">
                                     {t('results.bestStreak')}
                                 </Typography>
                             </Box>
@@ -326,7 +415,7 @@ const StudyResults = ({
                                 meetsTarget(firstTry, target)
                                     ? 'results.targetReached'
                                     : 'results.targetNotYet',
-                                { target, score: Math.round(firstTry) }
+                                { target, score: wholePercent(firstTry) }
                             )}
                         </Typography>
                     )}
@@ -379,10 +468,25 @@ const StudyResults = ({
                         )}
                     </AnimatePresence>
                 </Box>
+                <StudyCredit credits={credits} />
             </DialogContent>
 
-            <DialogActions sx={{ px: '1.5rem', pb: '1rem' }}>
-                <Button onClick={close} variant="outlined" size="large">
+            {/* Stacked on phones, where up to three buttons don't fit. */}
+            <DialogActions
+                disableSpacing
+                sx={{
+                    px: '1.5rem',
+                    pb: '1rem',
+                    gap: '0.5rem',
+                    flexDirection: { xs: 'column-reverse', sm: 'row' },
+                    alignItems: 'stretch',
+                }}
+            >
+                <Button
+                    onClick={close}
+                    variant={isDone && !nextChapter ? 'contained' : 'outlined'}
+                    size="large"
+                >
                     {t(lastAttempt ? 'unavailable.home' : 'results.backToSet')}
                 </Button>
                 {onRetryMissed && missedCount > 0 && (
@@ -394,13 +498,37 @@ const StudyResults = ({
                         {t('results.studyMissed', { count: missedCount })}
                     </Button>
                 )}
-                {!lastAttempt && (
+                {canStudyAgain && !left && (
                     <Button
                         onClick={onStudyAgain}
                         variant="contained"
                         size="large"
                     >
                         {t('results.studyAgain')}
+                    </Button>
+                )}
+                {isDone && nextChapter && (
+                    <Button
+                        onClick={() => navigate(nextChapter.path)}
+                        variant="contained"
+                        size="large"
+                    >
+                        {nextChapter.label}
+                    </Button>
+                )}
+                {left && nextSize > 0 && (
+                    <Button
+                        onClick={onStudyAgain}
+                        variant="contained"
+                        size="large"
+                        sx={{ flexDirection: 'column', lineHeight: 1.3 }}
+                    >
+                        <span>
+                            {t('results.studyMore', { number: nextSize })}
+                        </span>
+                        <Typography variant="caption">
+                            {describeCounts(left.next)}
+                        </Typography>
                     </Button>
                 )}
             </DialogActions>

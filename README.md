@@ -1,19 +1,23 @@
 <p align="center">
-  <img src="./logo.png" width="128" alt="Quizaroni Logo" style="border-radius: 20%" />
+  <img src="./logo.png" width="128" alt="Quizaroni Logo" />
 </p>
 
 # Quizaroni
 
-Turn any topic into flashcards you'll actually enjoy studying, with five study
-modes, real spaced repetition, offline access, and public sharing. Free.
+A free flashcard app with five ways to study and spaced repetition. Import your
+Quizlet or Anki decks, keep studying offline, and share the sets you make.
 
-**Try it: [quizaroni.yusufaf.dev](https://quizaroni.yusufaf.dev)**
+**Try it: [quizaroni.com](https://quizaroni.com)**
 
-**Run your own: [docs.quizaroni.yusufaf.dev](https://docs.quizaroni.yusufaf.dev/self-host/)**
+**Run your own: [docs.quizaroni.com](https://docs.quizaroni.com/self-host/)**
 covers the binaries for Windows, macOS and Linux, Docker Compose, HTTPS,
 backups and upgrades.
 
-![Quizaroni landing page](./apps/web/public/og-image.png)
+**Deciding between apps?** See how it compares with
+[Quizlet](https://docs.quizaroni.com/compare/quizlet/) and
+[Anki](https://docs.quizaroni.com/compare/anki/).
+
+![The words "Term in one end, definition out the other" above a flashcard between two big macaroni](./apps/web/public/og-image.png)
 
 ## Development
 
@@ -61,14 +65,14 @@ forwards only `/api`. `dev:server` keeps its data in `apps/server/data/`.
 ### Configuration
 
 The server takes flags or the matching `QZ_*` environment variables (port,
-data directory, public URL, SMTP, Google/GitHub sign-in, ...). To list them,
+data directory, public URL, SMTP, Google/GitHub/Microsoft sign-in, single sign-on, ...). To list them,
 run a release binary with `--help`, or `bun src/index.ts --help` from
 `apps/server`. The docs site has the full
-[configuration reference](https://docs.quizaroni.yusufaf.dev/self-host/configuration/).
+[configuration reference](https://docs.quizaroni.com/self-host/configuration/).
 
 No secrets are committed. `apps/web/.env.example` lists the optional build-time
 flags. `deploy/hosted/` holds the Compose file, Caddyfile and `.env.example`
-for the hosted instance at quizaroni.yusufaf.dev.
+for the hosted instance at quizaroni.com.
 
 ### Repo scripts
 

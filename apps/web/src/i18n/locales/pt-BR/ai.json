@@ -1,7 +1,6 @@
 {
     "aiChat": {
         "title": "Assistente de Estudo com IA",
-        "openPanel": "Abrir Assistente de IA",
         "closePanel": "Fechar Assistente de IA",
         "modes": {
             "chat": "Chat",
@@ -66,6 +65,9 @@
         "apiKeyMasked": "Chave configurada",
         "saveKey": "Salvar Chave",
         "deleteKey": "Excluir Chave",
+        "deleteKeyConfirm": "Remover deste navegador a chave de API salva para este provedor?",
+        "deleteKeySuccess": "Chave de API excluída.",
+        "deleteKeyError": "Não foi possível excluir a chave de API. Tente novamente.",
         "testConnection": "Testar Conexão",
         "testSuccess": "Conexão bem-sucedida!",
         "testError": "Falha na conexão. Verifique sua chave de API.",

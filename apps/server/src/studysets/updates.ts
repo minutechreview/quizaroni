@@ -1,3 +1,8 @@
+import {
+    MAX_TEXTBOOK_CREDITS,
+    readTextbookCredit,
+    type TextbookCredit,
+} from '@quizaroni/shared-types';
 import { z } from 'zod';
 import {
     isPlainObject,
@@ -6,7 +11,7 @@ import {
     type ParseResult,
 } from '../users/metadata';
 
-// The display settings a brand-new set starts with (the Lambda's
+// The display settings of a set that never stored its own (the Lambda's
 // defaultStudysetMetadata).
 export const DEFAULT_STUDYSET_METADATA: Readonly<JsonObject> = Object.freeze({
     backgroundColorVisible: false,
@@ -22,18 +27,23 @@ export const DEFAULT_STUDYSET_METADATA: Readonly<JsonObject> = Object.freeze({
     textColorVisible: false,
 });
 
+// The defaults above also fill in what an older set never stored, so a changed
+// starting value goes here and leaves those sets as they were.
+export const NEW_STUDYSET_METADATA: Readonly<JsonObject> = Object.freeze({
+    ...DEFAULT_STUDYSET_METADATA,
+    notesDrawerInitial: 'closed',
+});
+
 export const CLIENT_EDITABLE_STUDYSET_FIELDS = [
     'cards',
     'categories',
+    'credits',
     'description',
     'favorited',
     'labels',
     'lastViewed',
     'title',
 ] as const;
-
-// DynamoDB's item limit, which a set had to fit before.
-export const MAX_STUDYSET_BYTES = 400 * 1024;
 
 const uuidSchema = z.uuid();
 
@@ -72,6 +82,8 @@ export type StudysetFields = {
     cards?: JsonObject[];
     categories?: string[];
     labels?: string[];
+    /** Added to the stored credits, never put in their place. */
+    credits?: TextbookCredit[];
 };
 
 // `metadata` is a per-key patch over the stored metadata.
@@ -93,13 +105,30 @@ function pickMetadataPatch(source: JsonObject): JsonObject {
     return patch;
 }
 
+// Labels are matched by name, so a padded copy ("Bio ") must never be stored
+// beside the clean one ("Bio"): trim each label, drop blanks, keep each once.
+export function normalizeLabels(labels: string[]): string[] {
+    return [...new Set(labels.map((label) => label.trim()).filter(Boolean))];
+}
+
 const FIELD_SCHEMAS = {
     title: z.string(),
     description: z.string(),
     favorited: z.boolean(),
     lastViewed: z.iso.datetime().transform((value) => new Date(value)),
     categories: z.array(z.string()),
-    labels: z.array(z.string()),
+    labels: z.array(z.string()).transform(normalizeLabels),
+    // Refused when malformed: dropping one would save the cards uncredited.
+    credits: z
+        .array(
+            z.unknown().transform((value, ctx) => {
+                const credit = readTextbookCredit(value);
+                if (credit) return credit;
+                ctx.addIssue({ code: 'custom', message: 'Invalid credit' });
+                return z.NEVER;
+            })
+        )
+        .max(MAX_TEXTBOOK_CREDITS),
 } as const;
 
 const invalid = (message: string): ParseResult<never> => ({

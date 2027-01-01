@@ -6,15 +6,18 @@ import {
     Dialog,
     DialogContentText,
     FormControlLabel,
-    TextField,
 } from '@mui/material/';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import PasswordField from 'shared/components/PasswordField/PasswordField';
 import StandardDialogTitle from 'shared/components/StandardDialogTitle/StandardDialogTitle';
 import { useSession } from 'shared/auth/session/SessionProvider';
 import {
-    AuthRequestError,
+    providerName,
     type SocialProvider,
+} from 'shared/auth/session/providers';
+import {
+    AuthRequestError,
     startSocialSignIn,
 } from 'shared/auth/session/sessionClient';
 import { useAuthProviders } from 'state/api/authProvidersAPI';
@@ -30,11 +33,6 @@ type Props = {
 
 // Where a provider sign-in lands, success or not, so the dialog is still open.
 const REAUTH_RETURN = '/profile?tab=Account&deleteAccount=1';
-
-const PROVIDER_LABELS: Record<SocialProvider, string> = {
-    google: 'Google',
-    github: 'GitHub',
-};
 
 type ErrorKey =
     | 'wrongPassword'
@@ -174,6 +172,13 @@ const DeleteAccountDialog = ({ open, handleClose, reauthFailed }: Props) => {
                         })}
                     </DialogContentText>
                 )}
+                {info.handedOverStudysets > 0 && (
+                    <DialogContentText>
+                        {t('deleteAccountDialog.studysetsHandedOver', {
+                            count: info.handedOverStudysets,
+                        })}
+                    </DialogContentText>
+                )}
                 <DialogContentText>
                     {t('deleteAccountDialog.copiesStay')}
                 </DialogContentText>
@@ -183,9 +188,8 @@ const DeleteAccountDialog = ({ open, handleClose, reauthFailed }: Props) => {
                 {canConfirmHere ? (
                     <>
                         {needsPassword ? (
-                            <TextField
+                            <PasswordField
                                 fullWidth={true}
-                                type="password"
                                 autoComplete="current-password"
                                 label={t('deleteAccountDialog.passwordLabel')}
                                 placeholder={t(
@@ -229,7 +233,7 @@ const DeleteAccountDialog = ({ open, handleClose, reauthFailed }: Props) => {
                                 onClick={() => void handleReauth(provider)}
                             >
                                 {t('deleteAccountDialog.reauthButton', {
-                                    provider: PROVIDER_LABELS[provider],
+                                    provider: providerName(provider, available),
                                 })}
                             </Button>
                         ))}

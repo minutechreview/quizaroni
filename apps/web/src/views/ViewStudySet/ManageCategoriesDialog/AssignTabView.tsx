@@ -8,6 +8,7 @@ import {
     MenuItem,
 } from '@mui/material';
 import { useTranslation } from 'react-i18next';
+import { plainLine } from '@quizaroni/shared-types';
 
 type Props = {
     selectedStudyset: Studyset;
@@ -47,8 +48,8 @@ const AssignTabView = (props: Props) => {
                 >
                     {cards.map((card) => {
                         const text = t('categories.termDefinitionFormat', {
-                            term: card.term,
-                            definition: card.definition,
+                            term: plainLine(card.term),
+                            definition: plainLine(card.definition),
                         });
                         return (
                             <MenuItem key={card.cardUUID} value={card.cardUUID}>

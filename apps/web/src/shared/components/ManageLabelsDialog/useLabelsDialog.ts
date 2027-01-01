@@ -64,8 +64,8 @@ export const useLabelsDialog = () => {
     const { mutate: createLabel, isLoading: isCreatingLabel } =
         useCustomMutation({
             mutation: useCreateLabel,
-            successMessage: 'Successfully created label',
-            errorMessage: 'Error creating label',
+            successMessage: t('manageLabels.createSuccess'),
+            errorMessage: t('manageLabels.createError'),
             onSuccess: () => {
                 // Reset will be handled in the tab component
             },
@@ -73,8 +73,8 @@ export const useLabelsDialog = () => {
 
     const { mutate: editLabel, isLoading: isEditingLabel } = useCustomMutation({
         mutation: useEditLabel,
-        successMessage: 'Successfully edited label',
-        errorMessage: 'Error editing label',
+        successMessage: t('manageLabels.editSuccess'),
+        errorMessage: t('manageLabels.editError'),
         onSuccess: () => {
             setEditIndex(null);
             setPendingEdit(null);
@@ -85,8 +85,8 @@ export const useLabelsDialog = () => {
     const { mutate: deleteLabel, isLoading: isDeletingLabel } =
         useCustomMutation({
             mutation: useDeleteLabel,
-            successMessage: 'Successfully deleted label(s)',
-            errorMessage: 'Error deleting label(s)',
+            successMessage: t('manageLabels.deleteSuccess'),
+            errorMessage: t('manageLabels.deleteError'),
             onSuccess: () => {
                 setDeleteIndices([]);
                 setShowCascadePreview(false);
@@ -96,8 +96,8 @@ export const useLabelsDialog = () => {
     const { mutate: batchUpdateLabels, isLoading: isAssigningLabels } =
         useCustomMutation({
             mutation: useBatchUpdateStudysetLabels,
-            successMessage: 'Successfully assigned labels',
-            errorMessage: 'Error assigning labels',
+            successMessage: t('manageLabels.assignSuccess'),
+            errorMessage: t('manageLabels.assignError'),
         });
 
     useEffect(() => {
@@ -134,22 +134,33 @@ export const useLabelsDialog = () => {
 
     const getAffectedStudysetsForLabel = useCallback(
         (labelName: string): AffectedItem[] => {
+            // Match like the server: a set carrying "Bio " changes along with
+            // "Bio", but renaming the padded one of both leaves "Bio" alone.
+            const name = labelName.trim();
+            const exact = labelName !== name && labels.includes(name);
             return studysets
-                .filter((ss) => ss.labels?.includes(labelName))
+                .filter((ss) =>
+                    ss.labels?.some((l) =>
+                        exact ? l === labelName : l.trim() === name
+                    )
+                )
                 .map((ss) => ({
                     name: ss.title,
                     detail: `Labels: ${ss.labels?.join(', ') || 'None'}`,
                 }));
         },
-        [studysets]
+        [labels, studysets]
     );
 
     const getAffectedStudysetsForDelete = useCallback((): AffectedItem[] => {
-        const labelsToDelete = deleteIndices.map((i) => labels[i]);
+        const labelsToDelete = deleteIndices.flatMap((i) => labels[i] ?? []);
+        // Deleting only a padded copy merges it into the clean label, so no
+        // set loses that name.
+        const names = labelsToDelete
+            .map((l) => l.trim())
+            .filter((n) => labelsToDelete.includes(n) || !labels.includes(n));
         return studysets
-            .filter((ss) =>
-                ss.labels?.some((l: string) => labelsToDelete.includes(l))
-            )
+            .filter((ss) => ss.labels?.some((l) => names.includes(l.trim())))
             .map((ss) => ({
                 name: ss.title,
                 detail: `Labels: ${ss.labels?.join(', ') || 'None'}`,
@@ -234,7 +245,13 @@ export const useLabelsDialog = () => {
         if (!assignLabels.length || selectedStudysetUUIDs.length === 0) {
             return;
         }
-        if (assignLabels.length > 10) {
+        const overLimit = selectedStudysetUUIDs.some((uuid) => {
+            const existing =
+                studysets.find((set) => set.studysetUUID === uuid)?.labels ??
+                [];
+            return new Set([...existing, ...assignLabels]).size > 10;
+        });
+        if (overLimit) {
             toast.warning(t('create.labelsSoftLimitWarning'), {
                 toastId: 'assign-labels-soft-limit',
             });
@@ -244,8 +261,9 @@ export const useLabelsDialog = () => {
                 uuid,
                 assignLabels,
             ]),
+            mode: 'add',
         });
-    }, [assignLabels, selectedStudysetUUIDs, batchUpdateLabels, t]);
+    }, [assignLabels, selectedStudysetUUIDs, studysets, batchUpdateLabels, t]);
 
     const onClose = useCallback(() => {
         setLabelsDialogProps({

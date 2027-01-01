@@ -17,7 +17,10 @@ import {
 import { ThemeProvider, createTheme } from '@mui/material/styles';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { DEFAULT_USER_RESPONSE, EMPTY_CARD } from 'shared/constants';
+import type { Card, Studyset } from 'shared/types';
 import { useGetStudyset } from 'state/api/studysetsAPI';
+import { useCardDisplay } from './useCardDisplay';
+import { useSaveCards } from './useSaveCards';
 import ViewStudySetCardGrid from './ViewStudySetCardGrid';
 
 const muiTheme = createTheme();
@@ -42,7 +45,7 @@ vi.mock('theme/useTheme', () => ({
 }));
 
 const ownedSet = (studysetUUID: string) => ({
-    cards: [],
+    cards: [] as Card[],
     categories: [],
     createdAt: NOW,
     description: '',
@@ -80,7 +83,10 @@ const cardA = { ...EMPTY_CARD, cardUUID: 'card-a', term: 'A', definition: 'a' };
 const cardB = { ...EMPTY_CARD, cardUUID: 'card-b', term: 'B', definition: 'b' };
 
 // A fake server that applies each update only when the test releases it.
-let server = { ...ownedSet(ID), cards: [cardA, cardB] };
+let server: ReturnType<typeof ownedSet> & { revision?: number } = {
+    ...ownedSet(ID),
+    cards: [cardA, cardB],
+};
 let held: Array<() => void> = [];
 
 const fetchMock = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
@@ -113,6 +119,9 @@ const updateCalls = () =>
         String(input).endsWith('/studysets/update-studyset')
     );
 
+const updateBody = (index: number) =>
+    JSON.parse(String(updateCalls()[index]?.[1]?.body));
+
 const releaseNext = async () => {
     await waitFor(() => expect(held.length).toBeGreaterThan(0));
     held.shift()!();
@@ -121,14 +130,16 @@ const releaseNext = async () => {
 const Harness = () => {
     const { data } = useGetStudyset({ studysetUUID: ID });
     const set = data?.studyset;
+    const saveCards = useSaveCards(set ?? ({} as Studyset));
+    const display = useCardDisplay(set?.metadata);
     return set ? (
         <>
-            {set.cards.map((card, index) => (
+            {set.cards.map((card) => (
                 <ViewStudySetCardGrid
                     key={card.cardUUID}
                     card={card}
-                    index={index}
-                    selectedStudyset={set}
+                    display={display}
+                    saveCards={saveCards}
                 />
             ))}
         </>
@@ -170,6 +181,15 @@ afterEach(() => {
 // #222: each click builds the whole cards array, so overlapping saves must
 // build on each other instead of on the last server copy.
 describe('ViewStudySetCardGrid important toggle', () => {
+    it('names the revision the star was built from (#610)', async () => {
+        server = { ...server, revision: 4 };
+        renderGrid();
+        fireEvent.click((await starButtons())[0]!);
+        await waitFor(() => expect(updateCalls()).toHaveLength(1));
+        expect(updateBody(0).baseRevision).toBe(4);
+        await releaseNext();
+    });
+
     it('fills the star as soon as you mark a card important', async () => {
         renderGrid();
 

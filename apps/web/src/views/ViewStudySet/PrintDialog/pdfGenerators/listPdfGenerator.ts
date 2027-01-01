@@ -1,20 +1,22 @@
+import { fileKind, imagesOn } from 'shared/utilities/cardFiles';
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import { Studyset, Card, PrintConfig } from 'shared/types';
 import { BasePdfGenerator } from './basePdfGenerator';
+import { getTerminology } from 'shared/utilities/terminology';
 
 /**
  * ListPdfGenerator - Two-column table layout using jsPDF-AutoTable
  * Each card is a row with Term | Definition columns
  */
 export class ListPdfGenerator extends BasePdfGenerator {
-    async generate(
+    protected async render(
         studyset: Studyset,
         cards: Card[],
         settings: PrintConfig
     ): Promise<jsPDF> {
         const doc = new jsPDF('portrait', 'pt', 'letter');
-        const [term1Label, term2Label] = this.getTerminology(studyset);
+        const [term1Label, term2Label] = getTerminology(studyset);
         const cardLabel = this.getLabelTerminology(studyset);
 
         // Render header
@@ -75,13 +77,12 @@ export class ListPdfGenerator extends BasePdfGenerator {
                 ? this.hexToRgb(card.textColor)
                 : { r: 0, g: 0, b: 0 };
 
-        // Prepare table data
-        const tableData = [[card.term, card.definition]];
+        let cellLines: string[] = [];
 
         // Generate table
         autoTable(doc, {
             startY: startY,
-            margin: { left: startX },
+            margin: { left: startX, bottom: this.bottomMargin() },
             tableWidth: tableWidth,
             head: [
                 [
@@ -128,6 +129,33 @@ export class ListPdfGenerator extends BasePdfGenerator {
             styles: {
                 lineColor: [200, 200, 200],
                 lineWidth: 0.5,
+                valign: 'top',
+                overflow: (text, width) =>
+                    [text]
+                        .flat()
+                        .flatMap((line) => this.wrapText(doc, line, width)),
+            },
+            // The table can only print the built-in fonts, so it draws the
+            // cells and the text goes on top.
+            willDrawCell: ({ cell }) => {
+                cellLines = cell.text;
+                cell.text = [''];
+            },
+            didDrawCell: ({ cell }) => {
+                // A header cell is drawn again on every page the card reaches.
+                cell.text = cellLines;
+                const { x, y } = cell.getTextPos();
+                const { fontSize } = cell.styles;
+                cellLines.forEach((line, i) => {
+                    this.drawText(
+                        doc,
+                        line,
+                        x,
+                        y +
+                            fontSize * 0.85 +
+                            i * fontSize * doc.getLineHeightFactor()
+                    );
+                });
             },
         });
 
@@ -147,7 +175,8 @@ export class ListPdfGenerator extends BasePdfGenerator {
                 tableWidth - 20
             );
             categoryLines.forEach((line) => {
-                doc.text(line, startX + 10, finalY);
+                finalY = this.clearOfFooter(doc, finalY, 12);
+                this.drawText(doc, line, startX + 10, finalY);
                 finalY += 12;
             });
         }
@@ -162,7 +191,8 @@ export class ListPdfGenerator extends BasePdfGenerator {
                 'Notes: ' + card.notes.map((n) => n.text).join('; ');
             const noteLines = this.wrapText(doc, notesText, tableWidth - 20);
             noteLines.forEach((line) => {
-                doc.text(line, startX + 10, finalY);
+                finalY = this.clearOfFooter(doc, finalY, 12);
+                this.drawText(doc, line, startX + 10, finalY);
                 finalY += 12;
             });
         }
@@ -171,12 +201,8 @@ export class ListPdfGenerator extends BasePdfGenerator {
         if (settings.includeFiles && card.files.length > 0) {
             finalY += 10;
 
-            const termFiles = card.files.filter(
-                (f) => f.association === 'term'
-            );
-            const defFiles = card.files.filter(
-                (f) => f.association === 'definition'
-            );
+            const termFiles = imagesOn(card.files, 'term');
+            const defFiles = imagesOn(card.files, 'definition');
 
             // Render term images on left
             if (termFiles.length > 0) {
@@ -187,7 +213,7 @@ export class ListPdfGenerator extends BasePdfGenerator {
                     finalY,
                     columnWidth - 20
                 );
-                finalY = Math.max(finalY, imageY);
+                finalY = imageY;
             }
 
             // Render definition images on right
@@ -199,7 +225,7 @@ export class ListPdfGenerator extends BasePdfGenerator {
                     finalY,
                     columnWidth - 20
                 );
-                finalY = Math.max(finalY, imageY);
+                finalY = imageY;
             }
 
             if (termFiles.length > 0 || defFiles.length > 0) {
@@ -225,6 +251,7 @@ export class ListPdfGenerator extends BasePdfGenerator {
 
         for (const file of files) {
             try {
+                y = this.clearOfFooter(doc, y, maxHeight);
                 const height = await this.embedImageAt(
                     doc,
                     file.signedURL,
@@ -259,8 +286,9 @@ export class ListPdfGenerator extends BasePdfGenerator {
             height += 20 + card.notes.length * 12;
         }
 
-        if (settings.includeFiles && card.files.length > 0) {
-            height += card.files.length * 160; // Approximate image height
+        if (settings.includeFiles) {
+            const images = card.files.filter((f) => fileKind(f) === 'image');
+            height += images.length * 160; // Approximate image height
         }
 
         return height;

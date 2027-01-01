@@ -9,6 +9,7 @@ import { IconButton } from '@mui/material';
 import { MoreHoriz } from '@mui/icons-material';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import HomeNoResults from './HomeNoResults';
 import SetActionsMenu from './SetActionsMenu';
 import { GhostLink } from 'styles/AppStyles';
 import { useGetUser } from 'state/api/usersAPI';
@@ -16,10 +17,14 @@ import { formatDateUsingPreferred } from 'shared/utilities/general';
 
 type Props = {
     studysets: Studyset[];
+    isLoading?: boolean;
+    // Cards due per set, undefined until the first count is done.
+    dueCounts?: ReadonlyMap<string, number>;
 };
 
 const HTML_TABLE_COLUMNS = [
     'title',
+    'due',
     'description',
     'created',
     'lastViewed',
@@ -28,7 +33,7 @@ const HTML_TABLE_COLUMNS = [
     'favorited',
 ] as const;
 
-const HomeHTMLView = ({ studysets }: Props) => {
+const HomeHTMLView = ({ studysets, isLoading = false, dueCounts }: Props) => {
     const { t } = useTranslation();
     const [localSelectedStudyset, setLocalSelectedStudyset] =
         useState<Studyset | null>(null);
@@ -57,6 +62,8 @@ const HomeHTMLView = ({ studysets }: Props) => {
         setActionsMenuOpen(false);
     };
 
+    if (!isLoading && studysets.length === 0) return <HomeNoResults />;
+
     return (
         <>
             <HomeHTMLTableWrapper>
@@ -80,6 +87,9 @@ const HomeHTMLView = ({ studysets }: Props) => {
                                         >
                                             {studyset.title}
                                         </GhostLink>
+                                    </td>
+                                    <td>
+                                        {dueCounts?.get(studyset.studysetUUID)}
                                     </td>
                                     <td>{studyset.description}</td>
                                     <td>

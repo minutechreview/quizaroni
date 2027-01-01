@@ -6,7 +6,7 @@ sidebar:
   order: 7
 ---
 
-Quizaroni sends email for password resets, registration invites and, if you ask for them, new sign-up notices, feedback from users and notices about reported sets. Email is optional.
+Quizaroni sends email for password resets, registration invites and, if you ask for them, new sign-up notices, feedback from users and notices about reported sets and images. Email is optional.
 
 ## Without email
 
@@ -40,7 +40,7 @@ If the check fails, the server keeps running and prints the error. Messages that
 
 ## New sign-up notices
 
-Set `QZ_SIGNUP_NOTIFY_EMAIL` to an address that should get an email whenever someone creates an account. It needs SMTP.
+Set `QZ_SIGNUP_NOTIFY_EMAIL` to an address that should get an email whenever someone creates an account. It needs SMTP. At most 30 of these emails are sent an hour, so a class signing up together can go over that. The accounts are still created.
 
 ## Feedback from users
 
@@ -60,8 +60,10 @@ Feedback from users is on (QZ_FEEDBACK_EMAIL).
 
 ## Report notices
 
-Set `QZ_REPORT_NOTIFY_EMAIL` to an address that should get an email when someone [reports a public set](/guide/explore/#report-a-set). It needs SMTP.
+Set `QZ_REPORT_NOTIFY_EMAIL` to an address that should get an email when someone [reports a public set](/guide/explore/#report-a-set) or an image from image search. It needs SMTP.
 
-The email has the set's title and link, the reason and what the person wrote, but not who reported it. You get one email per set: more reports on the same set send nothing until you hide it, unpublish it or dismiss its reports on the [admin page](/self-host/admin/#reports).
+The email has the set's title, link and id, the reason and what the person wrote, but not who reported it. You get one email per set: more reports on the same set send nothing until you hide it, unpublish it or dismiss its reports on the [admin page](/self-host/admin/#reports).
 
 The server sends at most 30 of these an hour. Sets reported beyond that show up only on the admin page.
+
+The same address gets an email the first time someone [reports an image from image search](/self-host/admin/#reported-images). It has a link to the image, which can be explicit, but no preview and not who reported it. These emails have their own limit of 30 an hour.

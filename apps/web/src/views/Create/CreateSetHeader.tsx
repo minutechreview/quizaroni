@@ -1,3 +1,4 @@
+import type { SetLanguages } from '@quizaroni/shared-types';
 import { ArrowBack, Create } from '@mui/icons-material';
 import {
     Box,
@@ -9,6 +10,7 @@ import {
 } from '@mui/material';
 import { BoldTypography } from 'styles/AppStyles';
 import { DEFAULT_USER_RESPONSE } from 'shared/constants';
+import SetLanguageSelects from 'components/SetLanguageSelects/SetLanguageSelects';
 import HeaderAdvancedSection from './HeaderAdvancedSection';
 import {
     CreateSetInputsContainer,
@@ -29,23 +31,34 @@ type Props = {
     advancedSectionProps: any;
     saveChanges: () => void;
     mainButtonDisabled: boolean;
+    showSaveDisabledReason: boolean;
     description: string;
     labels: string[];
+    languages: SetLanguages;
     onDescriptionChange: any;
     onLabelsChange: (labels: string[]) => void;
+    onLanguagesChange: (changed: SetLanguages) => void;
     onTitleChange: any;
     title: string;
 };
+
+// Trimmed, so "Bio " cannot be saved beside "Bio"; no blanks or repeats.
+const cleanLabels = (labels: string[]) => [
+    ...new Set(labels.map((label) => label.trim()).filter(Boolean)),
+];
 
 const CreateSetHeader = ({
     advancedSectionProps,
     description,
     labels: selectedLabels,
+    languages,
     mainButtonDisabled,
     onDescriptionChange,
     onLabelsChange,
+    onLanguagesChange,
     onTitleChange,
     saveChanges,
+    showSaveDisabledReason,
     title,
 }: Props) => {
     const navigate = useNavigate();
@@ -58,8 +71,12 @@ const CreateSetHeader = ({
         } = DEFAULT_USER_RESPONSE,
     } = useGetUser();
 
-    const handleBackToViewing = () => {
-        navigate(`/view/${studySetUUID}`);
+    const saveDisabledReasonId = showSaveDisabledReason
+        ? 'create-save-disabled-reason'
+        : undefined;
+
+    const handleBack = () => {
+        navigate(studySetUUID ? `/view/${studySetUUID}` : '/');
     };
 
     return (
@@ -67,20 +84,29 @@ const CreateSetHeader = ({
             <HeaderContainer>
                 <HeaderLeft>
                     <BackToViewButton
-                        onClick={handleBackToViewing}
+                        onClick={handleBack}
                         startIcon={<ArrowBack color="primary" />}
                     >
-                        {t('create.backToViewing')}
+                        {studySetUUID
+                            ? t('create.backToViewing')
+                            : t('create.backToHome')}
                     </BackToViewButton>
-                    <BoldTypography variant="h5">
-                        {t('create.editYourStudySet')}
+                    <BoldTypography variant="h5" component="h1">
+                        {studySetUUID
+                            ? t('create.editYourStudySet')
+                            : t('nav.createStudySet')}
                     </BoldTypography>
                     <CreateSetInputsContainer>
                         <div>
-                            <BoldTypography variant="subtitle1">
+                            <BoldTypography
+                                variant="subtitle1"
+                                component="p"
+                                id="create-set-title-label"
+                            >
                                 {t('create.title')}
                                 <Box
                                     component="span"
+                                    aria-hidden="true"
                                     sx={{
                                         color: 'primary.main',
                                         marginLeft: '4px',
@@ -90,6 +116,13 @@ const CreateSetHeader = ({
                                 </Box>
                             </BoldTypography>
                             <TitleInput
+                                id="create-set-title"
+                                required
+                                inputProps={{
+                                    'aria-labelledby': 'create-set-title-label',
+                                    'aria-describedby': saveDisabledReasonId,
+                                    'aria-required': true,
+                                }}
                                 variant="standard"
                                 placeholder={t('create.enterTitle')}
                                 value={title}
@@ -98,10 +131,19 @@ const CreateSetHeader = ({
                             />
                         </div>
                         <div>
-                            <BoldTypography variant="subtitle1">
+                            <BoldTypography
+                                variant="subtitle1"
+                                component="p"
+                                id="create-set-description-label"
+                            >
                                 {t('create.description')}
                             </BoldTypography>
                             <DescriptionInput
+                                id="create-set-description"
+                                inputProps={{
+                                    'aria-labelledby':
+                                        'create-set-description-label',
+                                }}
                                 variant="outlined"
                                 placeholder={t('create.enterDescription')}
                                 value={description}
@@ -111,16 +153,21 @@ const CreateSetHeader = ({
                             />
                         </div>
                         <div>
-                            <BoldTypography variant="subtitle1">
+                            <BoldTypography
+                                variant="subtitle1"
+                                component="p"
+                                id="create-set-labels-label"
+                            >
                                 {t('create.labels')}
                             </BoldTypography>
                             <Autocomplete
                                 multiple
                                 freeSolo
-                                options={userLabels}
+                                options={cleanLabels(userLabels)}
                                 value={selectedLabels}
                                 onChange={(_event, newValue) => {
-                                    if (newValue.length > 10) {
+                                    const cleanedLabels = cleanLabels(newValue);
+                                    if (cleanedLabels.length > 10) {
                                         toast.warning(
                                             t('create.labelsSoftLimitWarning'),
                                             {
@@ -129,7 +176,7 @@ const CreateSetHeader = ({
                                             }
                                         );
                                     }
-                                    onLabelsChange(newValue);
+                                    onLabelsChange(cleanedLabels);
                                 }}
                                 renderTags={(value, getTagProps) =>
                                     value.map((option, index) => (
@@ -144,6 +191,11 @@ const CreateSetHeader = ({
                                 renderInput={(params) => (
                                     <TextField
                                         {...params}
+                                        inputProps={{
+                                            ...params.inputProps,
+                                            'aria-labelledby':
+                                                'create-set-labels-label',
+                                        }}
                                         variant="outlined"
                                         placeholder={
                                             selectedLabels.length === 0
@@ -164,6 +216,10 @@ const CreateSetHeader = ({
                                 })}
                             </FormHelperText>
                         </div>
+                        <SetLanguageSelects
+                            languages={languages}
+                            onChange={onLanguagesChange}
+                        />
                     </CreateSetInputsContainer>
                 </HeaderLeft>
                 <HeaderRight>
@@ -172,10 +228,16 @@ const CreateSetHeader = ({
                         onClick={() => saveChanges()}
                         size="large"
                         disabled={mainButtonDisabled}
+                        aria-describedby={saveDisabledReasonId}
                         startIcon={<Create />}
                     >
                         {t('create.saveChanges')}
                     </Button>
+                    {showSaveDisabledReason && (
+                        <FormHelperText id={saveDisabledReasonId}>
+                            {t('create.saveDisabledReason')}
+                        </FormHelperText>
+                    )}
                     <HeaderAdvancedSection {...advancedSectionProps} />
                 </HeaderRight>
             </HeaderContainer>

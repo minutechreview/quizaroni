@@ -2,11 +2,15 @@ import type {
     Card,
     ConfirmDialogProps,
     NotificationPreferences,
+    PrintConfig,
     SortDirection,
     StudySessionSettings,
     User,
 } from 'shared/types';
 import { randomUUID } from '../utilities/uuid';
+
+// The id of the app's one <main>, where the skip link goes.
+export const MAIN_ID = 'main';
 
 export const LIGHT = 'light';
 export const DARK = 'dark';
@@ -17,7 +21,7 @@ export const ERROR = 'error';
 export const ERROR_U = 'Error';
 
 // Absolute, so self-hosted servers link to the same docs.
-export const DOCS_URL = 'https://docs.quizaroni.yusufaf.dev';
+export const DOCS_URL = 'https://docs.quizaroni.com';
 
 // Upstream for every instance: it's for bugs in the app itself.
 export const GITHUB_NEW_ISSUE_URL =
@@ -37,19 +41,6 @@ export const QUERY_PARAMS = {
     EXPLORE_SUBJECT: 'subject',
     EXPLORE_QUERY: 'q',
 } as const;
-
-export const PAGE_TITLES = {
-    CREATE: 'Create',
-    EDIT: 'Edit',
-    HOME: 'Home',
-    LOGIN: 'Login',
-    SIGN_UP: 'Sign Up',
-    PROFILE: 'Profile',
-    FORGOT_PASSWORD: 'Forgot Password',
-    RESET_PASSWORD: 'Reset Password',
-    CHANGE_PASSWORD: 'Change Password',
-    ADMIN: 'Admin',
-};
 
 export const SIGNUP_SUCCESS_MSG = 'Account successfully created!';
 export const SIGNUP_ERROR_MSG = 'Could not create an account';
@@ -87,14 +78,35 @@ export const DOWNLOAD_FILE_TYPES = {
     CSV: 'CSV',
     MD: 'MD',
     ANKI: 'ANKI',
+    XLSX: 'XLSX',
+    DOCX: 'DOCX',
+    PPTX: 'PPTX',
 } as const;
+
+// Product names, so they aren't translated.
+export const OFFICE_FILE_LABELS = {
+    [DOWNLOAD_FILE_TYPES.XLSX]: 'Excel (.xlsx)',
+    [DOWNLOAD_FILE_TYPES.DOCX]: 'Word (.docx)',
+    [DOWNLOAD_FILE_TYPES.PPTX]: 'PowerPoint (.pptx)',
+} as const;
+
+export type OfficeFileType = keyof typeof OFFICE_FILE_LABELS;
+
+export const isOfficeFileType = (type: string): type is OfficeFileType =>
+    type in OFFICE_FILE_LABELS;
+
+// Each card makes at least two slides.
+export const MAX_POWERPOINT_CARDS = 500;
 
 export const DOWNLOAD_FILE_TITLES = {
     [DOWNLOAD_FILE_TYPES.TXT]: 'Text File',
     [DOWNLOAD_FILE_TYPES.JSON]: 'JavaScript Object Notation',
     [DOWNLOAD_FILE_TYPES.CSV]: 'Comma Separated Values',
     [DOWNLOAD_FILE_TYPES.MD]: 'Markdown File',
-    [DOWNLOAD_FILE_TYPES.ANKI]: 'Anki Flashcard Format (CSV)',
+    [DOWNLOAD_FILE_TYPES.ANKI]: 'Text file for Anki',
+    [DOWNLOAD_FILE_TYPES.XLSX]: 'Excel Workbook',
+    [DOWNLOAD_FILE_TYPES.DOCX]: 'Word Document',
+    [DOWNLOAD_FILE_TYPES.PPTX]: 'PowerPoint Presentation',
 };
 
 export const MIME_TYPES: { [key: string]: string } = {
@@ -102,16 +114,24 @@ export const MIME_TYPES: { [key: string]: string } = {
     [DOWNLOAD_FILE_TYPES.JSON]: 'application/json',
     [DOWNLOAD_FILE_TYPES.CSV]: 'text/csv',
     [DOWNLOAD_FILE_TYPES.MD]: 'text/markdown',
-    [DOWNLOAD_FILE_TYPES.ANKI]: 'text/csv',
+    [DOWNLOAD_FILE_TYPES.ANKI]: 'text/plain',
+    [DOWNLOAD_FILE_TYPES.XLSX]:
+        'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    [DOWNLOAD_FILE_TYPES.DOCX]:
+        'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+    [DOWNLOAD_FILE_TYPES.PPTX]:
+        'application/vnd.openxmlformats-officedocument.presentationml.presentation',
 };
 
 export const DEFAULT_CSV_HEADERS = 'Term, Definition';
+export const SOURCE_CSV_HEADER = 'Source';
 export const METADATA_CSV_HEADERS = 'Title, Description, Label, Downloaded on';
 
 export const HOME_LAYOUTS = {
     TABLE: 'table',
     GRID: 'grid',
     HTML: 'html',
+    FOLDERS: 'folders',
 };
 
 export const VIEWSET_LAYOUTS = {
@@ -136,53 +156,6 @@ export const DEFAULT_STUDY_SETTINGS: StudySessionSettings = {
     hideImages: false,
     answerWith: 'definition',
     newCardsPerSession: 20,
-};
-
-export const STUDY_MODE_CONFIG = {
-    [STUDY_MODES.FLASHCARDS]: {
-        id: 'flashcards',
-        title: 'Flashcards',
-        description: 'Classic flip cards - learn at your own pace',
-        icon: 'ViewCarousel',
-        color: '#FF6B6B',
-        features: ['Self-paced', 'Audio support', 'Progress tracking'],
-    },
-    [STUDY_MODES.MULTIPLE_CHOICE]: {
-        id: 'multiple-choice',
-        title: 'Multiple Choice',
-        description: 'Test knowledge with quiz-style questions',
-        icon: 'Quiz',
-        color: '#4ECDC4',
-        features: ['Timed mode', 'Instant feedback', 'Score tracking'],
-    },
-    [STUDY_MODES.MATCHING]: {
-        id: 'matching',
-        title: 'Matching Game',
-        description: 'Match terms with definitions',
-        icon: 'Extension',
-        color: '#FFD93D',
-        features: ['Interactive', 'Time challenge', 'Visual feedback'],
-    },
-    [STUDY_MODES.TYPE_WRITE]: {
-        id: 'type-write',
-        title: 'Type & Write',
-        description: 'Practice by typing answers',
-        icon: 'Keyboard',
-        color: '#95E1D3',
-        features: ['Active recall', 'Hint system', 'Smart matching'],
-    },
-    [STUDY_MODES.REVIEW]: {
-        id: 'review',
-        title: 'Review Due',
-        description: 'Study the cards due today, then new ones',
-        icon: 'Schedule',
-        color: '#A78BFA',
-        features: [
-            'Spaced repetition',
-            'Due and new cards',
-            'Optimized retention',
-        ],
-    },
 };
 
 export const SCORING = {
@@ -430,11 +403,6 @@ export const NOTES_DRAWER_INITIAL_APPEARANCE_OPTIONS = [
     },
 ];
 
-export const AI_PANEL_POSITIONS = {
-    LEFT: 'left',
-    RIGHT: 'right',
-} as const;
-
 export const MAX_AI_CONTEXT_CARDS = 50;
 
 export const CARD_COUNT_VISIBILITY = {
@@ -484,6 +452,17 @@ export const TIME_FORMATS = {
     TWENTY_FOUR_HOUR: '24h',
 } as const;
 
+// The Customization tab's settings that aren't theme prefs.
+export const CUSTOMIZATION_DEFAULTS = {
+    preferredDateFormat: DATE_FORMATS.MDY,
+    preferredTimeFormat: TIME_FORMATS.TWELVE_HOUR,
+    showSeconds: false,
+    confirmDestructiveActions: true,
+    defaultDownloadFormat: DOWNLOAD_FILE_TYPES.JSON,
+    ttsVoice: '',
+    hapticsEnabled: true,
+} satisfies Partial<User['metadata']>;
+
 export const DEFAULT_USER_DATA: User = {
     createdAt: new Date().toISOString(),
     email: '',
@@ -493,12 +472,7 @@ export const DEFAULT_USER_DATA: User = {
         fontSizeScale: 1,
         homeView: 'table',
         namedColors: [],
-        preferredDateFormat: DATE_FORMATS.MDY,
-        preferredTimeFormat: TIME_FORMATS.TWELVE_HOUR,
-        showSeconds: false,
-        confirmDestructiveActions: true,
-        defaultDownloadFormat: DOWNLOAD_FILE_TYPES.JSON,
-        ttsVoice: '',
+        ...CUSTOMIZATION_DEFAULTS,
     },
     username: '',
     userUUID: '',
@@ -509,7 +483,7 @@ export const DEFAULT_USER_RESPONSE: { user: User } = {
 };
 
 export const LOADING_ACTIONS = {
-    CREATE_STUDYSET: 'CREATE_STUDYSET',
+    IMPORT_STUDYSETS: 'IMPORT_STUDYSETS',
 } as const;
 
 export type LoadingAction =
@@ -520,6 +494,15 @@ export const PRINT_LAYOUTS = {
     LIST: 'list',
     GRID: 'grid',
 } as const;
+
+export const DEFAULT_PRINT_CONFIG: PrintConfig = {
+    layout: PRINT_LAYOUTS.LIST,
+    includeNotes: true,
+    includeFiles: true,
+    includeCategories: true,
+    showColors: false,
+    importantOnly: false,
+};
 
 export const PRINT_LAYOUT_OPTIONS = [
     {

@@ -1,4 +1,6 @@
+import { MAX_CARD_FILE_BYTES } from '@quizaroni/shared-types';
 import { isPlainObject, type JsonObject } from '../users/metadata';
+import { withReadInfo } from './file-info';
 
 // Only these two exact key layouts ever name a file on disk:
 //   <studysetUUID>/<fileUUID>          card files
@@ -8,7 +10,7 @@ export const LOWER_UUID =
 const USER_SEGMENT = /^[A-Za-z0-9-]{1,64}$/;
 
 export const MAX_PART_BYTES = 10_000_000;
-export const MAX_CARD_FILE_BYTES = 25_000_000;
+export { MAX_CARD_FILE_BYTES };
 export const MAX_UPLOAD_PARTS = Math.ceil(MAX_CARD_FILE_BYTES / MAX_PART_BYTES);
 export const MAX_AVATAR_BYTES = 2 * 1024 * 1024;
 export const MAX_OPEN_UPLOADS_PER_USER = 10;
@@ -52,19 +54,26 @@ export function fileURL(key: string): string {
     return FILE_URL_PREFIX + key.split('/').map(encodeURIComponent).join('/');
 }
 
-// The URL a client stored is never trusted: card files are always served
-// from the stable, session-checked path. Keys that name no file are left
-// exactly as stored.
+/** A card image as a share link shows it: the link's token stands in for the set's id. */
+export function sharedFileURL(token: string, key: string): string {
+    return fileURL(`shared/${token}/${key.split('/')[1]}`);
+}
+
+// The URL and credit a client stored are never trusted: card files are always
+// served from the stable, session-checked path, with the type their bytes show.
+// Keys that name no file are left exactly as stored.
 export function withFileURLs(cards: JsonObject[]): JsonObject[] {
     return cards.map((card) => {
         if (!Array.isArray(card.files)) return card;
         return {
             ...card,
-            files: card.files.map((file: unknown) =>
-                isPlainObject(file) && isCardFileKey(file.key)
-                    ? { ...file, signedURL: fileURL(file.key) }
-                    : file
-            ),
+            files: card.files.map((file: unknown) => {
+                if (!isPlainObject(file)) return file;
+                const read = withReadInfo(file);
+                return isCardFileKey(file.key)
+                    ? { ...read, signedURL: fileURL(file.key) }
+                    : read;
+            }),
         };
     });
 }
